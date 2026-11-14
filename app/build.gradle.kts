@@ -60,6 +60,7 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+                it.systemProperty("robolectric.enabledSdks", "34")
             }
         }
     }
