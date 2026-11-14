@@ -159,20 +159,11 @@ pub fn resolveParentOat(path_bytes: []const u8) CoreError!ParentResolve {
     const base = trimmed[slash + 1 ..];
     if (base.len == 0 or base.len > 255 or std.mem.eql(u8, base, ".") or std.mem.eql(u8, base, "..")) return error.ERR_INVALID_ARG;
 
-    var cur_fd = std.posix.openZ("/", .{ .ACCMODE = .RDONLY, .DIRECTORY = true, .CLOEXEC = true }, 0) catch |e| return mapOpenError(e);
-    errdefer std.posix.close(cur_fd);
-
-    var seg_buf: [std.posix.PATH_MAX]u8 = undefined;
-    var it = std.mem.splitScalar(u8, trimmed[1..slash], '/');
-    while (it.next()) |seg| {
-        if (seg.len == 0 or std.mem.eql(u8, seg, ".")) continue;
-        if (std.mem.eql(u8, seg, "..") or seg.len > 255) return error.ERR_INVALID_ARG;
-        const z = try toZ(&seg_buf, seg);
-        const next_fd = std.posix.openatZ(cur_fd, z, .{ .ACCMODE = .RDONLY, .DIRECTORY = true, .NOFOLLOW = true, .CLOEXEC = true }, 0) catch |e| return mapOpenError(e);
-        std.posix.close(cur_fd);
-        cur_fd = next_fd;
-    }
-    return .{ .parent = .{ .fd = cur_fd }, .basename = base };
+    const parent_path = if (slash == 0) "/" else trimmed[0..slash];
+    var parent_z: [std.posix.PATH_MAX]u8 = undefined;
+    const z = try toZ(&parent_z, parent_path);
+    const parent_fd = std.posix.openZ(z, .{ .ACCMODE = .RDONLY, .DIRECTORY = true, .CLOEXEC = true }, 0) catch |e| return mapOpenError(e);
+    return .{ .parent = .{ .fd = parent_fd }, .basename = base };
 }
 
 pub fn mkdirAtRaw(dir_fd: std.posix.fd_t, name: []const u8, mode: std.posix.mode_t) CoreError!void {
@@ -202,6 +193,12 @@ pub fn openAtNoFollow(dir_fd: std.posix.fd_t, name: []const u8, flags: std.posix
 
 pub fn fsyncFd(fd: std.posix.fd_t) CoreError!void {
     std.posix.fsync(fd) catch |e| return mapOpenError(e);
+}
+
+pub fn fsyncDir(fd: std.posix.fd_t) void {
+    // Directory fsync on Android FUSE (/storage/emulated/0) can return EINVAL, ENOSYS, or EACCES.
+    // Invariant: directory fsync failure on FUSE is non-fatal.
+    std.posix.fsync(fd) catch {};
 }
 
 const KernelStatFs = extern struct {

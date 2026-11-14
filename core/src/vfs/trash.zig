@@ -177,7 +177,7 @@ pub fn trashEntry(
     try platform.fsyncFd(sc_fd);
     std.posix.close(sc_fd);
     sc_closed = true;
-    try platform.fsyncFd(trash_fd);
+    platform.fsyncDir(trash_fd);
 
     if (chaos_boundary == 2) return error.ERR_IO;
 
@@ -185,11 +185,11 @@ pub fn trashEntry(
 
     if (chaos_boundary == 3) return error.ERR_IO;
 
-    try platform.fsyncFd(trash_fd);
+    platform.fsyncDir(trash_fd);
 
     if (chaos_boundary == 4) return error.ERR_IO;
 
-    try platform.fsyncFd(src_p.parent.fd);
+    platform.fsyncDir(src_p.parent.fd);
 
     if (chaos_boundary == 5) return error.ERR_IO;
 
@@ -254,9 +254,9 @@ pub fn restoreEntry(trash_dir_path: []const u8, trash_id: u64, dst_path_override
     } else |_| {}
 
     try platform.renameAtRaw(trash_fd, payload_name, dst_p.parent.fd, dst_p.basename);
-    try platform.fsyncFd(dst_p.parent.fd);
+    platform.fsyncDir(dst_p.parent.fd);
     try platform.unlinkAtRaw(trash_fd, sidecar_name, false);
-    try platform.fsyncFd(trash_fd);
+    platform.fsyncDir(trash_fd);
 }
 
 pub fn reconcileTrash(trash_dir_path: []const u8) platform.CoreError!struct { recovered: u32, stale_sidecars_pruned: u32, orphan_payloads: u32 } {
