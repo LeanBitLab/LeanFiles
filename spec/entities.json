@@ -5,7 +5,9 @@
     "RESP_REGION_BYTES": 8388608,
     "RING_SLOTS": 64,
     "MAX_IN_FLIGHT": 64,
-    "HOST_TLS_CHUNK_BYTES": 262144
+    "HOST_TLS_CHUNK_BYTES": 262144,
+    "SNAPSHOT_HEADER_VERSION": 1,
+    "SNAPSHOT_HEADER_BYTES": 56
   },
   "entry_flags": [
     { "name": "IS_DIR", "bit": 0 },

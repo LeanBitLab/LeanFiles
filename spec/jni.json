@@ -31,7 +31,7 @@
       "methods": [
         {
           "name": "nativeInit",
-          "descriptor": "(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;ILorg/leanbitlab/files2/generated/HostBridge;)J",
+          "descriptor": "(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;ILorg/leanbitlab/files2/generated/HostBridge;II)J",
           "is_static": false,
           "is_native": true,
           "annotation": null

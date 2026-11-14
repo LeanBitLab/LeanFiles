@@ -104,8 +104,15 @@ class BridgeClient(private val isTesting: Boolean = false) : HostBridge, AutoClo
             nativeWriteFd = dupPfd.detachFd()
             runCatching { Os.close(pipeFds[1]) }
             val b = bridge ?: error("NativeBridge uninitialized")
-            val ctx = b.nativeInit(reqArena, respRegion, nativeWriteFd, this)
-            check(ctx != 0L) { "NativeBridge.nativeInit failed" }
+            val ctx = b.nativeInit(
+                reqArena,
+                respRegion,
+                nativeWriteFd,
+                this,
+                BridgeConstants.SNAPSHOT_HEADER_VERSION,
+                BridgeConstants.SNAPSHOT_HEADER_BYTES,
+            )
+            check(ctx != 0L && ctx != -1L) { "NativeBridge.nativeInit failed: ctx=$ctx" }
             drainThread = Thread(::drainLoop, "lf-bridge-drain").apply { isDaemon = true; start() }
         } else {
             nativeWriteFd = -1
@@ -120,7 +127,7 @@ class BridgeClient(private val isTesting: Boolean = false) : HostBridge, AutoClo
         val reply = submit(OpCode.LIST_DIR, 0) { buf ->
             buf.putLong(parentId); buf.putInt(sortMode); buf.putInt(filterFlags); buf.put(pathBytes)
         }
-        return if (reply.status == Errors.OK && reply.payload.size >= 56) Errors.OK to DirSnapshot(reply.payload) else reply.status to null
+        return if (reply.status == Errors.OK && reply.payload.size >= BridgeConstants.SNAPSHOT_HEADER_BYTES) Errors.OK to DirSnapshot(reply.payload) else reply.status to null
     }
 
     suspend fun sortDir(snapshot: DirSnapshot, sortMode: Int, filterFlags: Int = snapshot.flags): Pair<Int, DirSnapshot> {
@@ -177,7 +184,7 @@ class BridgeClient(private val isTesting: Boolean = false) : HostBridge, AutoClo
             buf.put(pathBytes)
             buf.put(qBytes)
         }
-        return if (reply.status == Errors.OK && reply.payload.size >= 56) Errors.OK to DirSnapshot(reply.payload) else reply.status to null
+        return if (reply.status == Errors.OK && reply.payload.size >= BridgeConstants.SNAPSHOT_HEADER_BYTES) Errors.OK to DirSnapshot(reply.payload) else reply.status to null
     }
 
     suspend fun submit(opCode: Int, flags: Int, writePayload: (ByteBuffer) -> Unit): BridgeReply =

@@ -1,4 +1,4 @@
-// @generated spec-hash:35117020e306097cc785ef19629c3c0ee76799aca4c7dc9922b247d7dbf6027a DO NOT EDIT
+// @generated spec-hash:b8c51d57543fee4fe60a686d1b7bd2fa5ffa6bf77a598f98b95b7d0445f86ebc DO NOT EDIT
 const std = @import("std");
 
 pub const REQ_ARENA_BYTES: usize = 1048576;
@@ -6,6 +6,8 @@ pub const RESP_REGION_BYTES: usize = 8388608;
 pub const RING_SLOTS: usize = 64;
 pub const MAX_IN_FLIGHT: usize = 64;
 pub const HOST_TLS_CHUNK_BYTES: usize = 262144;
+pub const SNAPSHOT_HEADER_VERSION: u32 = 1;
+pub const SNAPSHOT_HEADER_BYTES: usize = 56;
 
 pub const OpCode = enum(u32) {
     echo = 1,

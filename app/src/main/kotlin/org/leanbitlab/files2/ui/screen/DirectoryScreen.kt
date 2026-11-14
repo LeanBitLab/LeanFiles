@@ -84,6 +84,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 when {
                     state.errorMessage != null -> ErrorPanel(message = state.errorMessage!!, onRetry = model::reload)
                     snap != null && snap.count > 0 -> {
+                        val permRev = snap.permRev
                         LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                             items(
                                 count = snap.count,
@@ -93,6 +94,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                                 val item = model.rowFor(row, snap)
                                 DirectoryRow(
                                     item = item,
+                                    permRev = permRev,
                                     isSelected = state.selectedIds.contains(item.id),
                                     onClick = {
                                         if (isSelecting) model.toggleSelect(item.id) else if (item.isDir) model.openDirectory(row)
@@ -194,7 +196,7 @@ private fun InkButton(label: String, filled: Boolean = true, onClick: () -> Unit
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DirectoryRow(item: DecodedRow, isSelected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+private fun DirectoryRow(item: DecodedRow, permRev: Long, isSelected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val colors = LocalPaperInkColors.current
     val rowBg = if (isSelected) colors.inverseBg else colors.bg
     val textTint = if (isSelected) colors.inverseInk else colors.ink

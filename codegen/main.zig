@@ -74,6 +74,8 @@ const EntitiesSpec = struct {
         RING_SLOTS: u32,
         MAX_IN_FLIGHT: u32,
         HOST_TLS_CHUNK_BYTES: u32,
+        SNAPSHOT_HEADER_VERSION: u32,
+        SNAPSHOT_HEADER_BYTES: u32,
     },
     entry_flags: []const struct { name: []const u8, bit: u5 },
     structs: []const struct {
@@ -195,9 +197,19 @@ fn emitProtoZig(
         \\pub const RING_SLOTS: usize = {d};
         \\pub const MAX_IN_FLIGHT: usize = {d};
         \\pub const HOST_TLS_CHUNK_BYTES: usize = {d};
+        \\pub const SNAPSHOT_HEADER_VERSION: u32 = {d};
+        \\pub const SNAPSHOT_HEADER_BYTES: usize = {d};
         \\
         \\
-    , .{ c.REQ_ARENA_BYTES, c.RESP_REGION_BYTES, c.RING_SLOTS, c.MAX_IN_FLIGHT, c.HOST_TLS_CHUNK_BYTES });
+    , .{
+        c.REQ_ARENA_BYTES,
+        c.RESP_REGION_BYTES,
+        c.RING_SLOTS,
+        c.MAX_IN_FLIGHT,
+        c.HOST_TLS_CHUNK_BYTES,
+        c.SNAPSHOT_HEADER_VERSION,
+        c.SNAPSHOT_HEADER_BYTES,
+    });
 
     try w.writeAll("pub const OpCode = enum(u32) {\n");
     for (ops_spec.ops) |op| {
@@ -311,11 +323,20 @@ fn emitNativeBridgeKt(alloc: std.mem.Allocator, hash: [64]u8, ops_spec: OpsSpec,
         \\    const val RESP_REGION_BYTES: Int = {d}
         \\    const val RING_SLOTS: Int = {d}
         \\    const val MAX_IN_FLIGHT: Int = {d}
+        \\    const val SNAPSHOT_HEADER_VERSION: Int = {d}
+        \\    const val SNAPSHOT_HEADER_BYTES: Int = {d}
         \\}}
         \\
         \\object OpCode {{
         \\
-    , .{ c.REQ_ARENA_BYTES, c.RESP_REGION_BYTES, c.RING_SLOTS, c.MAX_IN_FLIGHT });
+    , .{
+        c.REQ_ARENA_BYTES,
+        c.RESP_REGION_BYTES,
+        c.RING_SLOTS,
+        c.MAX_IN_FLIGHT,
+        c.SNAPSHOT_HEADER_VERSION,
+        c.SNAPSHOT_HEADER_BYTES,
+    });
     for (ops_spec.ops) |op| {
         const cname = try opConstName(alloc, op.id);
         try w.print("    const val {s}: Int = {d}\n", .{ cname, op.opcode });
@@ -329,6 +350,8 @@ fn emitNativeBridgeKt(alloc: std.mem.Allocator, hash: [64]u8, ops_spec: OpsSpec,
         \\        respRegion: ByteBuffer,
         \\        wakeupPipeWriteFd: Int,
         \\        hostCallbackObj: HostBridge,
+        \\        headerVersion: Int,
+        \\        headerBytes: Int,
         \\    ): Long
         \\
         \\    external fun nativeHostComplete(callId: Long, status: Int, len: Int)

@@ -37,7 +37,7 @@ test "bridge module and proto contracts compile" {
     try std.testing.expectEqual(@as(i32, 0), @intFromEnum(proto.ErrorCode.OK));
     try std.testing.expectEqual(@as(u32, 1), @intFromEnum(proto.OpCode.echo));
     try std.testing.expectEqual(@as(usize, 32), @sizeOf(proto.CompletionEntry));
-    try std.testing.expectEqual(@as(usize, 56), @sizeOf(proto.SnapshotHeader));
+    try std.testing.expectEqual(@as(usize, proto.SNAPSHOT_HEADER_BYTES), @sizeOf(proto.SnapshotHeader));
     try std.testing.expectEqual(@as(usize, 192), @sizeOf(ring.RingHeader));
 }
 
@@ -266,4 +266,36 @@ test "inv:BR-001 multi-thread concurrent producers into MPSC ring" {
     for (&threads, 0..) |*t, idx| t.* = try std.Thread.spawn(.{}, Worker.run, .{ &state, idx + 1 });
     for (threads) |t| t.join();
     try std.testing.expectEqual(@as(u32, 48), @atomicLoad(u32, &state.header.ring_tail, .acquire));
+}
+
+test "inv:BR-001 nativeInit asserts SnapshotHeader version and size" {
+    var mock_fns = std.mem.zeroes(jni.c.JNINativeInterface);
+    var mock_env_ptr: *const jni.c.JNINativeInterface = &mock_fns;
+    const env: *jni.c.JNIEnv = @ptrCast(&mock_env_ptr);
+
+    // Mismatched version
+    const res_ver = jni.Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit(
+        env,
+        null,
+        null,
+        null,
+        -1,
+        null,
+        proto.SNAPSHOT_HEADER_VERSION + 1,
+        @as(i32, @intCast(proto.SNAPSHOT_HEADER_BYTES)),
+    );
+    try std.testing.expectEqual(@as(jni.c.jlong, jni.c.JNI_ERR), res_ver);
+
+    // Mismatched size
+    const res_sz = jni.Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit(
+        env,
+        null,
+        null,
+        null,
+        -1,
+        null,
+        proto.SNAPSHOT_HEADER_VERSION,
+        @as(i32, @intCast(proto.SNAPSHOT_HEADER_BYTES + 4)),
+    );
+    try std.testing.expectEqual(@as(jni.c.jlong, jni.c.JNI_ERR), res_sz);
 }

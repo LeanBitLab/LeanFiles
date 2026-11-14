@@ -1,4 +1,4 @@
-// @generated spec-hash:35117020e306097cc785ef19629c3c0ee76799aca4c7dc9922b247d7dbf6027a DO NOT EDIT
+// @generated spec-hash:b8c51d57543fee4fe60a686d1b7bd2fa5ffa6bf77a598f98b95b7d0445f86ebc DO NOT EDIT
 package org.leanbitlab.files2.generated
 
 import dalvik.annotation.optimization.CriticalNative
@@ -13,6 +13,8 @@ object BridgeConstants {
     const val RESP_REGION_BYTES: Int = 8388608
     const val RING_SLOTS: Int = 64
     const val MAX_IN_FLIGHT: Int = 64
+    const val SNAPSHOT_HEADER_VERSION: Int = 1
+    const val SNAPSHOT_HEADER_BYTES: Int = 56
 }
 
 object OpCode {
@@ -35,6 +37,8 @@ class NativeBridge {
         respRegion: ByteBuffer,
         wakeupPipeWriteFd: Int,
         hostCallbackObj: HostBridge,
+        headerVersion: Int,
+        headerBytes: Int,
     ): Long
 
     external fun nativeHostComplete(callId: Long, status: Int, len: Int)

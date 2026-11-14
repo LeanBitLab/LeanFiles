@@ -2,7 +2,7 @@ const std = @import("std");
 const proto = @import("../generated/proto.zig");
 const ring = @import("ring.zig");
 
-const c = @cImport({
+pub const c = @cImport({
     @cInclude("jni.h");
 });
 
@@ -26,10 +26,27 @@ pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit(
     resp_region_buf: c.jobject,
     wakeup_pipe_write_fd: c.jint,
     host_callback_obj: c.jobject,
+    header_version: c.jint,
+    header_bytes: c.jint,
 ) callconv(.C) c.jlong {
     _ = thiz;
     const env = env_opt orelse return 0;
     const fns = env.*.*;
+
+    if (header_version != proto.SNAPSHOT_HEADER_VERSION or header_bytes != proto.SNAPSHOT_HEADER_BYTES) {
+        if (fns.FindClass) |find_class| {
+            const ex_cls = find_class(env, "java/lang/IllegalStateException");
+            if (ex_cls != null) {
+                if (fns.ThrowNew) |throw_new| {
+                    _ = throw_new(env, ex_cls, "SnapshotHeader version or size mismatch between Kotlin and Zig");
+                }
+                if (fns.DeleteLocalRef) |del_ref| {
+                    del_ref(env, ex_cls);
+                }
+            }
+        }
+        return c.JNI_ERR;
+    }
 
     const req_ptr_opt = fns.GetDirectBufferAddress.?(env, req_arena_buf);
     const resp_ptr_opt = fns.GetDirectBufferAddress.?(env, resp_region_buf);

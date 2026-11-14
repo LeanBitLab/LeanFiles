@@ -34,7 +34,7 @@ object DeterministicSnapshotFixture {
         val totalNameBlob = nameBytesList.sumOf { it.size }
         val totalMetaBlob = metaBytesList.sumOf { it.size }
 
-        var curOff = 56
+        var curOff = org.leanbitlab.files2.generated.BridgeConstants.SNAPSHOT_HEADER_BYTES
         val idsOff = curOff; curOff += count * 8
         val permOff = curOff; curOff += count * 4
         val sizesOff = curOff; curOff += count * 8
