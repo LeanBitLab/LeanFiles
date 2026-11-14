@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "phase0": {
+    "apk_bytes_max": 3670016,
+    "dex_methods_max": 15000,
+    "arm64_so_bytes_max": 1153433
+  },
+  "release_1_0": {
+    "apk_bytes_max": 4718592,
+    "dex_methods_max": 22000,
+    "arm64_so_bytes_max": 1153433,
+    "cold_ttid_mid_ms": 250,
+    "cold_ttid_api23_ms": 450,
+    "dir_10k_first_paint_ms": 120,
+    "dir_10k_sorted_ms": 400,
+    "scroll_p95_ms": 8,
+    "jank_pct_max": 1.0,
+    "pss_100k_mb_max": 80,
+    "scroll_gc_count_max": 2,
+    "cancel_latency_ms_max": 50,
+    "idle_wakeups_max": 0,
+    "fuzzy_search_1m_p95_ms": 16
+  }
+}

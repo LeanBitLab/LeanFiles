@@ -1,0 +1,18 @@
+{
+  "generated": true,
+  "spec_hash": "35117020e306097cc785ef19629c3c0ee76799aca4c7dc9922b247d7dbf6027a",
+  "specs": ["spec/budgets.json", "spec/capabilities.json", "spec/entities.json", "spec/errors.json", "spec/jni.json", "spec/ops.json"],
+  "generated_files": [
+    "core/src/generated/proto.zig",
+    "app/src/main/kotlin/org/leanbitlab/files2/generated/Errors.kt",
+    "app/src/main/kotlin/org/leanbitlab/files2/generated/Capabilities.kt",
+    "app/src/main/kotlin/org/leanbitlab/files2/generated/NativeBridge.kt",
+    "app/proguard-rules-generated.pro",
+    "docs/api.md",
+    "MANIFEST.json"
+  ],
+  "op_count": 11,
+  "error_count": 14,
+  "invariant_count": 9,
+  "phase0_budgets": { "apk_bytes_max": 3670016, "dex_methods_max": 15000, "arm64_so_bytes_max": 1153433 }
+}

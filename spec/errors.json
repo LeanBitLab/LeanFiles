@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "codes": [
+    { "name": "OK", "code": 0, "description": "Operation completed successfully" },
+    { "name": "ERR_INVALID_ARG", "code": -1, "description": "Malformed request arena payload or invalid argument" },
+    { "name": "ERR_NOENT", "code": -2, "description": "No such file or directory" },
+    { "name": "ERR_ACCES", "code": -3, "description": "Permission denied" },
+    { "name": "ERR_NOSPC", "code": -4, "description": "No space left on device" },
+    { "name": "ERR_XDEV", "code": -5, "description": "Cross-device link or rename requires copy-verify-unlink" },
+    { "name": "ERR_EXISTS", "code": -6, "description": "Destination entry already exists" },
+    { "name": "ERR_ROFS", "code": -7, "description": "Read-only filesystem" },
+    { "name": "ERR_CANCELLED", "code": -8, "description": "Operation cancelled via request token" },
+    { "name": "ERR_IO", "code": -9, "description": "Underlying I/O failure" },
+    { "name": "ERR_RING_FULL", "code": -10, "description": "In-flight request ring capacity exceeded" },
+    { "name": "ERR_ZIP_SLIP", "code": -11, "description": "Archive entry escapes extraction root" },
+    { "name": "ERR_SYMLINK_LOOP", "code": -12, "description": "Too many symbolic link levels encountered" },
+    { "name": "ERR_UNSUPPORTED", "code": -13, "description": "Operation unsupported by VFS backend capabilities" }
+  ]
+}

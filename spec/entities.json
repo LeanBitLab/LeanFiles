@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "constants": {
+    "REQ_ARENA_BYTES": 1048576,
+    "RESP_REGION_BYTES": 8388608,
+    "RING_SLOTS": 64,
+    "MAX_IN_FLIGHT": 64,
+    "HOST_TLS_CHUNK_BYTES": 262144
+  },
+  "entry_flags": [
+    { "name": "IS_DIR", "bit": 0 },
+    { "name": "IS_SYMLINK", "bit": 1 },
+    { "name": "IS_HIDDEN", "bit": 2 },
+    { "name": "IS_READABLE", "bit": 3 },
+    { "name": "IS_WRITABLE", "bit": 4 },
+    { "name": "IS_EXECUTABLE", "bit": 5 }
+  ],
+  "structs": [
+    {
+      "name": "CompletionEntry",
+      "size_bytes": 32,
+      "fields": [
+        { "name": "req_id", "type": "u64" },
+        { "name": "status", "type": "i32" },
+        { "name": "offset", "type": "u32" },
+        { "name": "len", "type": "u32" },
+        { "name": "seq", "type": "u32" },
+        { "name": "flags", "type": "u64" }
+      ]
+    },
+    {
+      "name": "SnapshotHeader",
+      "size_bytes": 56,
+      "fields": [
+        { "name": "generation", "type": "u64" },
+        { "name": "count", "type": "u32" },
+        { "name": "flags", "type": "u32" },
+        { "name": "ids_off", "type": "u32" },
+        { "name": "perm_off", "type": "u32" },
+        { "name": "sizes_off", "type": "u32" },
+        { "name": "mtimes_off", "type": "u32" },
+        { "name": "entry_flags_off", "type": "u32" },
+        { "name": "name_off_off", "type": "u32" },
+        { "name": "name_blob_off", "type": "u32" },
+        { "name": "meta_off_off", "type": "u32" },
+        { "name": "meta_blob_off", "type": "u32" },
+        { "name": "perm_rev", "type": "u32" }
+      ]
+    }
+  ]
+}

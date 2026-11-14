@@ -1,0 +1,274 @@
+const std = @import("std");
+const proto = @import("../generated/proto.zig");
+const platform = @import("../platform/probe.zig");
+const ops = @import("ops.zig");
+
+pub const MAGIC: [4]u8 = "LFTR".*;
+pub const VERSION: u16 = 1;
+
+pub const TrashFlags = struct {
+    pub const IS_DIR: u16 = 1 << 0;
+    pub const IS_SYMLINK: u16 = 1 << 1;
+};
+
+pub const SidecarHeader = extern struct {
+    magic: [4]u8,
+    version: u16,
+    flags: u16,
+    id: u64,
+    deleted_at: i64,
+    orig_mtime: i64,
+    size: i64,
+    st_dev: u64,
+    mode: u32,
+    path_len: u32,
+};
+
+pub const TrashResult = struct {
+    id: u64,
+    st_dev: u64,
+    size: i64,
+    mtime_ms: i64,
+    deleted_at: i64,
+    flags: u32,
+};
+
+fn generateUniqueId() u64 {
+    var seed: u64 = 0;
+    std.posix.getrandom(std.mem.asBytes(&seed)) catch {
+        seed = @intCast(std.time.nanoTimestamp());
+    };
+    if (seed == 0) seed = 1;
+    return seed;
+}
+
+pub fn ensureNoMedia(trash_dir_fd: std.posix.fd_t) void {
+    if (platform.fstatAtRaw(trash_dir_fd, ".nomedia", false)) |_| {
+        return;
+    } else |_| {
+        var b: [std.posix.PATH_MAX]u8 = undefined;
+        const z = platform.toZ(&b, ".nomedia") catch return;
+        const fd = std.posix.openatZ(trash_dir_fd, z, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true, .CLOEXEC = true }, 0o644) catch return;
+        std.posix.close(fd);
+    }
+}
+
+pub fn resolveTrashDir(src_path: []const u8, trash_dir_override: ?[]const u8, buf: []u8) platform.CoreError![]const u8 {
+    if (trash_dir_override) |t| {
+        if (t.len == 0 or t.len >= buf.len) return error.ERR_INVALID_ARG;
+        @memcpy(buf[0..t.len], t);
+        return buf[0..t.len];
+    }
+    if (src_path.len == 0 or src_path[0] != '/') return error.ERR_INVALID_ARG;
+    var trimmed = src_path;
+    while (trimmed.len > 1 and trimmed[trimmed.len - 1] == '/') trimmed = trimmed[0 .. trimmed.len - 1];
+    const slash = std.mem.lastIndexOfScalar(u8, trimmed, '/') orelse return error.ERR_INVALID_ARG;
+    const parent_path = if (slash == 0) "/" else trimmed[0..slash];
+    const trash_name = ".leanfiles_trash";
+    const total = if (std.mem.eql(u8, parent_path, "/")) trash_name.len + 1 else parent_path.len + 1 + trash_name.len;
+    if (total >= buf.len) return error.ERR_INVALID_ARG;
+    if (std.mem.eql(u8, parent_path, "/")) {
+        buf[0] = '/';
+        @memcpy(buf[1..total], trash_name);
+    } else {
+        @memcpy(buf[0..parent_path.len], parent_path);
+        buf[parent_path.len] = '/';
+        @memcpy(buf[parent_path.len + 1 .. total], trash_name);
+    }
+    return buf[0..total];
+}
+
+pub fn trashEntry(
+    flags: u32,
+    src_path: []const u8,
+    trash_dir_override: ?[]const u8,
+    cancel_flag: ?*const std.atomic.Value(bool),
+    chaos_boundary: u32,
+) platform.CoreError!TrashResult {
+    _ = flags;
+    if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
+
+    var src_p = try platform.resolveParentOat(src_path);
+    defer src_p.parent.close();
+
+    const st = platform.fstatAtRaw(src_p.parent.fd, src_p.basename, false) catch |e| return platform.mapOpenError(e);
+
+    var tdir_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const trash_dir_path = try resolveTrashDir(src_path, trash_dir_override, &tdir_buf);
+
+    var trash_p = platform.resolveParentOat(trash_dir_path) catch return error.ERR_ACCES;
+    defer trash_p.parent.close();
+
+    const trash_st = platform.fstatAtRaw(trash_p.parent.fd, trash_p.basename, false) catch |e| switch (e) {
+        error.FileNotFound => blk: {
+            try platform.mkdirAtRaw(trash_p.parent.fd, trash_p.basename, 0o700);
+            break :blk platform.fstatAtRaw(trash_p.parent.fd, trash_p.basename, false) catch |err| return platform.mapOpenError(err);
+        },
+        else => return platform.mapOpenError(e),
+    };
+    if (trash_st.dev != st.dev) return error.ERR_XDEV;
+
+    const trash_fd = try platform.openAtNoFollow(trash_p.parent.fd, trash_p.basename, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0);
+    defer std.posix.close(trash_fd);
+    ensureNoMedia(trash_fd);
+
+    var sidecar_flags: u16 = 0;
+    if (st.is_dir) sidecar_flags |= TrashFlags.IS_DIR;
+    if (st.is_symlink) sidecar_flags |= TrashFlags.IS_SYMLINK;
+
+    const id = generateUniqueId();
+    var hex_id_buf: [32]u8 = undefined;
+    const id_str = std.fmt.bufPrint(&hex_id_buf, "{x:0>16}", .{id}) catch return error.ERR_INVALID_ARG;
+
+    var sidecar_name_buf: [48]u8 = undefined;
+    const sidecar_name = std.fmt.bufPrint(&sidecar_name_buf, "{s}.lftrash", .{id_str}) catch return error.ERR_INVALID_ARG;
+    var payload_name_buf: [48]u8 = undefined;
+    const payload_name = std.fmt.bufPrint(&payload_name_buf, "{s}.payload", .{id_str}) catch return error.ERR_INVALID_ARG;
+
+    const now_ms = std.time.milliTimestamp();
+    const hdr = SidecarHeader{
+        .magic = MAGIC,
+        .version = VERSION,
+        .flags = sidecar_flags,
+        .id = id,
+        .deleted_at = now_ms,
+        .orig_mtime = st.mtime_ms,
+        .size = if (st.is_dir) -1 else st.size,
+        .st_dev = st.dev,
+        .mode = st.mode,
+        .path_len = @intCast(src_path.len),
+    };
+
+    var crc = std.hash.crc.Crc32Iscsi.init();
+    crc.update(std.mem.asBytes(&hdr));
+    crc.update(src_path);
+    const checksum = crc.final();
+
+    if (chaos_boundary == 1) return error.ERR_IO;
+
+    const sc_fd = try platform.openAtNoFollow(trash_fd, sidecar_name, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true }, 0o600);
+    var sc_closed = false;
+    errdefer if (chaos_boundary == 0) {
+        if (!sc_closed) std.posix.close(sc_fd);
+        platform.unlinkAtRaw(trash_fd, sidecar_name, false) catch {};
+    };
+
+    _ = std.posix.write(sc_fd, std.mem.asBytes(&hdr)) catch |e| return platform.mapOpenError(e);
+    _ = std.posix.write(sc_fd, src_path) catch |e| return platform.mapOpenError(e);
+    _ = std.posix.write(sc_fd, std.mem.asBytes(&checksum)) catch |e| return platform.mapOpenError(e);
+
+    try platform.fsyncFd(sc_fd);
+    std.posix.close(sc_fd);
+    sc_closed = true;
+    try platform.fsyncFd(trash_fd);
+
+    if (chaos_boundary == 2) return error.ERR_IO;
+
+    try platform.renameAtRaw(src_p.parent.fd, src_p.basename, trash_fd, payload_name);
+
+    if (chaos_boundary == 3) return error.ERR_IO;
+
+    try platform.fsyncFd(trash_fd);
+
+    if (chaos_boundary == 4) return error.ERR_IO;
+
+    try platform.fsyncFd(src_p.parent.fd);
+
+    if (chaos_boundary == 5) return error.ERR_IO;
+
+    return .{
+        .id = id,
+        .st_dev = st.dev,
+        .size = hdr.size,
+        .mtime_ms = st.mtime_ms,
+        .deleted_at = now_ms,
+        .flags = sidecar_flags,
+    };
+}
+
+pub fn restoreEntry(trash_dir_path: []const u8, trash_id: u64, dst_path_override: ?[]const u8) platform.CoreError!void {
+    var trash_p = try platform.resolveParentOat(trash_dir_path);
+    defer trash_p.parent.close();
+    const trash_fd = try platform.openAtNoFollow(trash_p.parent.fd, trash_p.basename, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0);
+    defer std.posix.close(trash_fd);
+
+    var hex_id_buf: [32]u8 = undefined;
+    const id_str = std.fmt.bufPrint(&hex_id_buf, "{x:0>16}", .{trash_id}) catch return error.ERR_INVALID_ARG;
+    var sc_buf: [48]u8 = undefined;
+    const sidecar_name = std.fmt.bufPrint(&sc_buf, "{s}.lftrash", .{id_str}) catch return error.ERR_INVALID_ARG;
+    var pl_buf: [48]u8 = undefined;
+    const payload_name = std.fmt.bufPrint(&pl_buf, "{s}.payload", .{id_str}) catch return error.ERR_INVALID_ARG;
+
+    const sc_fd = try platform.openAtNoFollow(trash_fd, sidecar_name, .{ .ACCMODE = .RDONLY }, 0);
+    defer std.posix.close(sc_fd);
+
+    var hdr: SidecarHeader = undefined;
+    const n_hdr = std.posix.read(sc_fd, std.mem.asBytes(&hdr)) catch |e| return platform.mapOpenError(e);
+    if (n_hdr != @sizeOf(SidecarHeader)) return error.ERR_IO;
+    if (!std.mem.eql(u8, &hdr.magic, &MAGIC) or hdr.version != VERSION) return error.ERR_IO;
+
+    var path_store: [std.posix.PATH_MAX]u8 = undefined;
+    if (hdr.path_len >= path_store.len) return error.ERR_INVALID_ARG;
+    const n_path = std.posix.read(sc_fd, path_store[0..hdr.path_len]) catch |e| return platform.mapOpenError(e);
+    if (n_path != hdr.path_len) return error.ERR_IO;
+
+    var expected_crc: u32 = 0;
+    const n_crc = std.posix.read(sc_fd, std.mem.asBytes(&expected_crc)) catch |e| return platform.mapOpenError(e);
+    if (n_crc != 4) return error.ERR_IO;
+
+    var crc = std.hash.crc.Crc32Iscsi.init();
+    crc.update(std.mem.asBytes(&hdr));
+    crc.update(path_store[0..hdr.path_len]);
+    if (crc.final() != expected_crc) return error.ERR_IO;
+
+    const t_st = try platform.fstatFd(trash_fd);
+    if (t_st.dev != hdr.st_dev) return error.ERR_XDEV;
+
+    const target_path = dst_path_override orelse path_store[0..hdr.path_len];
+    var dst_p = try platform.resolveParentOat(target_path);
+    defer dst_p.parent.close();
+
+    if (platform.fstatAtRaw(dst_p.parent.fd, dst_p.basename, false)) |_| {
+        return error.ERR_EXISTS;
+    } else |_| {}
+
+    try platform.renameAtRaw(trash_fd, payload_name, dst_p.parent.fd, dst_p.basename);
+    try platform.fsyncFd(dst_p.parent.fd);
+    try platform.unlinkAtRaw(trash_fd, sidecar_name, false);
+    try platform.fsyncFd(trash_fd);
+}
+
+pub fn reconcileTrash(trash_dir_path: []const u8) platform.CoreError!struct { recovered: u32, stale_sidecars_pruned: u32, orphan_payloads: u32 } {
+    var trash_p = try platform.resolveParentOat(trash_dir_path);
+    defer trash_p.parent.close();
+    const trash_fd = try platform.openAtNoFollow(trash_p.parent.fd, trash_p.basename, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0);
+    var dir = std.fs.Dir{ .fd = trash_fd };
+    defer dir.close();
+
+    var recovered: u32 = 0;
+    var pruned: u32 = 0;
+    var orphans: u32 = 0;
+
+    var iter = dir.iterate();
+    while (iter.next() catch return error.ERR_IO) |entry| {
+        if (std.mem.endsWith(u8, entry.name, ".lftrash")) {
+            const prefix = entry.name[0 .. entry.name.len - 8];
+            var p_name_buf: [48]u8 = undefined;
+            const p_name = std.fmt.bufPrint(&p_name_buf, "{s}.payload", .{prefix}) catch continue;
+            if (platform.fstatAtRaw(dir.fd, p_name, false)) |_| {
+                recovered += 1;
+            } else |_| {
+                platform.unlinkAtRaw(dir.fd, entry.name, false) catch {};
+                pruned += 1;
+            }
+        } else if (std.mem.endsWith(u8, entry.name, ".payload")) {
+            const prefix = entry.name[0 .. entry.name.len - 8];
+            var sc_name_buf: [48]u8 = undefined;
+            const sc_name = std.fmt.bufPrint(&sc_name_buf, "{s}.lftrash", .{prefix}) catch continue;
+            if (platform.fstatAtRaw(dir.fd, sc_name, false)) |_| {} else |_| {
+                orphans += 1;
+            }
+        }
+    }
+    return .{ .recovered = recovered, .stale_sidecars_pruned = pruned, .orphan_payloads = orphans };
+}

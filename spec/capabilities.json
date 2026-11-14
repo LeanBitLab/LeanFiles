@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "min_sdk": 23,
+  "compile_sdk": 36,
+  "target_sdk": 36,
+  "preview_sdk": 37,
+  "features": [
+    { "name": "hasProfileInstaller", "min_api": 24, "note": "Baseline profile install-time receiver" },
+    { "name": "hasCriticalNative", "min_api": 26, "note": "Static primitive @CriticalNative active in ART" },
+    { "name": "hasHardwareBitmaps", "min_api": 26, "note": "Hardware-backed Bitmap decode" },
+    { "name": "hasVibrationEffect", "min_api": 26, "note": "Typed haptic ticks" },
+    { "name": "hasNativeBaselineProfiles", "min_api": 28, "note": "OS install-time ART profile compilation" },
+    { "name": "hasImageDecoder", "min_api": 28, "note": "Platform ImageDecoder for thumbnails" },
+    { "name": "hasLegacyExternalStorageFlag", "min_api": 29, "note": "Transitional scoped storage opt-out" },
+    { "name": "hasManageExternalStorage", "min_api": 30, "note": "All-files access special permission" },
+    { "name": "hasSurfaceSetFrameRate", "min_api": 30, "note": "120Hz scroll frame rate hint" },
+    { "name": "hasGranularMediaPerms", "min_api": 33, "note": "READ_MEDIA_* and POST_NOTIFICATIONS" },
+    { "name": "hasPredictiveBack", "min_api": 33, "note": "System predictive back callback" },
+    { "name": "hasPublicCriticalNativeSdk", "min_api": 34, "note": "dalvik.annotation.optimization in SDK" },
+    { "name": "enforcesEdgeToEdge", "min_api": 35, "note": "Mandatory edge-to-edge and 16 KB page support" },
+    { "name": "usesSdkIntFull", "min_api": 36, "note": "Minor SDK version checks via SDK_INT_FULL" },
+    { "name": "requiresAccessLocalNetwork", "min_api": 37, "note": "Android 17 runtime permission for LAN share and NAS" },
+    { "name": "universal16KbPageSize", "min_api": 37, "note": "16 KB page size universal on Android 17" }
+  ],
+  "permissions": {
+    "ACCESS_LOCAL_NETWORK": "android.permission.ACCESS_LOCAL_NETWORK",
+    "MANAGE_EXTERNAL_STORAGE": "android.permission.MANAGE_EXTERNAL_STORAGE"
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "invariants": [
+    "FS-001",
+    "FS-002",
+    "FS-003",
+    "FS-004",
+    "FS-005",
+    "FS-006",
+    "BR-001",
+    "BR-002",
+    "BR-003"
+  ],
+  "ops": [
+    {
+      "id": "ops.echo",
+      "opcode": 1,
+      "args": "bytes payload",
+      "result": "bytes payload",
+      "errors": ["ERR_INVALID_ARG", "ERR_RING_FULL"],
+      "invariants": ["BR-001"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.list_dir",
+      "opcode": 2,
+      "args": "u64 parent_id, u32 sort_mode, u32 filter_flags, bytes path_bytes",
+      "result": "SnapshotHeader + SoA columns",
+      "errors": ["ERR_NOENT", "ERR_ACCES", "ERR_SYMLINK_LOOP", "ERR_CANCELLED", "ERR_IO"],
+      "invariants": ["FS-001", "FS-003", "BR-003"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.sort_dir",
+      "opcode": 3,
+      "args": "u64 snapshot_gen, u32 sort_mode, u32 filter_flags",
+      "result": "u64 new_snapshot_gen",
+      "errors": ["ERR_INVALID_ARG", "ERR_CANCELLED"],
+      "invariants": ["BR-003"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.cancel",
+      "opcode": 4,
+      "args": "u64 target_req_id",
+      "result": "OK",
+      "errors": ["ERR_NOENT"],
+      "invariants": ["BR-001"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.stats",
+      "opcode": 5,
+      "args": "none",
+      "result": "u64 native_alloc_count, u64 scroll_alloc_count, u64 cap_bitset",
+      "errors": ["ERR_INVALID_ARG"],
+      "invariants": ["BR-002"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.mkdir",
+      "opcode": 6,
+      "args": "bytes path_bytes",
+      "result": "OK",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_EXISTS", "ERR_ROFS", "ERR_SYMLINK_LOOP", "ERR_IO"],
+      "invariants": ["FS-001", "FS-005"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.rename",
+      "opcode": 7,
+      "args": "u32 flags, bytes src_len_prefixed, bytes dst_len_prefixed",
+      "result": "OK",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_EXISTS", "ERR_XDEV", "ERR_ROFS", "ERR_SYMLINK_LOOP", "ERR_IO"],
+      "invariants": ["FS-001", "FS-004", "FS-005"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.delete_entry",
+      "opcode": 8,
+      "args": "u32 flags, bytes path_bytes",
+      "result": "OK",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_ROFS", "ERR_SYMLINK_LOOP", "ERR_CANCELLED", "ERR_IO"],
+      "invariants": ["FS-001", "FS-005", "BR-003"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.transfer",
+      "opcode": 9,
+      "args": "u32 mode_flags, bytes src_len_prefixed, bytes dst_len_prefixed",
+      "result": "u64 bytes_transferred",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_EXISTS", "ERR_NOSPC", "ERR_ROFS", "ERR_SYMLINK_LOOP", "ERR_CANCELLED", "ERR_IO"],
+      "invariants": ["FS-001", "FS-004", "FS-005", "FS-006", "BR-003"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.search",
+      "opcode": 10,
+      "args": "u32 flags, bytes path_len_prefixed, bytes query",
+      "result": "SnapshotHeader + SoA columns",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_SYMLINK_LOOP", "ERR_CANCELLED", "ERR_IO"],
+      "invariants": ["FS-001", "BR-003"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.trash_entry",
+      "opcode": 11,
+      "args": "u32 flags, bytes src_len_prefixed, bytes trash_dir_len_prefixed",
+      "result": "u64 trash_id",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_ROFS", "ERR_SYMLINK_LOOP", "ERR_CANCELLED", "ERR_IO", "ERR_XDEV"],
+      "invariants": ["FS-001", "FS-005", "BR-003"],
+      "cancel_ms_max": 50
+    }
+  ]
+}

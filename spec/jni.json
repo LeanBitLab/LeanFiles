@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "keep_attributes": [
+    "*Annotation*",
+    "RuntimeVisibleAnnotations",
+    "RuntimeInvisibleAnnotations",
+    "Signature",
+    "InnerClasses",
+    "EnclosingMethod"
+  ],
+  "keep_packages": [
+    "dalvik.annotation.optimization.**"
+  ],
+  "interfaces": [
+    {
+      "name": "org.leanbitlab.files2.generated.HostBridge",
+      "methods": [
+        {
+          "name": "onHostCall",
+          "descriptor": "(JIII)I",
+          "kotlin_decl": "fun onHostCall(callId: Long, kind: Int, offset: Int, len: Int): Int",
+          "is_static": false
+        }
+      ]
+    }
+  ],
+  "classes": [
+    {
+      "name": "org.leanbitlab.files2.generated.NativeBridge",
+      "is_interface": false,
+      "methods": [
+        {
+          "name": "nativeInit",
+          "descriptor": "(Ljava/nio/ByteBuffer;Ljava/nio/ByteBuffer;ILorg/leanbitlab/files2/generated/HostBridge;)J",
+          "is_static": false,
+          "is_native": true,
+          "annotation": null
+        },
+        {
+          "name": "nativeSubmit",
+          "descriptor": "(I)J",
+          "is_static": true,
+          "is_native": true,
+          "annotation": "CriticalNative"
+        },
+        {
+          "name": "nativeRelease",
+          "descriptor": "(J)V",
+          "is_static": true,
+          "is_native": true,
+          "annotation": "CriticalNative"
+        },
+        {
+          "name": "nativeHostComplete",
+          "descriptor": "(JII)V",
+          "is_static": false,
+          "is_native": true,
+          "annotation": null
+        }
+      ]
+    },
+    {
+      "name": "org.leanbitlab.files2.host.BridgeClient",
+      "is_interface": false,
+      "implements": "org.leanbitlab.files2.generated.HostBridge",
+      "methods": [
+        {
+          "name": "onHostCall",
+          "descriptor": "(JIII)I",
+          "is_static": false,
+          "is_native": false,
+          "annotation": null
+        }
+      ]
+    }
+  ],
+  "native_lookups": [
+    {
+      "type": "method",
+      "owner": "org.leanbitlab.files2.generated.HostBridge",
+      "name": "onHostCall",
+      "descriptor": "(JIII)I",
+      "is_static": false
+    }
+  ]
+}

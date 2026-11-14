@@ -1,0 +1,85 @@
+package org.leanbitlab.files2.ui.state
+
+import androidx.compose.runtime.Immutable
+import org.leanbitlab.files2.generated.StorageMode
+import org.leanbitlab.files2.host.DirSnapshot
+
+object EntryFlag {
+    const val IS_DIR: Int = 1 shl 0
+    const val IS_SYMLINK: Int = 1 shl 1
+    const val IS_HIDDEN: Int = 1 shl 2
+}
+
+object SortSpec {
+    const val FIELD_NAME: Int = 1
+    const val FIELD_SIZE: Int = 2
+    const val FIELD_MTIME: Int = 3
+    const val FIELD_EXT: Int = 4
+    const val FLAG_DESC: Int = 0x10
+    const val FLAG_DIRS_FIRST: Int = 0x20
+
+    fun labelFor(field: Int, desc: Boolean): String {
+        val base = when (field) {
+            FIELD_SIZE -> "SIZE"
+            FIELD_MTIME -> "DATE"
+            FIELD_EXT -> "TYPE"
+            else -> "NAME"
+        }
+        return if (desc) "$base v" else "$base ^"
+    }
+}
+
+@Immutable
+data class PathCrumb(
+    val label: String,
+    val pathBytes: ByteArray,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is PathCrumb && label == other.label && pathBytes.contentEquals(other.pathBytes)
+
+    override fun hashCode(): Int = 31 * label.hashCode() + pathBytes.contentHashCode()
+}
+
+@Immutable
+data class DecodedRow(
+    val id: Long,
+    val name: String,
+    val extTag: String,
+    val meta: String,
+    val isDir: Boolean,
+    val isSymlink: Boolean,
+    val isHidden: Boolean,
+)
+
+sealed interface ActiveDialog {
+    data object NewFolder : ActiveDialog
+    data class Rename(val id: Long, val currentName: String) : ActiveDialog
+    data class Delete(val count: Int) : ActiveDialog
+}
+
+@Immutable
+data class Clipboard(
+    val isCut: Boolean,
+    val items: List<Pair<String, ByteArray>>,
+)
+
+@Immutable
+data class DirUiState(
+    val currentPathDisplay: String = "",
+    val breadcrumbs: List<PathCrumb> = emptyList(),
+    val snapshot: DirSnapshot? = null,
+    val storageMode: StorageMode = StorageMode.APP_SCOPED,
+    val hasAllFilesAccess: Boolean = false,
+    val showHidden: Boolean = false,
+    val sortField: Int = SortSpec.FIELD_NAME,
+    val sortDesc: Boolean = false,
+    val dirsFirst: Boolean = true,
+    val isLoading: Boolean = true,
+    val errorCode: Int? = null,
+    val errorMessage: String? = null,
+    val selectedIds: Set<Long> = emptySet(),
+    val clipboard: Clipboard? = null,
+    val activeDialog: ActiveDialog? = null,
+    val isSearchActive: Boolean = false,
+    val searchQuery: String = "",
+)

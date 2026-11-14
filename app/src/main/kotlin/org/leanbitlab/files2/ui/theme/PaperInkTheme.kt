@@ -1,0 +1,91 @@
+package org.leanbitlab.files2.ui.theme
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+
+@Immutable
+data class PaperInkColors(
+    val bg: Color,
+    val surface: Color,
+    val surfaceRaised: Color,
+    val ink: Color,
+    val inkMuted: Color,
+    val inkFaint: Color,
+    val hairline: Color,
+    val inverseBg: Color,
+    val inverseInk: Color,
+    val scrim: Color,
+    val hatch: Color,
+    val isDark: Boolean,
+)
+
+private val LightPalette = PaperInkColors(
+    bg = Color(0xFFFFFFFF),
+    surface = Color(0xFFFAFAFA),
+    surfaceRaised = Color(0xFFF2F2F2),
+    ink = Color(0xFF0A0A0A),
+    inkMuted = Color(0xFF6B6B6B),
+    inkFaint = Color(0xFF9E9E9E),
+    hairline = Color(0xFFE6E6E6),
+    inverseBg = Color(0xFF0A0A0A),
+    inverseInk = Color(0xFFFFFFFF),
+    scrim = Color(0x520A0A0A),
+    hatch = Color(0xFFE6E6E6),
+    isDark = false,
+)
+
+private val DarkPalette = PaperInkColors(
+    bg = Color(0xFF000000),
+    surface = Color(0xFF0C0C0C),
+    surfaceRaised = Color(0xFF141414),
+    ink = Color(0xFFF2F2F2),
+    inkMuted = Color(0xFF9A9A9A),
+    inkFaint = Color(0xFF6E6E6E),
+    hairline = Color(0xFF1F1F1F),
+    inverseBg = Color(0xFFF2F2F2),
+    inverseInk = Color(0xFF000000),
+    scrim = Color(0x8F000000),
+    hatch = Color(0xFF1F1F1F),
+    isDark = true,
+)
+
+object PaperInkType {
+    val display = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Normal)
+    val title = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
+    val body = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Normal)
+    val bodyStrong = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+    val meta = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum")
+    val label = TextStyle(fontFamily = FontFamily.SansSerif, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.10.em, fontWeight = FontWeight.Medium)
+}
+
+object PaperInkShapes {
+    val row: Shape = RectangleShape
+    val chip: Shape = RoundedCornerShape(2.dp)
+    val button: Shape = RoundedCornerShape(4.dp)
+    val dialog: Shape = RoundedCornerShape(6.dp)
+    val sheetTop: Shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+}
+
+val LocalPaperInkColors = staticCompositionLocalOf { LightPalette }
+
+@Composable
+fun PaperInkTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val colors = if (darkTheme) DarkPalette else LightPalette
+    CompositionLocalProvider(LocalPaperInkColors provides colors, content = content)
+}
