@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.leanbitlab.files2.data.repo.MetadataRepository
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.generated.StorageMode
 import org.leanbitlab.files2.host.BridgeClient
@@ -19,10 +20,15 @@ class DirScreenModel(
     private val bridge: BridgeClient,
     private val appFilesDir: File,
     private val externalRootDir: File?,
+    metaRepo: MetadataRepository? = null,
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(DirUiState())
     val state: StateFlow<DirUiState> = _state.asStateFlow()
+
+    val dirPrefsStore = DirPrefsStore(metaRepo)
+    val tabsController = TabsController(metaRepo, (externalRootDir ?: appFilesDir).absolutePath)
+    val trashController = TrashController(bridge, metaRepo, scope)
 
     private val rowCache = LruCache<Long, DecodedRow>(512)
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
@@ -76,6 +82,13 @@ class DirScreenModel(
     fun toggleHidden() {
         val nextShow = !_state.value.showHidden
         _state.value = _state.value.copy(showHidden = nextShow)
+        dirPrefsStore.savePrefs(
+            path = _state.value.currentPathDisplay,
+            sortField = _state.value.sortField,
+            sortDesc = _state.value.sortDesc,
+            dirsFirst = _state.value.dirsFirst,
+            showHidden = nextShow,
+        )
         val snap = _state.value.snapshot
         if (snap != null && !nextShow) applyInPlaceSort(snap) else loadPath(currentPathBytes)
     }
@@ -90,6 +103,13 @@ class DirScreenModel(
             else -> SortSpec.FIELD_NAME to false
         }
         _state.value = cur.copy(sortField = nextField, sortDesc = nextDesc)
+        dirPrefsStore.savePrefs(
+            path = cur.currentPathDisplay,
+            sortField = nextField,
+            sortDesc = nextDesc,
+            dirsFirst = cur.dirsFirst,
+            showHidden = cur.showHidden,
+        )
         val snap = cur.snapshot
         if (snap != null) applyInPlaceSort(snap) else loadPath(currentPathBytes)
     }
@@ -110,12 +130,22 @@ class DirScreenModel(
     private fun loadPath(pathBytes: ByteArray) {
         currentPathBytes = pathBytes
         val display = pathBytes.decodeToString()
-        val crumbs = buildCrumbs(pathBytes)
+        val crumbs = PathCrumbBuilder.buildCrumbs(pathBytes, rootPathBytes)
+        tabsController.updateCurrentTabPath(display)
+
+        val savedPrefs = dirPrefsStore.getPrefs(display)
+        val sortField = savedPrefs?.sortField ?: _state.value.sortField
+        val sortDesc = savedPrefs?.sortDesc ?: _state.value.sortDesc
+        val showHidden = savedPrefs?.showHidden ?: _state.value.showHidden
+
         _state.value = _state.value.copy(
             currentPathDisplay = display,
             breadcrumbs = crumbs,
             selectedIds = emptySet(),
             isLoading = true,
+            sortField = sortField,
+            sortDesc = sortDesc,
+            showHidden = showHidden,
             errorCode = null,
             errorMessage = null,
         )
@@ -139,7 +169,6 @@ class DirScreenModel(
         }
     }
 
-    // Multi-selection management (inv:BR-001 / Paper & Ink)
     fun toggleSelect(id: Long) {
         val cur = _state.value.selectedIds
         _state.value = _state.value.copy(selectedIds = if (cur.contains(id)) cur - id else cur + id)
@@ -155,7 +184,6 @@ class DirScreenModel(
         _state.value = _state.value.copy(selectedIds = emptySet())
     }
 
-    // Dialog dispatch
     fun showNewFolderDialog() { _state.value = _state.value.copy(activeDialog = ActiveDialog.NewFolder) }
     fun showRenameDialog() {
         val snap = _state.value.snapshot ?: return
@@ -166,7 +194,6 @@ class DirScreenModel(
     fun showDeleteDialog() { if (_state.value.selectedIds.isNotEmpty()) _state.value = _state.value.copy(activeDialog = ActiveDialog.Delete(_state.value.selectedIds.size)) }
     fun dismissDialog() { _state.value = _state.value.copy(activeDialog = null) }
 
-    // Safe File Mutations (inv:FS-001..006 via bridge)
     fun createDirectory(name: String) {
         dismissDialog()
         val path = childPathBytes(name.encodeToByteArray())
@@ -226,7 +253,6 @@ class DirScreenModel(
         }
     }
 
-    // Search management (trigram index + live filter)
     fun openSearch() { _state.value = _state.value.copy(isSearchActive = true, searchQuery = "") }
     fun closeSearch() {
         _state.value = _state.value.copy(isSearchActive = false, searchQuery = "")
@@ -248,42 +274,9 @@ class DirScreenModel(
     fun rowFor(row: Int, snap: DirSnapshot): DecodedRow {
         val id = snap.id(row)
         rowCache.get(id)?.let { return it }
-        val flags = snap.entryFlags(row)
-        val isDir = (flags and EntryFlag.IS_DIR) != 0
-        val name = snap.displayName(row)
-        val decoded = DecodedRow(
-            id = id, name = name, extTag = if (isDir) "" else extractExtTag(name),
-            meta = snap.metaString(row), isDir = isDir,
-            isSymlink = (flags and EntryFlag.IS_SYMLINK) != 0, isHidden = (flags and EntryFlag.IS_HIDDEN) != 0,
-        )
+        val decoded = RowDecoder.decode(row, snap)
         rowCache.put(id, decoded)
         return decoded
-    }
-
-    private fun extractExtTag(name: String): String {
-        val dot = name.lastIndexOf('.')
-        return if (dot > 0 && dot + 1 < name.length) name.substring(dot + 1).take(3).uppercase() else ""
-    }
-
-    private fun buildCrumbs(pathBytes: ByteArray): List<PathCrumb> {
-        val rootLen = rootPathBytes.size
-        if (pathBytes.size >= rootLen && pathBytes.sliceArray(0 until rootLen).contentEquals(rootPathBytes)) {
-            val out = ArrayList<PathCrumb>()
-            val rootName = rootPathBytes.decodeToString().substringAfterLast('/').ifEmpty { "ROOT" }
-            out.add(PathCrumb(rootName, rootPathBytes))
-            var idx = rootLen
-            val slash = '/'.code.toByte()
-            while (idx < pathBytes.size) {
-                if (pathBytes[idx] == slash) { idx += 1; continue }
-                var end = idx
-                while (end < pathBytes.size && pathBytes[end] != slash) end += 1
-                val sub = pathBytes.sliceArray(0 until end)
-                out.add(PathCrumb(pathBytes.sliceArray(idx until end).decodeToString(), sub))
-                idx = end
-            }
-            return out
-        }
-        return listOf(PathCrumb(pathBytes.decodeToString(), pathBytes))
     }
 
     fun setTestState(testState: DirUiState) { _state.value = testState }
