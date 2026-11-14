@@ -42,6 +42,18 @@ fn generateUniqueId() u64 {
     return seed;
 }
 
+fn hexU64(buf: *[16]u8, v: u64) []const u8 {
+    const hex = "0123456789abcdef";
+    var val = v;
+    var i: usize = 16;
+    while (i > 0) {
+        i -= 1;
+        buf[i] = hex[@as(usize, @intCast(val & 0x0f))];
+        val >>= 4;
+    }
+    return buf;
+}
+
 pub fn ensureNoMedia(trash_dir_fd: std.posix.fd_t) void {
     if (platform.fstatAtRaw(trash_dir_fd, ".nomedia", false)) |_| {
         return;
@@ -117,13 +129,18 @@ pub fn trashEntry(
     if (st.is_symlink) sidecar_flags |= TrashFlags.IS_SYMLINK;
 
     const id = generateUniqueId();
-    var hex_id_buf: [32]u8 = undefined;
-    const id_str = std.fmt.bufPrint(&hex_id_buf, "{x:0>16}", .{id}) catch return error.ERR_INVALID_ARG;
+    var hex_id_buf: [16]u8 = undefined;
+    const id_str = hexU64(&hex_id_buf, id);
 
-    var sidecar_name_buf: [48]u8 = undefined;
-    const sidecar_name = std.fmt.bufPrint(&sidecar_name_buf, "{s}.lftrash", .{id_str}) catch return error.ERR_INVALID_ARG;
-    var payload_name_buf: [48]u8 = undefined;
-    const payload_name = std.fmt.bufPrint(&payload_name_buf, "{s}.payload", .{id_str}) catch return error.ERR_INVALID_ARG;
+    var sidecar_name_buf: [32]u8 = undefined;
+    @memcpy(sidecar_name_buf[0..16], id_str);
+    @memcpy(sidecar_name_buf[16..24], ".lftrash");
+    const sidecar_name = sidecar_name_buf[0..24];
+
+    var payload_name_buf: [32]u8 = undefined;
+    @memcpy(payload_name_buf[0..16], id_str);
+    @memcpy(payload_name_buf[16..24], ".payload");
+    const payload_name = payload_name_buf[0..24];
 
     const now_ms = std.time.milliTimestamp();
     const hdr = SidecarHeader{
@@ -192,12 +209,16 @@ pub fn restoreEntry(trash_dir_path: []const u8, trash_id: u64, dst_path_override
     const trash_fd = try platform.openAtNoFollow(trash_p.parent.fd, trash_p.basename, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0);
     defer std.posix.close(trash_fd);
 
-    var hex_id_buf: [32]u8 = undefined;
-    const id_str = std.fmt.bufPrint(&hex_id_buf, "{x:0>16}", .{trash_id}) catch return error.ERR_INVALID_ARG;
-    var sc_buf: [48]u8 = undefined;
-    const sidecar_name = std.fmt.bufPrint(&sc_buf, "{s}.lftrash", .{id_str}) catch return error.ERR_INVALID_ARG;
-    var pl_buf: [48]u8 = undefined;
-    const payload_name = std.fmt.bufPrint(&pl_buf, "{s}.payload", .{id_str}) catch return error.ERR_INVALID_ARG;
+    var hex_id_buf: [16]u8 = undefined;
+    const id_str = hexU64(&hex_id_buf, trash_id);
+    var sc_buf: [32]u8 = undefined;
+    @memcpy(sc_buf[0..16], id_str);
+    @memcpy(sc_buf[16..24], ".lftrash");
+    const sidecar_name = sc_buf[0..24];
+    var pl_buf: [32]u8 = undefined;
+    @memcpy(pl_buf[0..16], id_str);
+    @memcpy(pl_buf[16..24], ".payload");
+    const payload_name = pl_buf[0..24];
 
     const sc_fd = try platform.openAtNoFollow(trash_fd, sidecar_name, .{ .ACCMODE = .RDONLY }, 0);
     defer std.posix.close(sc_fd);
@@ -253,8 +274,11 @@ pub fn reconcileTrash(trash_dir_path: []const u8) platform.CoreError!struct { re
     while (iter.next() catch return error.ERR_IO) |entry| {
         if (std.mem.endsWith(u8, entry.name, ".lftrash")) {
             const prefix = entry.name[0 .. entry.name.len - 8];
-            var p_name_buf: [48]u8 = undefined;
-            const p_name = std.fmt.bufPrint(&p_name_buf, "{s}.payload", .{prefix}) catch continue;
+            var p_name_buf: [64]u8 = undefined;
+            if (prefix.len + 8 > p_name_buf.len) continue;
+            @memcpy(p_name_buf[0..prefix.len], prefix);
+            @memcpy(p_name_buf[prefix.len .. prefix.len + 8], ".payload");
+            const p_name = p_name_buf[0 .. prefix.len + 8];
             if (platform.fstatAtRaw(dir.fd, p_name, false)) |_| {
                 recovered += 1;
             } else |_| {
@@ -263,8 +287,11 @@ pub fn reconcileTrash(trash_dir_path: []const u8) platform.CoreError!struct { re
             }
         } else if (std.mem.endsWith(u8, entry.name, ".payload")) {
             const prefix = entry.name[0 .. entry.name.len - 8];
-            var sc_name_buf: [48]u8 = undefined;
-            const sc_name = std.fmt.bufPrint(&sc_name_buf, "{s}.lftrash", .{prefix}) catch continue;
+            var sc_name_buf: [64]u8 = undefined;
+            if (prefix.len + 8 > sc_name_buf.len) continue;
+            @memcpy(sc_name_buf[0..prefix.len], prefix);
+            @memcpy(sc_name_buf[prefix.len .. prefix.len + 8], ".lftrash");
+            const sc_name = sc_name_buf[0 .. prefix.len + 8];
             if (platform.fstatAtRaw(dir.fd, sc_name, false)) |_| {} else |_| {
                 orphans += 1;
             }

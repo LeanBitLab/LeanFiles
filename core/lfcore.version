@@ -1,0 +1,10 @@
+{
+  global:
+    JNI_OnLoad;
+    Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit;
+    Java_org_leanbitlab_files2_generated_NativeBridge_nativeSubmit;
+    Java_org_leanbitlab_files2_generated_NativeBridge_nativeRelease;
+    Java_org_leanbitlab_files2_generated_NativeBridge_nativeHostComplete;
+  local:
+    *;
+};

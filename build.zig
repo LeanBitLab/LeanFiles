@@ -78,6 +78,7 @@ pub fn build(b: *std.Build) void {
         // Mandatory 16 KB ELF alignment and reproducible build ID removal (UQ-003).
         lib.link_z_max_page_size = 16384;
         lib.build_id = .none;
+        lib.version_script = b.path("core/lfcore.version");
         lib.setLibCFile(libc_file);
         lib.linkLibC();
         lib.addIncludePath(.{ .cwd_relative = inc_dir });
