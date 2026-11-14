@@ -5,7 +5,7 @@
 .agent/
 .agents
 .agents/
-!/AGENTS.md
+!**/AGENTS.md
 .gemini/
 .antigravity/
 brain/
