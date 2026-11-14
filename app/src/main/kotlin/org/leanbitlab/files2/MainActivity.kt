@@ -97,6 +97,11 @@ class MainActivity : ComponentActivity() {
             val trashDir = intent.getStringExtra("trash_dir")
             if (targetPath != null) {
                 lifecycleScope.launch(Dispatchers.IO) {
+                    if (trashDir != null) {
+                        val td = java.io.File(trashDir)
+                        td.deleteRecursively()
+                        td.mkdirs()
+                    }
                     val targetFile = java.io.File(targetPath)
                     targetFile.parentFile?.mkdirs()
                     if (!targetFile.exists()) {
@@ -125,10 +130,13 @@ class MainActivity : ComponentActivity() {
             }
         } else if (testAction == "reconcile") {
             val trashDirPath = intent.getStringExtra("trash_dir")
+            val targetPath = intent.getStringExtra("target_path")
             if (trashDirPath != null) {
                 lifecycleScope.launch(Dispatchers.IO) {
                     val sidecars = org.leanbitlab.files2.vfs.TrashSidecarReader.scanTrashDir(java.io.File(trashDirPath))
-                    Log.i("LF_DURABILITY", "reconcile_complete count=${sidecars.size}")
+                    val pathMatched = targetPath == null || sidecars.any { it.origPath == targetPath }
+                    val crcValid = sidecars.isNotEmpty() && sidecars.all { it.crc32c != 0 }
+                    Log.i("LF_DURABILITY", "reconcile_complete count=${sidecars.size} path_matched=$pathMatched crc_valid=$crcValid")
                 }
             }
         }
