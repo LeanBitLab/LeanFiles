@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.leanbitlab.files2.generated.Capabilities
+import org.leanbitlab.files2.generated.StorageMode
 import org.leanbitlab.files2.host.BridgeClient
 import org.leanbitlab.files2.ui.screen.DirectoryScreen
 import org.leanbitlab.files2.ui.state.DirScreenModel
@@ -55,7 +56,12 @@ class MainActivity : ComponentActivity() {
             screenModel.state.collect { st ->
                 val snap = st.snapshot
                 if (snap != null && echoReply.status == 0 && statsReply.status == 0) {
-                    Log.i("LF_SMOKE", "ready gen=${snap.generation} entries=${snap.count}")
+                    val modeStr = when (st.storageMode) {
+                        StorageMode.ALL_FILES -> "posix_allfiles"
+                        StorageMode.SAF_TREE -> "saf"
+                        StorageMode.APP_SCOPED -> "app_scoped"
+                    }
+                    Log.i("LF_SMOKE", "ready mode=$modeStr gen=${snap.generation} entries=${snap.count} path=${st.currentPathDisplay}")
                     cancel()
                 }
             }
