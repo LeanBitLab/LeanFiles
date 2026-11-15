@@ -80,14 +80,14 @@ class DirSnapshot private constructor(
     }
 }
 
-class BridgeClient(private val isTesting: Boolean = false) : HostBridge, AutoCloseable {
-    private val reqArena: ByteBuffer = if (!isTesting) ByteBuffer.allocateDirect(BridgeConstants.REQ_ARENA_BYTES).order(ByteOrder.LITTLE_ENDIAN) else ByteBuffer.allocate(0)
-    private val respRegion: ByteBuffer = if (!isTesting) ByteBuffer.allocateDirect(BridgeConstants.RESP_REGION_BYTES).order(ByteOrder.LITTLE_ENDIAN) else ByteBuffer.allocate(0)
-    private val pipeFds: Array<FileDescriptor> = if (!isTesting) Os.pipe() else emptyArray()
-    private val pipeReadFd: FileDescriptor? = if (!isTesting) pipeFds[0] else null
+class BridgeClient : FileBridge, HostBridge {
+    private val reqArena: ByteBuffer = ByteBuffer.allocateDirect(BridgeConstants.REQ_ARENA_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+    private val respRegion: ByteBuffer = ByteBuffer.allocateDirect(BridgeConstants.RESP_REGION_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+    private val pipeFds: Array<FileDescriptor> = Os.pipe()
+    private val pipeReadFd: FileDescriptor = pipeFds[0]
     private val nativeWriteFd: Int
 
-    private val bridge: NativeBridge? = if (!isTesting) NativeBridge() else null
+    private val bridge: NativeBridge = NativeBridge()
     private val submitExec = Executors.newSingleThreadExecutor { Thread(it, "lf-bridge-submit").apply { isDaemon = true } }
     private val hostExec = Executors.newFixedThreadPool(8) { Thread(it, "lf-host-upcall").apply { isDaemon = true } }
     private val handoffLock = Any()
@@ -96,41 +96,35 @@ class BridgeClient(private val isTesting: Boolean = false) : HostBridge, AutoClo
     private val closed = AtomicBoolean(false)
     private val memoryFence = AtomicInteger(0)
     private var ringHead: Int = 0
-    private val drainThread: Thread?
+    private val drainThread: Thread
 
     init {
-        if (!isTesting) {
-            val dupPfd = ParcelFileDescriptor.dup(pipeFds[1])
-            nativeWriteFd = dupPfd.detachFd()
-            runCatching { Os.close(pipeFds[1]) }
-            val b = bridge ?: error("NativeBridge uninitialized")
-            val ctx = b.nativeInit(
-                reqArena,
-                respRegion,
-                nativeWriteFd,
-                this,
-                BridgeConstants.SNAPSHOT_HEADER_VERSION,
-                BridgeConstants.SNAPSHOT_HEADER_BYTES,
-            )
-            check(ctx != 0L && ctx != -1L) { "NativeBridge.nativeInit failed: ctx=$ctx" }
-            drainThread = Thread(::drainLoop, "lf-bridge-drain").apply { isDaemon = true; start() }
-        } else {
-            nativeWriteFd = -1
-            drainThread = null
-        }
+        val dupPfd = ParcelFileDescriptor.dup(pipeFds[1])
+        nativeWriteFd = dupPfd.detachFd()
+        runCatching { Os.close(pipeFds[1]) }
+        val ctx = bridge.nativeInit(
+            reqArena,
+            respRegion,
+            nativeWriteFd,
+            this,
+            BridgeConstants.SNAPSHOT_HEADER_VERSION,
+            BridgeConstants.SNAPSHOT_HEADER_BYTES,
+        )
+        check(ctx != 0L && ctx != -1L) { "NativeBridge.nativeInit failed: ctx=$ctx" }
+        drainThread = Thread(::drainLoop, "lf-bridge-drain").apply { isDaemon = true; start() }
     }
 
-    suspend fun echo(bytes: ByteArray): BridgeReply = submit(OpCode.ECHO, 0) { it.put(bytes) }
+    override suspend fun echo(bytes: ByteArray): BridgeReply = submit(OpCode.ECHO, 0) { it.put(bytes) }
     suspend fun stats(): BridgeReply = submit(OpCode.STATS, 0) { }
 
-    suspend fun listDir(pathBytes: ByteArray, parentId: Long = 0L, sortMode: Int = 0, filterFlags: Int = 0): Pair<Int, DirSnapshot?> {
+    override suspend fun listDir(pathBytes: ByteArray, parentId: Long, sortMode: Int, filterFlags: Int): Pair<Int, DirSnapshot?> {
         val reply = submit(OpCode.LIST_DIR, 0) { buf ->
             buf.putLong(parentId); buf.putInt(sortMode); buf.putInt(filterFlags); buf.put(pathBytes)
         }
         return if (reply.status == Errors.OK && reply.payload.size >= BridgeConstants.SNAPSHOT_HEADER_BYTES) Errors.OK to DirSnapshot(reply.payload) else reply.status to null
     }
 
-    suspend fun sortDir(snapshot: DirSnapshot, sortMode: Int, filterFlags: Int = snapshot.flags): Pair<Int, DirSnapshot> {
+    override suspend fun sortDir(snapshot: DirSnapshot, sortMode: Int, filterFlags: Int): Pair<Int, DirSnapshot> {
         val reply = submit(OpCode.SORT_DIR, 0) { buf ->
             buf.putLong(snapshot.generation); buf.putInt(sortMode); buf.putInt(filterFlags)
         }
@@ -148,16 +142,16 @@ class BridgeClient(private val isTesting: Boolean = false) : HostBridge, AutoClo
         putInt(flags); putInt(src.size); put(src); putInt(dst.size); put(dst)
     }
 
-    suspend fun mkdir(pathBytes: ByteArray): Pair<Int, Unit> =
+    override suspend fun mkdir(pathBytes: ByteArray): Pair<Int, Unit> =
         submit(OpCode.MKDIR, 0) { it.put(pathBytes) }.let { it.status to Unit }
 
-    suspend fun rename(srcBytes: ByteArray, dstBytes: ByteArray, flags: Int = 0): Pair<Int, Unit> =
+    override suspend fun rename(srcBytes: ByteArray, dstBytes: ByteArray, flags: Int): Pair<Int, Unit> =
         submit(OpCode.RENAME, 0) { it.putPathPair(flags, srcBytes, dstBytes) }.let { it.status to Unit }
 
-    suspend fun deleteEntry(pathBytes: ByteArray, flags: Int = 0): Pair<Int, Unit> =
+    override suspend fun deleteEntry(pathBytes: ByteArray, flags: Int): Pair<Int, Unit> =
         submit(OpCode.DELETE_ENTRY, 0) { it.putInt(flags); it.put(pathBytes) }.let { it.status to Unit }
 
-    suspend fun trashEntry(pathBytes: ByteArray, flags: Int = 0, trashDirBytes: ByteArray? = null): Pair<Int, Long> {
+    override suspend fun trashEntry(pathBytes: ByteArray, flags: Int, trashDirBytes: ByteArray?): Pair<Int, Long> {
         val rep = submit(OpCode.TRASH_ENTRY, 0) { buf ->
             buf.putInt(flags)
             buf.putInt(pathBytes.size)
@@ -171,13 +165,13 @@ class BridgeClient(private val isTesting: Boolean = false) : HostBridge, AutoClo
         return rep.status to id
     }
 
-    suspend fun transfer(srcBytes: ByteArray, dstBytes: ByteArray, modeFlags: Int = 0): Pair<Int, Long> {
+    override suspend fun transfer(srcBytes: ByteArray, dstBytes: ByteArray, modeFlags: Int): Pair<Int, Long> {
         val rep = submit(OpCode.TRANSFER, 0) { it.putPathPair(modeFlags, srcBytes, dstBytes) }
         val b = if (rep.status == Errors.OK && rep.payload.size >= 8) ByteBuffer.wrap(rep.payload).order(ByteOrder.LITTLE_ENDIAN).getLong(0) else 0L
         return rep.status to b
     }
 
-    suspend fun search(pathBytes: ByteArray, query: String): Pair<Int, DirSnapshot?> {
+    override suspend fun search(pathBytes: ByteArray, query: String): Pair<Int, DirSnapshot?> {
         val qBytes = query.encodeToByteArray()
         val reply = submit(OpCode.SEARCH, 0) { buf ->
             buf.putInt(pathBytes.size)
@@ -215,7 +209,7 @@ class BridgeClient(private val isTesting: Boolean = false) : HostBridge, AutoClo
         }
 
     override fun onHostCall(callId: Long, kind: Int, offset: Int, len: Int): Int {
-        hostExec.execute { bridge?.nativeHostComplete(callId, Errors.ERR_UNSUPPORTED, 0) }
+        hostExec.execute { bridge.nativeHostComplete(callId, Errors.ERR_UNSUPPORTED, 0) }
         return Errors.OK
     }
 
@@ -270,8 +264,8 @@ class BridgeClient(private val isTesting: Boolean = false) : HostBridge, AutoClo
 
     override fun close() {
         if (closed.compareAndSet(false, true)) {
-            drainThread?.interrupt()
-            pipeReadFd?.let { runCatching { Os.close(it) } }
+            drainThread.interrupt()
+            runCatching { Os.close(pipeReadFd) }
             submitExec.shutdownNow()
             hostExec.shutdownNow()
         }

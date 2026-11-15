@@ -4,10 +4,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.leanbitlab.files2.generated.Errors
-import org.leanbitlab.files2.host.BridgeClient
+import org.leanbitlab.files2.host.FileBridge
 
 class SearchController(
-    private val bridge: BridgeClient,
+    private val bridge: FileBridge,
     private val scope: CoroutineScope,
     private val stateFlow: MutableStateFlow<DirUiState>,
     private val onReloadCurrentPath: () -> Unit,

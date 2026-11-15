@@ -90,6 +90,22 @@ pub fn resolveTrashDir(src_path: []const u8, trash_dir_override: ?[]const u8, bu
     return buf[0..total];
 }
 
+pub fn serializeSidecar(
+    fd: std.posix.fd_t,
+    hdr: *const SidecarHeader,
+    src_path: []const u8,
+) platform.CoreError!u32 {
+    var crc = std.hash.crc.Crc32Iscsi.init();
+    crc.update(std.mem.asBytes(hdr));
+    crc.update(src_path);
+    const checksum = crc.final();
+
+    _ = std.posix.write(fd, std.mem.asBytes(hdr)) catch |e| return platform.mapOpenError(e);
+    _ = std.posix.write(fd, src_path) catch |e| return platform.mapOpenError(e);
+    _ = std.posix.write(fd, std.mem.asBytes(&checksum)) catch |e| return platform.mapOpenError(e);
+    return checksum;
+}
+
 pub fn trashEntry(
     flags: u32,
     src_path: []const u8,
@@ -156,11 +172,6 @@ pub fn trashEntry(
         .path_len = @intCast(src_path.len),
     };
 
-    var crc = std.hash.crc.Crc32Iscsi.init();
-    crc.update(std.mem.asBytes(&hdr));
-    crc.update(src_path);
-    const checksum = crc.final();
-
     if (chaos_boundary == 1) return error.ERR_IO;
 
     const sc_fd = try platform.openAtNoFollow(trash_fd, sidecar_name, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true }, 0o600);
@@ -170,9 +181,7 @@ pub fn trashEntry(
         platform.unlinkAtRaw(trash_fd, sidecar_name, false) catch {};
     };
 
-    _ = std.posix.write(sc_fd, std.mem.asBytes(&hdr)) catch |e| return platform.mapOpenError(e);
-    _ = std.posix.write(sc_fd, src_path) catch |e| return platform.mapOpenError(e);
-    _ = std.posix.write(sc_fd, std.mem.asBytes(&checksum)) catch |e| return platform.mapOpenError(e);
+    _ = try serializeSidecar(sc_fd, &hdr, src_path);
 
     try platform.fsyncFd(sc_fd);
     std.posix.close(sc_fd);

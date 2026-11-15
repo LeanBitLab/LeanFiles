@@ -3,11 +3,11 @@ package org.leanbitlab.files2.ui.state
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import org.leanbitlab.files2.host.BridgeClient
+import org.leanbitlab.files2.host.FileBridge
 import org.leanbitlab.files2.host.DirSnapshot
 
 class ClipboardController(
-    private val bridge: BridgeClient,
+    private val bridge: FileBridge,
     private val scope: CoroutineScope,
     private val stateFlow: MutableStateFlow<DirUiState>,
     private val onReloadPath: (ByteArray) -> Unit,

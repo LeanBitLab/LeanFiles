@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 import org.leanbitlab.files2.data.model.TrashProjectionEntry
 import org.leanbitlab.files2.data.repo.MetadataRepository
 import org.leanbitlab.files2.generated.Errors
-import org.leanbitlab.files2.host.BridgeClient
+import org.leanbitlab.files2.host.FileBridge
 import org.leanbitlab.files2.vfs.TrashSidecarReader
 import java.io.File
 
@@ -30,7 +30,7 @@ enum class ConflictResolution {
 }
 
 class TrashController(
-    private val bridge: BridgeClient,
+    private val bridge: FileBridge,
     private val repo: MetadataRepository? = null,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,

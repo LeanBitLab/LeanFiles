@@ -1,0 +1,13 @@
+package org.leanbitlab.files2.host
+
+interface FileBridge : AutoCloseable {
+    suspend fun echo(bytes: ByteArray): BridgeReply
+    suspend fun listDir(pathBytes: ByteArray, parentId: Long = 0L, sortMode: Int = 0, filterFlags: Int = 0): Pair<Int, DirSnapshot?>
+    suspend fun sortDir(snapshot: DirSnapshot, sortMode: Int, filterFlags: Int = snapshot.flags): Pair<Int, DirSnapshot>
+    suspend fun mkdir(pathBytes: ByteArray): Pair<Int, Unit>
+    suspend fun rename(srcBytes: ByteArray, dstBytes: ByteArray, flags: Int = 0): Pair<Int, Unit>
+    suspend fun deleteEntry(pathBytes: ByteArray, flags: Int = 0): Pair<Int, Unit>
+    suspend fun trashEntry(pathBytes: ByteArray, flags: Int = 0, trashDirBytes: ByteArray? = null): Pair<Int, Long>
+    suspend fun transfer(srcBytes: ByteArray, dstBytes: ByteArray, modeFlags: Int = 0): Pair<Int, Long>
+    suspend fun search(pathBytes: ByteArray, query: String): Pair<Int, DirSnapshot?>
+}

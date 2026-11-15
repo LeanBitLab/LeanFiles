@@ -12,12 +12,12 @@ import kotlinx.coroutines.launch
 import org.leanbitlab.files2.data.repo.MetadataRepository
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.generated.StorageMode
-import org.leanbitlab.files2.host.BridgeClient
 import org.leanbitlab.files2.host.DirSnapshot
+import org.leanbitlab.files2.host.FileBridge
 import java.io.File
 
 class DirScreenModel(
-    private val bridge: BridgeClient,
+    private val bridge: FileBridge,
     private val appFilesDir: File,
     private val externalRootDir: File?,
     metaRepo: MetadataRepository? = null,

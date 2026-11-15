@@ -9,7 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.leanbitlab.files2.host.BridgeClient
+import org.leanbitlab.files2.test.FakeBridgeClient
 import org.leanbitlab.files2.ui.goldens.DeterministicSnapshotFixture
 import org.leanbitlab.files2.ui.screen.DirectoryScreen
 import org.leanbitlab.files2.ui.state.DirScreenModel
@@ -61,7 +61,7 @@ class DirScreenSortRecompositionTest {
         assertEquals("Documents", sortedSnap.displayName(4))
 
         val tempDir = File("/tmp/leanfiles_sort_test").apply { mkdirs() }
-        val model = DirScreenModel(BridgeClient(isTesting = true), tempDir, tempDir)
+        val model = DirScreenModel(FakeBridgeClient(), tempDir, tempDir)
         val initialState = DirUiState(
             currentPathDisplay = "/storage/emulated/0",
             snapshot = initialSnap,

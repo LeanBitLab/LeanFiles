@@ -132,21 +132,13 @@ test "inv:FS-005 cross-language sidecar fixture verification" {
         .path_len = @intCast(orig_path.len),
     };
 
-    var crc = std.hash.crc.Crc32Iscsi.init();
-    crc.update(std.mem.asBytes(&hdr));
-    crc.update(orig_path);
-    const checksum = crc.final();
-
-    try std.testing.expect(checksum != 0);
-
     if (std.fs.cwd().openDir("app/src/test/resources/fixtures", .{})) |dir| {
         var d = dir;
         defer d.close();
         var sc_file = try d.createFile("0000000000000042.lftrash", .{});
         defer sc_file.close();
-        try sc_file.writeAll(std.mem.asBytes(&hdr));
-        try sc_file.writeAll(orig_path);
-        try sc_file.writeAll(std.mem.asBytes(&checksum));
+        const checksum = try trash.serializeSidecar(sc_file.handle, &hdr, orig_path);
+        try std.testing.expect(checksum != 0);
 
         var pl_file = try d.createFile("0000000000000042.payload", .{});
         defer pl_file.close();

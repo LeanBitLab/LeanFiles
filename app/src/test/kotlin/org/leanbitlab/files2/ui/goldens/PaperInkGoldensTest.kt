@@ -12,7 +12,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.leanbitlab.files2.host.BridgeClient
+import org.leanbitlab.files2.test.FakeBridgeClient
 import org.leanbitlab.files2.ui.screen.DirectoryScreen
 import org.leanbitlab.files2.ui.state.Clipboard
 import org.leanbitlab.files2.ui.state.DirScreenModel
@@ -69,7 +69,7 @@ class PaperInkGoldensTest {
         isRtl: Boolean = false,
     ) {
         val tempDir = File("/tmp/leanfiles_test_goldens").apply { mkdirs() }
-        val model = DirScreenModel(BridgeClient(isTesting = true), tempDir, tempDir)
+        val model = DirScreenModel(FakeBridgeClient(), tempDir, tempDir)
         model.setTestState(state)
 
         composeTestRule.setContent {

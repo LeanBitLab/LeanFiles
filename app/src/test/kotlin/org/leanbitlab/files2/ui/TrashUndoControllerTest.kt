@@ -16,7 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.leanbitlab.files2.data.db.LeanDatabaseHelper
 import org.leanbitlab.files2.data.repo.MetadataRepository
-import org.leanbitlab.files2.host.BridgeClient
+import org.leanbitlab.files2.test.FakeBridgeClient
 import org.leanbitlab.files2.ui.state.ConflictResolution
 import org.leanbitlab.files2.ui.state.TrashController
 import org.robolectric.RobolectricTestRunner
@@ -29,7 +29,7 @@ import java.io.File
 class TrashUndoControllerTest {
     private lateinit var dbHelper: LeanDatabaseHelper
     private lateinit var repo: MetadataRepository
-    private lateinit var bridge: BridgeClient
+    private lateinit var bridge: FakeBridgeClient
     private lateinit var testDir: File
     private lateinit var trashDir: File
 
@@ -38,7 +38,7 @@ class TrashUndoControllerTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         dbHelper = LeanDatabaseHelper(context, "test_trash_ctrl.db")
         repo = MetadataRepository(dbHelper)
-        bridge = BridgeClient(isTesting = true)
+        bridge = FakeBridgeClient()
 
         testDir = File.createTempFile("test_trash_ctrl_", ".dir")
         testDir.delete()

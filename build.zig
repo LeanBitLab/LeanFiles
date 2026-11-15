@@ -118,6 +118,16 @@ pub fn build(b: *std.Build) void {
     const codegen_step = b.step("codegen", "Generate Zig, Kotlin, docs, and MANIFEST.json from spec/*.json");
     codegen_step.dependOn(&run_codegen.step);
 
+    const fixtures_exe = b.addExecutable(.{
+        .name = "gen_fixtures",
+        .root_source_file = b.path("core/src/gen_fixtures.zig"),
+        .target = b.graph.host,
+        .optimize = .Debug,
+    });
+    const run_fixtures = b.addRunArtifact(fixtures_exe);
+    const fixtures_step = b.step("gen-fixtures", "Regenerate binary test fixtures via production sidecar writer");
+    fixtures_step.dependOn(&run_fixtures.step);
+
     const host_tests = b.addTest(.{
         .root_source_file = b.path("core/src/root.zig"),
         .target = b.graph.host,
