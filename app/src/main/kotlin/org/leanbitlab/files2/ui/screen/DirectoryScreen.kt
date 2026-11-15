@@ -14,11 +14,14 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.ui.dialogs.ConflictDialog
 import org.leanbitlab.files2.ui.dialogs.DeleteConfirmDialog
 import org.leanbitlab.files2.ui.dialogs.NewFolderDialog
 import org.leanbitlab.files2.ui.dialogs.RenameDialog
+import org.leanbitlab.files2.ui.dialogs.TrashDialog
 import org.leanbitlab.files2.ui.state.ActiveDialog
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.EntryFlag
@@ -28,6 +31,8 @@ import org.leanbitlab.files2.ui.theme.PaperInkType
 @Composable
 fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
     val state by model.state.collectAsState()
+    val undoState by model.trashController.undoState.collectAsState()
+    val trashItems by model.trashController.trashItems.collectAsState()
     val colors = LocalPaperInkColors.current
     val listState = rememberLazyListState()
     val isSelecting = state.selectedIds.isNotEmpty()
@@ -47,7 +52,11 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 .background(colors.bg)
                 .safeDrawingPadding(),
         ) {
-            TopLocationHeader(state = state, onRequestStorageAccess = onRequestStorageAccess)
+            TopLocationHeader(
+                state = state,
+                onRequestStorageAccess = onRequestStorageAccess,
+                onOpenTrash = model::openTrashInspector,
+            )
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 val snap = state.snapshot
@@ -79,6 +88,13 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                         BasicText("READING DIRECTORY", style = PaperInkType.label.copy(color = colors.inkMuted))
                     }
                 }
+            }
+
+            undoState?.let { uState ->
+                UndoSnackbar(
+                    undoState = uState,
+                    onUndo = model::undoLastTrash,
+                )
             }
 
             when {
@@ -118,6 +134,19 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
             is ActiveDialog.NewFolder -> NewFolderDialog(onDismiss = model::dismissDialog, onConfirm = model::createDirectory)
             is ActiveDialog.Rename -> RenameDialog(initialName = diag.currentName, onDismiss = model::dismissDialog, onConfirm = model::renameEntry)
             is ActiveDialog.Delete -> DeleteConfirmDialog(count = diag.count, onDismiss = model::dismissDialog, onConfirm = model::deleteSelected)
+            is ActiveDialog.TrashInspector -> TrashDialog(
+                items = trashItems,
+                onRestore = model::restoreTrashItem,
+                onPurge = model::purgeTrashItem,
+                onEmptyAll = model::emptyTrash,
+                onDismiss = model::dismissDialog,
+            )
+            is ActiveDialog.Conflict -> ConflictDialog(
+                existingPath = diag.existingPath,
+                onReplace = diag.onReplace,
+                onKeepBoth = diag.onKeepBoth,
+                onCancel = diag.onCancel,
+            )
             null -> {}
         }
     }

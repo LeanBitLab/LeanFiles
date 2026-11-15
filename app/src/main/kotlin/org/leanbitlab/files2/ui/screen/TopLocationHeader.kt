@@ -26,7 +26,11 @@ import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
 @Composable
-fun TopLocationHeader(state: DirUiState, onRequestStorageAccess: () -> Unit) {
+fun TopLocationHeader(
+    state: DirUiState,
+    onRequestStorageAccess: () -> Unit,
+    onOpenTrash: () -> Unit = {},
+) {
     val colors = LocalPaperInkColors.current
     val modeLabel = when (state.storageMode) {
         StorageMode.ALL_FILES -> "ALL FILES"

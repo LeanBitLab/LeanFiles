@@ -29,6 +29,9 @@ class DirScreenModel(
     val dirPrefsStore = DirPrefsStore(metaRepo)
     val tabsController = TabsController(metaRepo, (externalRootDir ?: appFilesDir).absolutePath)
     val trashController = TrashController(bridge, metaRepo, scope)
+    val clipboardController = ClipboardController(bridge, scope, _state, ::loadPath)
+    val searchController = SearchController(bridge, scope, _state, ::reload, { rowCache.evictAll() })
+    val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload)
 
     private val rowCache = LruCache<Long, DecodedRow>(512)
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
@@ -120,6 +123,7 @@ class DirScreenModel(
         scope.launch {
             val (status, updated) = bridge.sortDir(snap, sortMode, filterFlags)
             if (status == Errors.OK) {
+                rowCache.evictAll()
                 _state.value = _state.value.copy(snapshot = updated, errorCode = null, errorMessage = null)
             } else {
                 loadPath(currentPathBytes)
@@ -184,92 +188,77 @@ class DirScreenModel(
         _state.value = _state.value.copy(selectedIds = emptySet())
     }
 
-    fun showNewFolderDialog() { _state.value = _state.value.copy(activeDialog = ActiveDialog.NewFolder) }
-    fun showRenameDialog() {
-        val snap = _state.value.snapshot ?: return
-        val selId = _state.value.selectedIds.singleOrNull() ?: return
-        val row = (0 until snap.count).firstOrNull { snap.id(it) == selId } ?: return
-        _state.value = _state.value.copy(activeDialog = ActiveDialog.Rename(selId, snap.displayName(row)))
-    }
-    fun showDeleteDialog() { if (_state.value.selectedIds.isNotEmpty()) _state.value = _state.value.copy(activeDialog = ActiveDialog.Delete(_state.value.selectedIds.size)) }
-    fun dismissDialog() { _state.value = _state.value.copy(activeDialog = null) }
+    fun showNewFolderDialog() = fileMutationsController.showNewFolderDialog()
+    fun showRenameDialog() = fileMutationsController.showRenameDialog()
+    fun showDeleteDialog() = fileMutationsController.showDeleteDialog()
+    fun dismissDialog() = fileMutationsController.dismissDialog()
+    fun createDirectory(name: String) = fileMutationsController.createDirectory(::childPathBytes, name)
+    fun renameEntry(newName: String) = fileMutationsController.renameEntry(::childPathBytes, newName)
+    fun deleteSelected() = fileMutationsController.deleteSelected(::childPathBytes)
 
-    fun createDirectory(name: String) {
-        dismissDialog()
-        val path = childPathBytes(name.encodeToByteArray())
-        scope.launch {
-            val (st, _) = bridge.mkdir(path)
-            if (st == Errors.OK) loadPath(currentPathBytes) else _state.value = _state.value.copy(errorMessage = "MKDIR FAILED · ${Errors.nameOf(st)}")
-        }
+    fun resolveCurrentTrashDir(): File? = fileMutationsController.resolveCurrentTrashDir(_state.value.currentPathDisplay)
+
+    fun openTrashInspector() {
+        resolveCurrentTrashDir()?.let { trashController.reconcileWithDisk(it) }
+        trashController.loadTrashProjection()
+        _state.value = _state.value.copy(activeDialog = ActiveDialog.TrashInspector)
     }
 
-    fun renameEntry(newName: String) {
-        val diag = _state.value.activeDialog as? ActiveDialog.Rename ?: return
-        dismissDialog()
-        val snap = _state.value.snapshot ?: return
-        val row = (0 until snap.count).firstOrNull { snap.id(it) == diag.id } ?: return
-        val oldBytes = childPathBytes(snap.rawNameBytes(row))
-        val newBytes = childPathBytes(newName.encodeToByteArray())
-        scope.launch {
-            val (st, _) = bridge.rename(oldBytes, newBytes, 0)
-            clearSelection()
-            if (st == Errors.OK) loadPath(currentPathBytes) else _state.value = _state.value.copy(errorMessage = "RENAME FAILED · ${Errors.nameOf(st)}")
-        }
+    fun restoreTrashItem(id: Long) {
+        val trashDir = resolveCurrentTrashDir() ?: return
+        trashController.restoreItem(
+            id = id,
+            trashDir = trashDir,
+            onConflict = { conflictPath, resolver ->
+                _state.value = _state.value.copy(
+                    activeDialog = ActiveDialog.Conflict(
+                        existingPath = conflictPath,
+                        onReplace = { dismissDialog(); resolver(ConflictResolution.REPLACE) },
+                        onKeepBoth = { dismissDialog(); resolver(ConflictResolution.KEEP_BOTH) },
+                        onCancel = { dismissDialog(); resolver(ConflictResolution.CANCEL) },
+                    )
+                )
+            },
+            onRestored = ::reload
+        )
     }
 
-    fun deleteSelected() {
-        dismissDialog()
-        val snap = _state.value.snapshot ?: return
-        val sel = _state.value.selectedIds
-        val toDelete = (0 until snap.count).filter { sel.contains(snap.id(it)) }.map {
-            childPathBytes(snap.rawNameBytes(it)) to ((snap.entryFlags(it) and EntryFlag.IS_DIR) != 0)
-        }
-        clearSelection()
-        scope.launch {
-            for ((path, isDir) in toDelete) {
-                bridge.deleteEntry(path, if (isDir) 1 else 0)
-            }
-            loadPath(currentPathBytes)
-        }
+    fun undoLastTrash() {
+        val trashDir = resolveCurrentTrashDir() ?: return
+        trashController.undoLastTrash(
+            trashDir = trashDir,
+            onConflict = { conflictPath, resolver ->
+                _state.value = _state.value.copy(
+                    activeDialog = ActiveDialog.Conflict(
+                        existingPath = conflictPath,
+                        onReplace = { dismissDialog(); resolver(ConflictResolution.REPLACE) },
+                        onKeepBoth = { dismissDialog(); resolver(ConflictResolution.KEEP_BOTH) },
+                        onCancel = { dismissDialog(); resolver(ConflictResolution.CANCEL) },
+                    )
+                )
+            },
+            onRestored = ::reload
+        )
     }
 
-    fun copySelected() = stageClipboard(isCut = false)
-    fun cutSelected() = stageClipboard(isCut = true)
-    private fun stageClipboard(isCut: Boolean) {
-        val snap = _state.value.snapshot ?: return
-        val sel = _state.value.selectedIds
-        val items = (0 until snap.count).filter { sel.contains(snap.id(it)) }.map { snap.displayName(it) to childPathBytes(snap.rawNameBytes(it)) }
-        clearSelection()
-        _state.value = _state.value.copy(clipboard = Clipboard(isCut = isCut, items = items))
+    fun purgeTrashItem(id: Long) {
+        val trashDir = resolveCurrentTrashDir() ?: return
+        trashController.purgeItem(id, trashDir)
     }
 
-    fun cancelClipboard() { _state.value = _state.value.copy(clipboard = null) }
-    fun pasteClipboard() {
-        val clip = _state.value.clipboard ?: return
-        _state.value = _state.value.copy(clipboard = null, isLoading = true)
-        scope.launch {
-            for ((name, srcPath) in clip.items) bridge.transfer(srcPath, childPathBytes(name.encodeToByteArray()), if (clip.isCut) 1 else 0)
-            loadPath(currentPathBytes)
-        }
+    fun emptyTrash() {
+        val trashDir = resolveCurrentTrashDir() ?: return
+        trashController.emptyTrash(trashDir)
     }
 
-    fun openSearch() { _state.value = _state.value.copy(isSearchActive = true, searchQuery = "") }
-    fun closeSearch() {
-        _state.value = _state.value.copy(isSearchActive = false, searchQuery = "")
-        loadPath(currentPathBytes)
-    }
+    fun copySelected() = clipboardController.copySelected()
+    fun cutSelected() = clipboardController.cutSelected()
+    fun cancelClipboard() = clipboardController.cancelClipboard()
+    fun pasteClipboard() = clipboardController.pasteClipboard(currentPathBytes, ::childPathBytes)
 
-    fun updateSearchQuery(q: String) {
-        _state.value = _state.value.copy(searchQuery = q)
-        if (q.isBlank()) { loadPath(currentPathBytes); return }
-        scope.launch {
-            val (status, snap) = bridge.search(currentPathBytes, q)
-            if (status == Errors.OK && snap != null) {
-                rowCache.evictAll()
-                _state.value = _state.value.copy(snapshot = snap, isLoading = false, errorCode = null, errorMessage = null)
-            }
-        }
-    }
+    fun openSearch() = searchController.openSearch()
+    fun closeSearch() = searchController.closeSearch()
+    fun updateSearchQuery(q: String) = searchController.updateSearchQuery(currentPathBytes, q)
 
     fun rowFor(row: Int, snap: DirSnapshot): DecodedRow {
         val id = snap.id(row)
@@ -282,7 +271,7 @@ class DirScreenModel(
     fun setTestState(testState: DirUiState) { _state.value = testState }
 
     override fun close() {
-        scope.cancel()
         rowCache.evictAll()
+        scope.cancel()
     }
 }

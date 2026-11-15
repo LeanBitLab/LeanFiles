@@ -55,6 +55,13 @@ sealed interface ActiveDialog {
     data object NewFolder : ActiveDialog
     data class Rename(val id: Long, val currentName: String) : ActiveDialog
     data class Delete(val count: Int) : ActiveDialog
+    data object TrashInspector : ActiveDialog
+    data class Conflict(
+        val existingPath: String,
+        val onReplace: () -> Unit,
+        val onKeepBoth: () -> Unit,
+        val onCancel: () -> Unit,
+    ) : ActiveDialog
 }
 
 @Immutable

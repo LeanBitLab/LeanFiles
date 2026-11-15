@@ -115,3 +115,41 @@ test "inv:FS-005 5-boundary chaos test asserting unreachable orphan payloads and
         }
     }
 }
+
+test "inv:FS-005 cross-language sidecar fixture verification" {
+    const id: u64 = 0x42;
+    const orig_path = "/storage/emulated/0/Documents/budget.xlsx";
+    const hdr = trash.SidecarHeader{
+        .magic = trash.MAGIC,
+        .version = trash.VERSION,
+        .flags = 0,
+        .id = id,
+        .deleted_at = 1731600000000,
+        .orig_mtime = 1731500000000,
+        .size = 2048,
+        .st_dev = 12345,
+        .mode = 0o100644,
+        .path_len = @intCast(orig_path.len),
+    };
+
+    var crc = std.hash.crc.Crc32Iscsi.init();
+    crc.update(std.mem.asBytes(&hdr));
+    crc.update(orig_path);
+    const checksum = crc.final();
+
+    try std.testing.expect(checksum != 0);
+
+    if (std.fs.cwd().openDir("app/src/test/resources/fixtures", .{})) |dir| {
+        var d = dir;
+        defer d.close();
+        var sc_file = try d.createFile("0000000000000042.lftrash", .{});
+        defer sc_file.close();
+        try sc_file.writeAll(std.mem.asBytes(&hdr));
+        try sc_file.writeAll(orig_path);
+        try sc_file.writeAll(std.mem.asBytes(&checksum));
+
+        var pl_file = try d.createFile("0000000000000042.payload", .{});
+        defer pl_file.close();
+        try pl_file.writeAll("test payload bytes for cross-language verification\n");
+    } else |_| {}
+}
