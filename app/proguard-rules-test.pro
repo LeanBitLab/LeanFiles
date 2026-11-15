@@ -1,0 +1,5 @@
+-keep class kotlinx.coroutines.** { *; }
+-keep class kotlin.** { *; }
+-dontwarn kotlinx.coroutines.**
+-dontwarn kotlin.**
+-dontwarn com.google.errorprone.annotations.**

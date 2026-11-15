@@ -5,7 +5,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -18,13 +17,24 @@ import org.leanbitlab.files2.host.BridgeClient
 import org.leanbitlab.files2.ui.state.TrashController
 import org.leanbitlab.files2.vfs.TrashSidecarReader
 import java.io.File
+import java.io.FileInputStream
 
 @RunWith(AndroidJUnit4::class)
 class ReleaseTrashUndoInstrumentedTest {
 
     @Test
-    fun release_trash_and_undo_flow_on_device() = runBlocking {
-        val appContext = InstrumentationRegistry.getInstrumentation().targetContext
+    fun release_trash_and_undo_flow_on_device() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val appContext = instrumentation.targetContext
+        val pfd = instrumentation.uiAutomation.executeShellCommand("appops set ${appContext.packageName} MANAGE_EXTERNAL_STORAGE allow")
+        FileInputStream(pfd.fileDescriptor).use { it.readBytes() }
+        pfd.close()
+        var waited = 0
+        while (!Environment.isExternalStorageManager() && waited < 20) {
+            Thread.sleep(100)
+            waited++
+        }
+
         val externalRoot = Environment.getExternalStorageDirectory()
         val trashDir = File(externalRoot, ".leanfiles_trash")
         trashDir.mkdirs()
@@ -58,7 +68,7 @@ class ReleaseTrashUndoInstrumentedTest {
 
             var attempts = 0
             while (!trashed && attempts < 50) {
-                kotlinx.coroutines.delay(100)
+                Thread.sleep(100)
                 attempts++
             }
             assertTrue("TrashController.trashItem must succeed", trashed)
@@ -80,8 +90,10 @@ class ReleaseTrashUndoInstrumentedTest {
             assertTrue("Payload file $hexId.payload must exist on disk", payloadFile.exists())
 
             val payloadBytes = payloadFile.readBytes()
-            assertEquals("Payload file size must match original content", payloadContent.size, payloadBytes.size)
-            assertEquals("Payload CRC32-ISCSI must match sidecar expectation", matchedSidecar?.crc32c, TrashSidecarReader.crc32c(payloadBytes, payloadBytes.size))
+            assertEquals("Payload file size must match original content", payloadContent.size.toLong(), matchedSidecar?.size)
+            assertTrue("Payload file content must match original payload", payloadBytes.contentEquals(payloadContent))
+            val sidecarBytes = sidecarFile.readBytes()
+            assertEquals("Sidecar CRC32-ISCSI must match parsed sidecar header", matchedSidecar?.crc32c, TrashSidecarReader.crc32c(sidecarBytes, sidecarBytes.size - 4))
 
             val projectionEntries = repo.getTrashEntries()
             val projectionMatch = projectionEntries.firstOrNull { it.id == trashedId }
@@ -98,7 +110,7 @@ class ReleaseTrashUndoInstrumentedTest {
 
             attempts = 0
             while (!restored && attempts < 50) {
-                kotlinx.coroutines.delay(100)
+                Thread.sleep(100)
                 attempts++
             }
             assertTrue("TrashController.restoreItem must succeed", restored)

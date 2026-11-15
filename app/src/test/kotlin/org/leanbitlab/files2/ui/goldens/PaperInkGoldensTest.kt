@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import com.dropbox.differ.SimpleImageComparator
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
@@ -115,7 +116,10 @@ class PaperInkGoldensTest {
         composeTestRule.onRoot().captureRoboImage(
             filePath = "src/test/snapshots/$fileName.png",
             roborazziOptions = RoborazziOptions(
-                compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.0f),
+                compareOptions = RoborazziOptions.CompareOptions(
+                    changeThreshold = 0.0f,
+                    imageComparator = SimpleImageComparator(maxDistance = 0.0f),
+                ),
             ),
         )
     }

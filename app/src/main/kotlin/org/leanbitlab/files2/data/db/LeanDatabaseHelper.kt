@@ -4,7 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class LeanDatabaseHelper(
+class LeanDatabaseHelper @JvmOverloads constructor(
     context: Context,
     name: String = DATABASE_NAME,
 ) : SQLiteOpenHelper(context, name, null, DATABASE_VERSION) {
