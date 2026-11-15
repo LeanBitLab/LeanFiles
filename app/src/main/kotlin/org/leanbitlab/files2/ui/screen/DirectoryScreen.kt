@@ -33,12 +33,18 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
     val state by model.state.collectAsState()
     val undoState by model.trashController.undoState.collectAsState()
     val trashItems by model.trashController.trashItems.collectAsState()
+    val isDrawerOpen by model.navigationController.isDrawerOpen.collectAsState()
+    val volumes by model.navigationController.volumes.collectAsState()
+    val bookmarks by model.navigationController.bookmarks.collectAsState()
+    val tabs by model.tabsController.tabs.collectAsState()
+    val activeTabIndex by model.tabsController.activeTabIndex.collectAsState()
     val colors = LocalPaperInkColors.current
     val listState = rememberLazyListState()
     val isSelecting = state.selectedIds.isNotEmpty()
 
-    BackHandler(enabled = isSelecting || state.isSearchActive || state.breadcrumbs.size > 1) {
+    BackHandler(enabled = isDrawerOpen || isSelecting || state.isSearchActive || state.breadcrumbs.size > 1) {
         when {
+            isDrawerOpen -> model.closeDrawer()
             isSelecting -> model.clearSelection()
             state.isSearchActive -> model.closeSearch()
             else -> model.navigateUp()
@@ -56,6 +62,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 state = state,
                 onRequestStorageAccess = onRequestStorageAccess,
                 onOpenTrash = model::openTrashInspector,
+                onOpenDrawer = model::openDrawer,
             )
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -148,6 +155,22 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 onCancel = diag.onCancel,
             )
             null -> {}
+        }
+
+        if (isDrawerOpen) {
+            NavigationDrawer(
+                volumes = volumes,
+                bookmarks = bookmarks,
+                tabs = tabs,
+                activeTabIndex = activeTabIndex,
+                currentPath = state.currentPathDisplay,
+                onNavigateToPath = model::navigateToPath,
+                onSelectTab = model::selectTab,
+                onCloseTab = model::closeTab,
+                onNewTab = model::openNewTab,
+                onOpenTrash = model::openTrashInspector,
+                onClose = model::closeDrawer,
+            )
         }
     }
 }

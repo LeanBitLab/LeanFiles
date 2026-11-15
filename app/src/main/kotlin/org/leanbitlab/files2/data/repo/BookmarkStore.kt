@@ -68,10 +68,9 @@ class BookmarkStore(
         val standards = listOf(
             "Documents" to "Documents",
             "Downloads" to "Download",
-            "Camera" to "DCIM/Camera",
+            "DCIM" to "DCIM",
             "Pictures" to "Pictures",
             "Music" to "Music",
-            "Movies" to "Movies"
         )
         writableDb.beginTransaction()
         try {

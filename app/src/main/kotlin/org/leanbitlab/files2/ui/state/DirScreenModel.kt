@@ -32,6 +32,7 @@ class DirScreenModel(
     val clipboardController = ClipboardController(bridge, scope, _state, ::loadPath)
     val searchController = SearchController(bridge, scope, _state, ::reload, { rowCache.evictAll() })
     val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload)
+    val navigationController = NavigationController(metaRepo, appFilesDir, externalRootDir)
 
     private val rowCache = LruCache<Long, DecodedRow>(512)
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
@@ -204,21 +205,23 @@ class DirScreenModel(
         _state.value = _state.value.copy(activeDialog = ActiveDialog.TrashInspector)
     }
 
+    private fun showConflictDialog(conflictPath: String, resolver: (ConflictResolution) -> Unit) {
+        _state.value = _state.value.copy(
+            activeDialog = ActiveDialog.Conflict(
+                existingPath = conflictPath,
+                onReplace = { dismissDialog(); resolver(ConflictResolution.REPLACE) },
+                onKeepBoth = { dismissDialog(); resolver(ConflictResolution.KEEP_BOTH) },
+                onCancel = { dismissDialog(); resolver(ConflictResolution.CANCEL) },
+            )
+        )
+    }
+
     fun restoreTrashItem(id: Long) {
         val trashDir = resolveCurrentTrashDir() ?: return
         trashController.restoreItem(
             id = id,
             trashDir = trashDir,
-            onConflict = { conflictPath, resolver ->
-                _state.value = _state.value.copy(
-                    activeDialog = ActiveDialog.Conflict(
-                        existingPath = conflictPath,
-                        onReplace = { dismissDialog(); resolver(ConflictResolution.REPLACE) },
-                        onKeepBoth = { dismissDialog(); resolver(ConflictResolution.KEEP_BOTH) },
-                        onCancel = { dismissDialog(); resolver(ConflictResolution.CANCEL) },
-                    )
-                )
-            },
+            onConflict = ::showConflictDialog,
             onRestored = ::reload
         )
     }
@@ -227,16 +230,7 @@ class DirScreenModel(
         val trashDir = resolveCurrentTrashDir() ?: return
         trashController.undoLastTrash(
             trashDir = trashDir,
-            onConflict = { conflictPath, resolver ->
-                _state.value = _state.value.copy(
-                    activeDialog = ActiveDialog.Conflict(
-                        existingPath = conflictPath,
-                        onReplace = { dismissDialog(); resolver(ConflictResolution.REPLACE) },
-                        onKeepBoth = { dismissDialog(); resolver(ConflictResolution.KEEP_BOTH) },
-                        onCancel = { dismissDialog(); resolver(ConflictResolution.CANCEL) },
-                    )
-                )
-            },
+            onConflict = ::showConflictDialog,
             onRestored = ::reload
         )
     }
@@ -259,6 +253,16 @@ class DirScreenModel(
     fun openSearch() = searchController.openSearch()
     fun closeSearch() = searchController.closeSearch()
     fun updateSearchQuery(q: String) = searchController.updateSearchQuery(currentPathBytes, q)
+
+    fun openDrawer() = navigationController.openDrawer()
+    fun closeDrawer() = navigationController.closeDrawer()
+    fun navigateToPath(path: String) = loadPath(path.encodeToByteArray())
+    fun selectTab(index: Int) {
+        val tab = tabsController.switchTab(index) ?: return
+        loadPath(tab.path.encodeToByteArray())
+    }
+    fun openNewTab() = tabsController.openTab(_state.value.currentPathDisplay)
+    fun closeTab(index: Int) = tabsController.closeTab(index)
 
     fun rowFor(row: Int, snap: DirSnapshot): DecodedRow {
         val id = snap.id(row)

@@ -30,6 +30,7 @@ fun TopLocationHeader(
     state: DirUiState,
     onRequestStorageAccess: () -> Unit,
     onOpenTrash: () -> Unit = {},
+    onOpenDrawer: () -> Unit = {},
 ) {
     val colors = LocalPaperInkColors.current
     val modeLabel = when (state.storageMode) {
@@ -54,7 +55,9 @@ fun TopLocationHeader(
                 style = PaperInkType.title.copy(color = colors.ink),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onOpenDrawer)
             )
             Spacer(modifier = Modifier.width(12.dp))
             BasicText(

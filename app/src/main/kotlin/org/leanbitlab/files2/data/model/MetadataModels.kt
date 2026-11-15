@@ -33,3 +33,10 @@ data class TrashProjectionEntry(
     val mode: Int,
     val status: Int = 0,
 )
+
+data class StorageVolume(
+    val id: String,
+    val name: String,
+    val path: String,
+    val isAvailable: Boolean = true,
+)

@@ -187,3 +187,46 @@ fun DeleteIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
         drawPath(bin, color = tint, style = Stroke(width = sw, cap = StrokeCap.Square, join = StrokeJoin.Miter))
     }
 }
+
+@Composable
+fun MenuIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = strokeWidthPx()
+        drawLine(tint, Offset(sx(4f), sy(6.5f)), Offset(sx(20f), sy(6.5f)), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(tint, Offset(sx(4f), sy(12f)), Offset(sx(20f), sy(12f)), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(tint, Offset(sx(4f), sy(17.5f)), Offset(sx(20f), sy(17.5f)), strokeWidth = sw, cap = StrokeCap.Square)
+    }
+}
+
+@Composable
+fun StorageIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = strokeWidthPx()
+        val rect = Path().apply {
+            moveTo(sx(3f), sy(6f))
+            lineTo(sx(21f), sy(6f))
+            lineTo(sx(21f), sy(18f))
+            lineTo(sx(3f), sy(18f))
+            close()
+        }
+        drawPath(rect, color = tint, style = Stroke(width = sw, cap = StrokeCap.Square, join = StrokeJoin.Miter))
+        drawLine(tint, Offset(sx(6f), sy(14f)), Offset(sx(12f), sy(14f)), strokeWidth = sw, cap = StrokeCap.Square)
+        drawCircle(tint, radius = sw * 0.8f, center = Offset(sx(18f), sy(12f)))
+    }
+}
+
+@Composable
+fun BookmarkIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = strokeWidthPx()
+        val ribbon = Path().apply {
+            moveTo(sx(6f), sy(4f))
+            lineTo(sx(18f), sy(4f))
+            lineTo(sx(18f), sy(20f))
+            lineTo(sx(12f), sy(16f))
+            lineTo(sx(6f), sy(20f))
+            close()
+        }
+        drawPath(ribbon, color = tint, style = Stroke(width = sw, cap = StrokeCap.Square, join = StrokeJoin.Miter))
+    }
+}

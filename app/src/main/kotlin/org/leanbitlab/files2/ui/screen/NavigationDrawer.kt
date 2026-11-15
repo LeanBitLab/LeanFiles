@@ -1,0 +1,230 @@
+package org.leanbitlab.files2.ui.screen
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.data.model.Bookmark
+import org.leanbitlab.files2.data.model.StorageVolume
+import org.leanbitlab.files2.data.model.TabItem
+import org.leanbitlab.files2.ui.icons.BookmarkIcon
+import org.leanbitlab.files2.ui.icons.CloseIcon
+import org.leanbitlab.files2.ui.icons.DeleteIcon
+import org.leanbitlab.files2.ui.icons.StorageIcon
+import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkShapes
+import org.leanbitlab.files2.ui.theme.PaperInkType
+
+@Composable
+fun NavigationDrawer(
+    volumes: List<StorageVolume>,
+    bookmarks: List<Bookmark>,
+    tabs: List<TabItem>,
+    activeTabIndex: Int,
+    currentPath: String,
+    onNavigateToPath: (String) -> Unit,
+    onSelectTab: (Int) -> Unit,
+    onCloseTab: (Int) -> Unit,
+    onNewTab: () -> Unit,
+    onOpenTrash: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPaperInkColors.current
+    val scrollState = rememberScrollState()
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.5f))
+                .clickable(onClick = onClose)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(max = 320.dp)
+                .fillMaxWidth(0.82f)
+                .background(colors.surface)
+                .border(1.dp, colors.hairline)
+                .verticalScroll(scrollState)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    BasicText("LEANFILES2", style = PaperInkType.title.copy(color = colors.ink))
+                    Spacer(modifier = Modifier.height(2.dp))
+                    BasicText("STORAGE & PLACES", style = PaperInkType.meta.copy(color = colors.inkMuted))
+                }
+                Box(
+                    modifier = Modifier.size(36.dp).border(1.dp, colors.hairline, PaperInkShapes.chip).clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CloseIcon(tint = colors.ink, size = 16.dp)
+                }
+            }
+            HairlineDivider()
+            DrawerSectionHeader("STORAGE VOLUMES")
+            volumes.forEach { vol ->
+                DrawerItemRow(
+                    label = vol.name,
+                    subtext = if (vol.isAvailable) vol.path else "NOT MOUNTED",
+                    isSelected = currentPath.startsWith(vol.path),
+                    enabled = vol.isAvailable,
+                    leading = { StorageIcon(tint = if (vol.isAvailable) colors.ink else colors.inkMuted, size = 18.dp) },
+                    onClick = { if (vol.isAvailable) { onNavigateToPath(vol.path); onClose() } }
+                )
+            }
+            HairlineDivider()
+            DrawerSectionHeader("BOOKMARKS")
+            bookmarks.forEach { bm ->
+                DrawerItemRow(
+                    label = bm.name,
+                    subtext = bm.path,
+                    isSelected = currentPath == bm.path,
+                    leading = { BookmarkIcon(tint = colors.ink, size = 18.dp) },
+                    onClick = { onNavigateToPath(bm.path); onClose() }
+                )
+            }
+            HairlineDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BasicText("OPEN TABS (${tabs.size})", style = PaperInkType.label.copy(color = colors.inkMuted))
+                BasicText(
+                    "+ NEW",
+                    style = PaperInkType.meta.copy(color = colors.ink),
+                    modifier = Modifier.border(1.dp, colors.hairline, PaperInkShapes.chip).clickable { onNewTab(); onClose() }.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+            tabs.forEach { tab ->
+                DrawerTabRow(
+                    tab = tab,
+                    isActive = tab.tabIndex == activeTabIndex,
+                    canClose = tabs.size > 1,
+                    onClick = { onSelectTab(tab.tabIndex); onClose() },
+                    onCloseTab = { onCloseTab(tab.tabIndex) }
+                )
+            }
+            HairlineDivider()
+            DrawerSectionHeader("SYSTEM")
+            DrawerItemRow(
+                label = "TRASH INSPECTOR",
+                subtext = "View deleted items & history",
+                isSelected = false,
+                leading = { DeleteIcon(tint = colors.ink, size = 18.dp) },
+                onClick = { onOpenTrash(); onClose() }
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            HairlineDivider()
+            Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterStart) {
+                BasicText("PAPER & INK · MONOCHROME", style = PaperInkType.meta.copy(color = colors.inkMuted))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HairlineDivider() {
+    val colors = LocalPaperInkColors.current
+    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
+}
+
+@Composable
+private fun DrawerSectionHeader(title: String) {
+    val colors = LocalPaperInkColors.current
+    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        BasicText(title, style = PaperInkType.label.copy(color = colors.inkMuted))
+    }
+}
+
+@Composable
+private fun DrawerItemRow(
+    label: String,
+    subtext: String,
+    isSelected: Boolean,
+    enabled: Boolean = true,
+    leading: @Composable () -> Unit,
+    onClick: () -> Unit,
+) {
+    val colors = LocalPaperInkColors.current
+    val rowBg = if (isSelected) colors.inverseBg else colors.surface
+    val labelColor = when {
+        !enabled -> colors.inkMuted
+        isSelected -> colors.inverseInk
+        else -> colors.ink
+    }
+    val subColor = if (isSelected) colors.inverseInk.copy(alpha = 0.8f) else colors.inkMuted
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).background(rowBg).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        leading()
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            BasicText(label, style = PaperInkType.body.copy(color = labelColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(subtext, style = PaperInkType.meta.copy(color = subColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (isSelected) {
+            Spacer(modifier = Modifier.width(8.dp))
+            BasicText("●", style = PaperInkType.meta.copy(color = labelColor))
+        }
+    }
+}
+
+@Composable
+private fun DrawerTabRow(
+    tab: TabItem,
+    isActive: Boolean,
+    canClose: Boolean,
+    onClick: () -> Unit,
+    onCloseTab: () -> Unit,
+) {
+    val colors = LocalPaperInkColors.current
+    val rowBg = if (isActive) colors.inverseBg else colors.surface
+    val labelColor = if (isActive) colors.inverseInk else colors.ink
+    val subColor = if (isActive) colors.inverseInk.copy(alpha = 0.8f) else colors.inkMuted
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).background(rowBg).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            BasicText("TAB ${tab.tabIndex + 1} · ${tab.displayName}", style = PaperInkType.body.copy(color = labelColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(tab.path, style = PaperInkType.meta.copy(color = subColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (canClose) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(modifier = Modifier.size(28.dp).clickable(onClick = onCloseTab), contentAlignment = Alignment.Center) {
+                CloseIcon(tint = labelColor, size = 14.dp)
+            }
+        }
+    }
+}
