@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
             appFilesDir = filesDir,
             externalRootDir = Environment.getExternalStorageDirectory(),
             metaRepo = metadataRepo,
+            volumeProvider = { org.leanbitlab.files2.ui.state.VolumeDetector.detectVolumes(applicationContext) },
         )
     }
 

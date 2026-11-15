@@ -31,6 +31,12 @@ test {
     _ = trash;
     _ = trash_test;
     _ = tracker;
+    _ = @import("algo/civil.zig");
+    _ = @import("algo/myers.zig");
+    _ = @import("algo/fenwick.zig");
+    _ = @import("algo/ewma.zig");
+    _ = @import("algo/holt.zig");
+    _ = @import("algo/spring.zig");
 }
 
 test "bridge module and proto contracts compile" {

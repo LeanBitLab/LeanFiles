@@ -12,6 +12,7 @@ class NavigationController(
     private val repo: MetadataRepository?,
     private val appFilesDir: File,
     private val externalRootDir: File?,
+    private val volumeProvider: (() -> List<StorageVolume>)? = null,
 ) {
     private val _isDrawerOpen = MutableStateFlow(false)
     val isDrawerOpen: StateFlow<Boolean> = _isDrawerOpen.asStateFlow()
@@ -38,6 +39,10 @@ class NavigationController(
     }
 
     fun detectVolumes() {
+        if (volumeProvider != null) {
+            _volumes.value = volumeProvider.invoke()
+            return
+        }
         val list = ArrayList<StorageVolume>()
         val primaryPath = externalRootDir?.absolutePath ?: "/storage/emulated/0"
         val primaryFile = File(primaryPath)

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.leanbitlab.files2.data.model.StorageVolume
 import org.leanbitlab.files2.data.repo.MetadataRepository
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.generated.StorageMode
@@ -21,6 +22,7 @@ class DirScreenModel(
     private val appFilesDir: File,
     private val externalRootDir: File?,
     metaRepo: MetadataRepository? = null,
+    volumeProvider: (() -> List<StorageVolume>)? = null,
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(DirUiState())
@@ -32,7 +34,7 @@ class DirScreenModel(
     val clipboardController = ClipboardController(bridge, scope, _state, ::loadPath)
     val searchController = SearchController(bridge, scope, _state, ::reload, { rowCache.evictAll() })
     val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload)
-    val navigationController = NavigationController(metaRepo, appFilesDir, externalRootDir)
+    val navigationController = NavigationController(metaRepo, appFilesDir, externalRootDir, volumeProvider)
 
     private val rowCache = LruCache<Long, DecodedRow>(512)
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
