@@ -1,6 +1,5 @@
 package org.leanbitlab.files2.ui.screen
 
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -35,6 +34,20 @@ class NavigationDrawerTest {
     private lateinit var appFilesDir: File
     private lateinit var externalRootDir: File
 
+    private val sampleVolumes = listOf(
+        StorageVolume("primary", "PRIMARY STORAGE", "/storage/emulated/0", true),
+        StorageVolume("sdcard", "SD CARD", "/storage/1234-5678", false),
+        StorageVolume("app_private", "APP PRIVATE", "/data/user/0/app", true),
+    )
+    private val sampleBookmarks = listOf(
+        Bookmark(1, "Documents", "/storage/emulated/0/Documents"),
+        Bookmark(2, "Downloads", "/storage/emulated/0/Download"),
+    )
+    private val sampleTabs = listOf(
+        TabItem(1, 0, "/storage/emulated/0", "0"),
+        TabItem(2, 1, "/storage/emulated/0/Documents", "Documents"),
+    )
+
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -52,7 +65,7 @@ class NavigationDrawerTest {
     }
 
     @Test
-    fun testNavigationControllerDetectsVolumesAndPreseedsBookmarks() {
+    fun volumesDetection_listsPrimarySdAndAppPrivate() {
         val controller = NavigationController(repo, appFilesDir, externalRootDir)
         val volumes = controller.volumes.value
         assertEquals(3, volumes.size)
@@ -61,10 +74,14 @@ class NavigationDrawerTest {
         assertEquals("SD CARD", volumes[1].name)
         assertEquals("APP PRIVATE", volumes[2].name)
         assertEquals(appFilesDir.absolutePath, volumes[2].path)
+    }
 
+    @Test
+    fun bookmarksPreseeding_populatesFiveStandardPlaces() {
+        val controller = NavigationController(repo, appFilesDir, externalRootDir)
         val bookmarks = controller.bookmarks.value
-        assertTrue(bookmarks.isNotEmpty())
         val names = bookmarks.map { it.name }
+        assertEquals(5, names.size)
         assertTrue(names.contains("Documents"))
         assertTrue(names.contains("Downloads"))
         assertTrue(names.contains("DCIM"))
@@ -73,80 +90,94 @@ class NavigationDrawerTest {
     }
 
     @Test
-    fun testNavigationDrawerDisplaysAllSectionsAndHandlesClicks() {
-        val volumes = listOf(
-            StorageVolume("primary", "PRIMARY STORAGE", "/storage/emulated/0", true),
-            StorageVolume("sdcard", "SD CARD", "/storage/1234-5678", false),
-            StorageVolume("app_private", "APP PRIVATE", "/data/user/0/app", true),
-        )
-        val bookmarks = listOf(
-            Bookmark(1, "Documents", "/storage/emulated/0/Documents"),
-            Bookmark(2, "Downloads", "/storage/emulated/0/Download"),
-        )
-        val tabs = listOf(
-            TabItem(1, 0, "/storage/emulated/0", "0"),
-            TabItem(2, 1, "/storage/emulated/0/Documents", "Documents"),
-        )
-
+    fun volumeClick_invokesNavigateAndClosesDrawer() {
         var navigatedPath: String? = null
-        var selectedTab: Int? = null
-        var closedTab: Int? = null
-        var newTabClicked = false
-        var trashClicked = false
         var drawerClosed = false
-
-        composeTestRule.setContent {
-            PaperInkTheme {
-                NavigationDrawer(
-                    volumes = volumes,
-                    bookmarks = bookmarks,
-                    tabs = tabs,
-                    activeTabIndex = 0,
-                    currentPath = "/storage/emulated/0",
-                    onNavigateToPath = { navigatedPath = it },
-                    onSelectTab = { selectedTab = it },
-                    onCloseTab = { closedTab = it },
-                    onNewTab = { newTabClicked = true },
-                    onOpenTrash = { trashClicked = true },
-                    onClose = { drawerClosed = true },
-                )
-            }
-        }
-
-        // Verify headers
-        composeTestRule.onNodeWithText("STORAGE & PLACES").assertExists()
-        composeTestRule.onNodeWithText("STORAGE VOLUMES").assertExists()
-        composeTestRule.onNodeWithText("BOOKMARKS").assertExists()
-        composeTestRule.onNodeWithText("OPEN TABS (2)").assertExists()
-        composeTestRule.onNodeWithText("TRASH INSPECTOR").assertExists()
-
-        // Test volume click
+        renderDrawer(
+            onNavigateToPath = { navigatedPath = it },
+            onClose = { drawerClosed = true },
+        )
         composeTestRule.onNodeWithText("PRIMARY STORAGE").performClick()
         assertEquals("/storage/emulated/0", navigatedPath)
         assertTrue(drawerClosed)
+    }
 
-        // Reset and test bookmark click
-        drawerClosed = false
+    @Test
+    fun bookmarkClick_invokesNavigateAndClosesDrawer() {
+        var navigatedPath: String? = null
+        var drawerClosed = false
+        renderDrawer(
+            onNavigateToPath = { navigatedPath = it },
+            onClose = { drawerClosed = true },
+        )
         composeTestRule.onNodeWithText("Documents").performScrollTo().performClick()
         assertEquals("/storage/emulated/0/Documents", navigatedPath)
         assertTrue(drawerClosed)
+    }
 
-        // Reset and test tab click
-        drawerClosed = false
+    @Test
+    fun tabClick_invokesSelectTabAndClosesDrawer() {
+        var selectedTab: Int? = null
+        var drawerClosed = false
+        renderDrawer(
+            onSelectTab = { selectedTab = it },
+            onClose = { drawerClosed = true },
+        )
         composeTestRule.onNodeWithText("TAB 2 · Documents").performScrollTo().performClick()
         assertEquals(1, selectedTab)
         assertTrue(drawerClosed)
+    }
 
-        // Reset and test new tab
-        drawerClosed = false
+    @Test
+    fun newTabClick_invokesNewTabAndClosesDrawer() {
+        var newTabClicked = false
+        var drawerClosed = false
+        renderDrawer(
+            onNewTab = { newTabClicked = true },
+            onClose = { drawerClosed = true },
+        )
         composeTestRule.onNodeWithText("+ NEW").performScrollTo().performClick()
         assertTrue(newTabClicked)
         assertTrue(drawerClosed)
+    }
 
-        // Reset and test trash click
-        drawerClosed = false
+    @Test
+    fun trashInspectorClick_invokesOpenTrashAndClosesDrawer() {
+        var trashClicked = false
+        var drawerClosed = false
+        renderDrawer(
+            onOpenTrash = { trashClicked = true },
+            onClose = { drawerClosed = true },
+        )
         composeTestRule.onNodeWithText("TRASH INSPECTOR").performScrollTo().performClick()
         assertTrue(trashClicked)
         assertTrue(drawerClosed)
+    }
+
+    private fun renderDrawer(
+        onNavigateToPath: (String) -> Unit = {},
+        onSelectTab: (Int) -> Unit = {},
+        onCloseTab: (Int) -> Unit = {},
+        onNewTab: () -> Unit = {},
+        onOpenTrash: () -> Unit = {},
+        onClose: () -> Unit = {},
+    ) {
+        composeTestRule.setContent {
+            PaperInkTheme {
+                NavigationDrawer(
+                    volumes = sampleVolumes,
+                    bookmarks = sampleBookmarks,
+                    tabs = sampleTabs,
+                    activeTabIndex = 0,
+                    currentPath = "/storage/emulated/0",
+                    onNavigateToPath = onNavigateToPath,
+                    onSelectTab = onSelectTab,
+                    onCloseTab = onCloseTab,
+                    onNewTab = onNewTab,
+                    onOpenTrash = onOpenTrash,
+                    onClose = onClose,
+                )
+            }
+        }
     }
 }

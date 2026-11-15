@@ -31,6 +31,11 @@ fun TopLocationHeader(
     onRequestStorageAccess: () -> Unit,
     onOpenTrash: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
+    tabs: List<org.leanbitlab.files2.data.model.TabItem> = emptyList(),
+    activeTabIndex: Int = 0,
+    onSelectTab: (Int) -> Unit = {},
+    onCloseTab: (Int) -> Unit = {},
+    onCycleSort: () -> Unit = {},
 ) {
     val colors = LocalPaperInkColors.current
     val modeLabel = when (state.storageMode) {
@@ -75,6 +80,51 @@ fun TopLocationHeader(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+        if (tabs.size > 1) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(tabs.size) { idx ->
+                        val tab = tabs[idx]
+                        val isActive = idx == activeTabIndex
+                        val bg = if (isActive) colors.inverseBg else colors.surface
+                        val ink = if (isActive) colors.inverseInk else colors.ink
+                        Row(
+                            modifier = Modifier
+                                .border(1.dp, colors.hairline, PaperInkShapes.chip)
+                                .background(bg, PaperInkShapes.chip)
+                                .clickable { onSelectTab(idx) }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            BasicText(tab.displayName, style = PaperInkType.label.copy(color = ink))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            BasicText(
+                                "x",
+                                style = PaperInkType.meta.copy(color = ink),
+                                modifier = Modifier.clickable { onCloseTab(idx) }
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                BasicText(
+                    org.leanbitlab.files2.ui.state.SortSpec.labelFor(state.sortField, state.sortDesc),
+                    style = PaperInkType.label.copy(color = colors.ink),
+                    modifier = Modifier
+                        .border(1.dp, colors.hairline, PaperInkShapes.chip)
+                        .clickable(onClick = onCycleSort)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
         if (!state.hasAllFilesAccess) {
             Spacer(modifier = Modifier.height(10.dp))
             Row(

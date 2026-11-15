@@ -63,6 +63,11 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 onRequestStorageAccess = onRequestStorageAccess,
                 onOpenTrash = model::openTrashInspector,
                 onOpenDrawer = model::openDrawer,
+                tabs = tabs,
+                activeTabIndex = activeTabIndex,
+                onSelectTab = model::selectTab,
+                onCloseTab = model::closeTab,
+                onCycleSort = model::cycleSort,
             )
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
