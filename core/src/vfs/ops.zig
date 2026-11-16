@@ -4,6 +4,7 @@ const platform = @import("../platform/probe.zig");
 const wal = @import("../engine/wal.zig");
 const trash = @import("trash.zig");
 const holt_mod = @import("../algo/holt.zig");
+const stat_mod = @import("stat.zig");
 
 pub const TransferFlags = struct {
     pub const MOVE: u32 = 1 << 0;
@@ -46,9 +47,7 @@ fn deleteRecursiveInternal(parent_fd: std.posix.fd_t, name: []const u8, cancel_f
     var iter = dir.iterate();
     var count: usize = 0;
     while (iter.next() catch return error.ERR_IO) |entry| {
-        if ((count & 63) == 0) {
-            if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
-        }
+        if ((count & 63) == 0 and cancel_flag != null and cancel_flag.?.load(.acquire)) return error.ERR_CANCELLED;
         count += 1;
         if (entry.kind == .directory) {
             try deleteRecursiveInternal(dir.fd, entry.name, cancel_flag);
@@ -76,15 +75,7 @@ pub fn renameEntry(flags: u32, src_path: []const u8, dst_path: []const u8, wal_o
     if (wal_opt) |w| try w.append(.done, seq, dst_path, false);
 }
 
-pub fn transferFile(
-    mode_flags: u32,
-    src_path: []const u8,
-    dst_path: []const u8,
-    wal_opt: ?*wal.Wal,
-    seq: u64,
-    cancel_flag: ?*const std.atomic.Value(bool),
-    slab_opt: ?[]u8,
-) platform.CoreError!u64 {
+pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8, wal_opt: ?*wal.Wal, seq: u64, cancel_flag: ?*const std.atomic.Value(bool), slab_opt: ?[]u8) platform.CoreError!u64 {
     var src_p = try platform.resolveParentOat(src_path);
     defer src_p.parent.close();
     var dst_p = try platform.resolveParentOat(dst_path);
@@ -205,11 +196,9 @@ pub fn parseTwoPaths(payload: []const u8) platform.CoreError!struct { flags: u32
     const flags = std.mem.readInt(u32, payload[0..4], .little);
     const s_len = std.mem.readInt(u32, payload[4..8], .little);
     if (payload.len < 8 + s_len + 4) return error.ERR_INVALID_ARG;
-    const src = payload[8 .. 8 + s_len];
     const d_len = std.mem.readInt(u32, payload[8 + s_len ..][0..4], .little);
     if (payload.len < 12 + s_len + d_len) return error.ERR_INVALID_ARG;
-    const dst = payload[12 + s_len .. 12 + s_len + d_len];
-    return .{ .flags = flags, .src = src, .dst = dst };
+    return .{ .flags = flags, .src = payload[8 .. 8 + s_len], .dst = payload[12 + s_len .. 12 + s_len + d_len] };
 }
 
 pub fn parseTrashPayload(payload: []const u8) platform.CoreError!struct { flags: u32, src: []const u8, trash_dir: ?[]const u8 } {
@@ -217,14 +206,13 @@ pub fn parseTrashPayload(payload: []const u8) platform.CoreError!struct { flags:
     const flags = std.mem.readInt(u32, payload[0..4], .little);
     const s_len = std.mem.readInt(u32, payload[4..8], .little);
     if (payload.len < 8 + s_len) return error.ERR_INVALID_ARG;
-    const src = payload[8 .. 8 + s_len];
     if (payload.len >= 12 + s_len) {
         const t_len = std.mem.readInt(u32, payload[8 + s_len ..][0..4], .little);
         if (payload.len < 12 + s_len + t_len) return error.ERR_INVALID_ARG;
         const t_dir = payload[12 + s_len .. 12 + s_len + t_len];
-        return .{ .flags = flags, .src = src, .trash_dir = if (t_dir.len > 0) t_dir else null };
+        return .{ .flags = flags, .src = payload[8 .. 8 + s_len], .trash_dir = if (t_dir.len > 0) t_dir else null };
     }
-    return .{ .flags = flags, .src = src, .trash_dir = null };
+    return .{ .flags = flags, .src = payload[8 .. 8 + s_len], .trash_dir = null };
 }
 
 pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const std.atomic.Value(bool), req_id: u64) struct { status: i32, len: u32 } {
@@ -240,8 +228,7 @@ pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const 
         },
         @intFromEnum(proto.OpCode.delete_entry) => {
             if (payload.len < 4) return .{ .status = @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG), .len = 0 };
-            const flags = std.mem.readInt(u32, payload[0..4], .little);
-            deleteEntry(flags, payload[4..], null, req_id, cancel_flag) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
+            deleteEntry(std.mem.readInt(u32, payload[0..4], .little), payload[4..], null, req_id, cancel_flag) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
             return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = 0 };
         },
         @intFromEnum(proto.OpCode.trash_entry) => {
@@ -255,6 +242,15 @@ pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const 
             const bytes = transferFile(p.flags, p.src, p.dst, null, req_id, cancel_flag, slab) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
             if (slab.len >= 8) std.mem.writeInt(u64, slab[0..8], bytes, .little);
             return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = 32 };
+        },
+        @intFromEnum(proto.OpCode.stat), @intFromEnum(proto.OpCode.hash), @intFromEnum(proto.OpCode.dir_size) => {
+            const res = switch (op) {
+                @intFromEnum(proto.OpCode.stat) => stat_mod.statPath(payload, slab),
+                @intFromEnum(proto.OpCode.hash) => stat_mod.hashFile(payload, cancel_flag, slab),
+                else => stat_mod.dirSize(payload, cancel_flag, slab),
+            };
+            const len = res catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
+            return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = @intCast(len) };
         },
         else => return .{ .status = @intFromEnum(proto.ErrorCode.ERR_UNSUPPORTED), .len = 0 },
     }

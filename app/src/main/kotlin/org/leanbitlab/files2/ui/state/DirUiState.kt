@@ -57,6 +57,7 @@ sealed interface ActiveDialog {
     data class Delete(val count: Int) : ActiveDialog
     data object TrashInspector : ActiveDialog
     data object TransferQueue : ActiveDialog
+    data object Properties : ActiveDialog
     data class Conflict(
         val existingPath: String,
         val onReplace: () -> Unit,

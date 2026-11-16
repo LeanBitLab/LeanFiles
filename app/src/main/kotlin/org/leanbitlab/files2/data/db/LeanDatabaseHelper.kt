@@ -11,7 +11,7 @@ class LeanDatabaseHelper @JvmOverloads constructor(
 
     companion object {
         const val DATABASE_NAME = "leanfiles2_meta.db"
-        const val DATABASE_VERSION = 3
+        const val DATABASE_VERSION = 4
 
         const val TABLE_BOOKMARKS = "bookmarks"
         const val TABLE_TABS = "tabs"
@@ -20,6 +20,17 @@ class LeanDatabaseHelper @JvmOverloads constructor(
         const val TABLE_SAF_ROOTS = "saf_roots"
         const val TABLE_JOBS = "jobs"
         const val TABLE_JOB_ITEMS = "job_items"
+        const val TABLE_FILE_HASHES = "file_hashes"
+
+        private const val SQL_CREATE_FILE_HASHES = """
+            CREATE TABLE IF NOT EXISTS file_hashes (
+                path TEXT PRIMARY KEY,
+                mtime INTEGER NOT NULL,
+                size INTEGER NOT NULL,
+                blake3_hex TEXT NOT NULL,
+                computed_at INTEGER NOT NULL
+            )
+        """
 
         private const val SQL_CREATE_JOBS = """
             CREATE TABLE IF NOT EXISTS jobs (
@@ -127,6 +138,7 @@ class LeanDatabaseHelper @JvmOverloads constructor(
         db.execSQL(SQL_CREATE_JOBS)
         db.execSQL(SQL_CREATE_JOB_ITEMS)
         db.execSQL(SQL_INDEX_JOB_ITEMS_JOB_ID)
+        db.execSQL(SQL_CREATE_FILE_HASHES)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -137,6 +149,9 @@ class LeanDatabaseHelper @JvmOverloads constructor(
             db.execSQL(SQL_CREATE_JOBS)
             db.execSQL(SQL_CREATE_JOB_ITEMS)
             db.execSQL(SQL_INDEX_JOB_ITEMS_JOB_ID)
+        }
+        if (oldVersion < 4) {
+            db.execSQL(SQL_CREATE_FILE_HASHES)
         }
     }
 }

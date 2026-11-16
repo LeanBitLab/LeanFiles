@@ -110,6 +110,33 @@
       "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_ROFS", "ERR_SYMLINK_LOOP", "ERR_CANCELLED", "ERR_IO", "ERR_XDEV"],
       "invariants": ["FS-001", "FS-005", "BR-003"],
       "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.stat",
+      "opcode": 12,
+      "args": "bytes path_bytes",
+      "result": "StatResponse",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_SYMLINK_LOOP", "ERR_IO"],
+      "invariants": ["FS-001", "BR-001"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.hash",
+      "opcode": 13,
+      "args": "u32 algo, bytes path_bytes",
+      "result": "bytes hash_digest",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_CANCELLED", "ERR_IO"],
+      "invariants": ["FS-001", "FS-005", "BR-001"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.dir_size",
+      "opcode": 14,
+      "args": "bytes path_bytes",
+      "result": "u64 total_bytes, u64 file_count, u64 dir_count",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_CANCELLED", "ERR_IO"],
+      "invariants": ["FS-001", "FS-005", "BR-001"],
+      "cancel_ms_max": 50
     }
   ]
 }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.leanbitlab.files2.data.model.StorageVolume
 import org.leanbitlab.files2.data.repo.MetadataRepository
+import org.leanbitlab.files2.data.repo.PropertiesRepository
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.generated.StorageMode
 import org.leanbitlab.files2.host.DirSnapshot
@@ -40,6 +41,7 @@ class DirScreenModel(
         transferController?.progress ?: MutableStateFlow(ActiveTransferProgress())
     val transferConflictPrompt: StateFlow<ConflictPrompt?> =
         transferController?.conflictPrompt ?: MutableStateFlow(null)
+    val propertiesController = metaRepo?.let { PropertiesController(PropertiesRepository(bridge, it.fileHashes), scope) }
 
     private val rowCache = LruCache<Long, DecodedRow>(512)
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
@@ -93,13 +95,7 @@ class DirScreenModel(
     fun toggleHidden() {
         val nextShow = !_state.value.showHidden
         _state.value = _state.value.copy(showHidden = nextShow)
-        dirPrefsStore.savePrefs(
-            path = _state.value.currentPathDisplay,
-            sortField = _state.value.sortField,
-            sortDesc = _state.value.sortDesc,
-            dirsFirst = _state.value.dirsFirst,
-            showHidden = nextShow,
-        )
+        persistCurrentPrefs()
         val snap = _state.value.snapshot
         if (snap != null && !nextShow) applyInPlaceSort(snap) else loadPath(currentPathBytes)
     }
@@ -114,15 +110,14 @@ class DirScreenModel(
             else -> SortSpec.FIELD_NAME to false
         }
         _state.value = cur.copy(sortField = nextField, sortDesc = nextDesc)
-        dirPrefsStore.savePrefs(
-            path = cur.currentPathDisplay,
-            sortField = nextField,
-            sortDesc = nextDesc,
-            dirsFirst = cur.dirsFirst,
-            showHidden = cur.showHidden,
-        )
+        persistCurrentPrefs()
         val snap = cur.snapshot
         if (snap != null) applyInPlaceSort(snap) else loadPath(currentPathBytes)
+    }
+
+    private fun persistCurrentPrefs() {
+        val s = _state.value
+        dirPrefsStore.savePrefs(s.currentPathDisplay, s.sortField, s.sortDesc, s.dirsFirst, s.showHidden)
     }
 
     private fun applyInPlaceSort(snap: DirSnapshot) {
@@ -207,7 +202,20 @@ class DirScreenModel(
     fun showNewFolderDialog() = fileMutationsController.showNewFolderDialog()
     fun showRenameDialog() = fileMutationsController.showRenameDialog()
     fun showDeleteDialog() = fileMutationsController.showDeleteDialog()
-    fun dismissDialog() = fileMutationsController.dismissDialog()
+    fun dismissDialog() {
+        propertiesController?.dismiss()
+        fileMutationsController.dismissDialog()
+    }
+    fun showPropertiesDialog() {
+        val selectedId = _state.value.selectedIds.firstOrNull() ?: return
+        val snap = _state.value.snapshot ?: return
+        val row = (0 until snap.count).firstOrNull { snap.id(it) == selectedId } ?: return
+        val name = snap.displayName(row)
+        val cur = _state.value.currentPathDisplay
+        val path = if (cur == "/") "/$name" else "$cur/$name"
+        propertiesController?.load(path)
+        _state.value = _state.value.copy(activeDialog = ActiveDialog.Properties)
+    }
     fun createDirectory(name: String) = fileMutationsController.createDirectory(::childPathBytes, name)
     fun renameEntry(newName: String) = fileMutationsController.renameEntry(::childPathBytes, newName)
     fun deleteSelected() = fileMutationsController.deleteSelected(::childPathBytes)
@@ -222,18 +230,11 @@ class DirScreenModel(
 
     private fun showConflictDialog(conflictPath: String, resolver: (ConflictResolution) -> Unit) {
         _state.value = _state.value.copy(
-            activeDialog = ActiveDialog.Conflict(
-                existingPath = conflictPath,
-                onReplace = { dismissDialog(); resolver(ConflictResolution.REPLACE) },
-                onKeepBoth = { dismissDialog(); resolver(ConflictResolution.KEEP_BOTH) },
-                onCancel = { dismissDialog(); resolver(ConflictResolution.CANCEL) },
-            )
+            activeDialog = ActiveDialog.Conflict(conflictPath, { dismissDialog(); resolver(ConflictResolution.REPLACE) }, { dismissDialog(); resolver(ConflictResolution.KEEP_BOTH) }, { dismissDialog(); resolver(ConflictResolution.CANCEL) })
         )
     }
 
-    fun openTransferQueue() {
-        _state.value = _state.value.copy(activeDialog = ActiveDialog.TransferQueue)
-    }
+    fun openTransferQueue() { _state.value = _state.value.copy(activeDialog = ActiveDialog.TransferQueue) }
 
     fun restoreTrashItem(id: Long) {
         val trashDir = resolveCurrentTrashDir() ?: return

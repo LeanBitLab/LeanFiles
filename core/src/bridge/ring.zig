@@ -108,7 +108,7 @@ pub const BridgeState = struct {
                 std.mem.writeInt(u64, self.resp_region[s_off + 16 ..][0..8], platform.probeCapabilities(), .little);
                 return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.OK), @intCast(s_off), 24);
             },
-            @intFromEnum(proto.OpCode.mkdir), @intFromEnum(proto.OpCode.rename), @intFromEnum(proto.OpCode.delete_entry), @intFromEnum(proto.OpCode.trash_entry), @intFromEnum(proto.OpCode.transfer) => {
+            @intFromEnum(proto.OpCode.mkdir), @intFromEnum(proto.OpCode.rename), @intFromEnum(proto.OpCode.delete_entry), @intFromEnum(proto.OpCode.trash_entry), @intFromEnum(proto.OpCode.transfer), @intFromEnum(proto.OpCode.stat), @intFromEnum(proto.OpCode.hash), @intFromEnum(proto.OpCode.dir_size) => {
                 const slab_off = HEADER_RESERVE_BYTES + @as(usize, slot) * SMALL_SLOT_BYTES;
                 const res = vfs_ops.dispatchOp(op_raw, payload, self.resp_region[slab_off .. slab_off + SMALL_SLOT_BYTES], &self.cancel_flags[slot], req_id);
                 return self.finishOp(slot, req_id, res.status, @intCast(slab_off), res.len);

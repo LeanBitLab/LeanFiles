@@ -65,6 +65,9 @@ class TransferControllerTest {
         override suspend fun deleteEntry(pathBytes: ByteArray, flags: Int): Pair<Int, Unit> = 0 to Unit
         override suspend fun trashEntry(pathBytes: ByteArray, flags: Int, trashDirBytes: ByteArray?): Pair<Int, Long> = 0 to 0L
         override suspend fun search(pathBytes: ByteArray, query: String): Pair<Int, DirSnapshot?> = 0 to null
+        override suspend fun stat(pathBytes: ByteArray): Pair<Int, ByteArray?> = 0 to null
+        override suspend fun hash(pathBytes: ByteArray): Pair<Int, ByteArray?> = 0 to null
+        override suspend fun dirSize(pathBytes: ByteArray): Pair<Int, ByteArray?> = 0 to null
         override fun close() {}
     }
 

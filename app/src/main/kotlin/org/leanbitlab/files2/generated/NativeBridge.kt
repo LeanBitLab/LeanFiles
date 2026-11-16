@@ -1,4 +1,4 @@
-// @generated spec-hash:661adbae3547affed813493bf56b168c6a5626f983f9c21739ab24e137efd225 DO NOT EDIT
+// @generated spec-hash:ccb1d29928fe30c2c205f2d98fd1bf77e32a87b3d5c51d8806d073a742b87a24 DO NOT EDIT
 package org.leanbitlab.files2.generated
 
 import dalvik.annotation.optimization.CriticalNative
@@ -29,6 +29,9 @@ object OpCode {
     const val TRANSFER: Int = 9
     const val SEARCH: Int = 10
     const val TRASH_ENTRY: Int = 11
+    const val STAT: Int = 12
+    const val HASH: Int = 13
+    const val DIR_SIZE: Int = 14
 }
 
 class NativeBridge {

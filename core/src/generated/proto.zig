@@ -1,4 +1,4 @@
-// @generated spec-hash:661adbae3547affed813493bf56b168c6a5626f983f9c21739ab24e137efd225 DO NOT EDIT
+// @generated spec-hash:ccb1d29928fe30c2c205f2d98fd1bf77e32a87b3d5c51d8806d073a742b87a24 DO NOT EDIT
 const std = @import("std");
 
 pub const REQ_ARENA_BYTES: usize = 1048576;
@@ -21,6 +21,9 @@ pub const OpCode = enum(u32) {
     transfer = 9,
     search = 10,
     trash_entry = 11,
+    stat = 12,
+    hash = 13,
+    dir_size = 14,
 };
 
 pub const ErrorCode = enum(i32) {

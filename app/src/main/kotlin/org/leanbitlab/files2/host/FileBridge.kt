@@ -15,4 +15,7 @@ interface FileBridge : AutoCloseable {
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long) -> Unit)? = null,
     ): Pair<Int, Long>
     suspend fun search(pathBytes: ByteArray, query: String): Pair<Int, DirSnapshot?>
+    suspend fun stat(pathBytes: ByteArray): Pair<Int, ByteArray?>
+    suspend fun hash(pathBytes: ByteArray): Pair<Int, ByteArray?>
+    suspend fun dirSize(pathBytes: ByteArray): Pair<Int, ByteArray?>
 }

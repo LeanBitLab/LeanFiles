@@ -151,6 +151,15 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
         return if (reply.status == Errors.OK && reply.payload.size >= BridgeConstants.SNAPSHOT_HEADER_BYTES) Errors.OK to DirSnapshot(reply.payload) else reply.status to null
     }
 
+    override suspend fun stat(pathBytes: ByteArray): Pair<Int, ByteArray?> =
+        submit(OpCode.STAT, 0) { it.put(pathBytes) }.let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
+
+    override suspend fun hash(pathBytes: ByteArray): Pair<Int, ByteArray?> =
+        submit(OpCode.HASH, 0) { it.put(pathBytes) }.let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
+
+    override suspend fun dirSize(pathBytes: ByteArray): Pair<Int, ByteArray?> =
+        submit(OpCode.DIR_SIZE, 0) { it.put(pathBytes) }.let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
+
     suspend fun submit(opCode: Int, flags: Int, writePayload: (ByteBuffer) -> Unit): BridgeReply =
         suspendCoroutine { cont ->
             submitExec.execute {

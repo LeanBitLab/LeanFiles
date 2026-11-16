@@ -21,9 +21,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.leanbitlab.files2.ui.dialogs.ConflictDialog
 import org.leanbitlab.files2.ui.dialogs.DeleteConfirmDialog
 import org.leanbitlab.files2.ui.dialogs.NewFolderDialog
+import org.leanbitlab.files2.ui.dialogs.PropertiesDialog
 import org.leanbitlab.files2.ui.dialogs.RenameDialog
 import org.leanbitlab.files2.ui.dialogs.TransferConflictDialog
 import org.leanbitlab.files2.ui.dialogs.TrashDialog
@@ -31,6 +33,7 @@ import org.leanbitlab.files2.ui.state.ActiveDialog
 import org.leanbitlab.files2.ui.state.ActiveTransferProgress
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.EntryFlag
+import org.leanbitlab.files2.ui.state.PropertiesUiState
 import org.leanbitlab.files2.ui.state.TransferAccessibilityAnnouncer
 import org.leanbitlab.files2.ui.state.TransferConflictResolution
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
@@ -48,6 +51,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
     val activeTabIndex by model.tabsController.activeTabIndex.collectAsState()
     val transferProgress by model.transferProgress.collectAsState()
     val conflictPrompt by model.transferConflictPrompt.collectAsState()
+    val propertiesUiState by (model.propertiesController?.uiState ?: remember { MutableStateFlow(PropertiesUiState()) }).collectAsState()
     val colors = LocalPaperInkColors.current
     val listState = rememberLazyListState()
     val isSelecting = state.selectedIds.isNotEmpty()
@@ -152,6 +156,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                     onCopy = model::copySelected,
                     onMove = model::cutSelected,
                     onDelete = model::showDeleteDialog,
+                    onInfo = model::showPropertiesDialog,
                 )
                 state.isSearchActive -> SearchActionBar(
                     query = state.searchQuery,
@@ -209,6 +214,10 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                     onDismiss = model::dismissDialog,
                 )
             }
+            is ActiveDialog.Properties -> PropertiesDialog(
+                state = propertiesUiState,
+                onDismiss = model::dismissDialog,
+            )
             null -> {}
         }
 

@@ -37,6 +37,7 @@ fun SelectionActionBar(
     onCopy: () -> Unit,
     onMove: () -> Unit,
     onDelete: () -> Unit,
+    onInfo: () -> Unit = {},
 ) {
     val colors = LocalPaperInkColors.current
     ColumnBarWrapper {
@@ -67,6 +68,7 @@ fun SelectionActionBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BarButton(label = "ALL", onClick = onSelectAll)
                 if (selectedCount == 1) {
+                    BarButton(label = "INFO", onClick = onInfo)
                     BarButton(label = "RENAME", onClick = onRename)
                 }
                 BarButton(label = "COPY", onClick = onCopy)
