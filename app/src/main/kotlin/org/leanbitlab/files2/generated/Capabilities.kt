@@ -1,4 +1,4 @@
-// @generated spec-hash:7204cb64bd2249b70252509d6b383833be4b24529379b2d8b408f4c576cf13f3 DO NOT EDIT
+// @generated spec-hash:bf1babc26ca5c5d626904067405bec3038cd1fae53a621e7a7216825341ce969 DO NOT EDIT
 package org.leanbitlab.files2.generated
 
 import android.os.Build
@@ -10,7 +10,6 @@ object Capabilities {
     const val COMPILE_SDK: Int = 36
     const val TARGET_SDK: Int = 36
     const val PREVIEW_SDK: Int = 37
-    const val PERMISSION_ACCESS_LOCAL_NETWORK: String = "android.permission.ACCESS_LOCAL_NETWORK"
     const val PERMISSION_MANAGE_EXTERNAL_STORAGE: String = "android.permission.MANAGE_EXTERNAL_STORAGE"
 
     fun sdkIntFull(): Int =
@@ -30,6 +29,5 @@ object Capabilities {
     fun hasPublicCriticalNativeSdk(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk >= 34
     fun enforcesEdgeToEdge(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk >= 35
     fun usesSdkIntFull(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk >= 36
-    fun requiresAccessLocalNetwork(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk >= 37
     fun universal16KbPageSize(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk >= 37
 }

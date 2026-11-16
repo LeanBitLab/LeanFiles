@@ -93,7 +93,6 @@ const CapabilitiesSpec = struct {
     preview_sdk: u32,
     features: []const struct { name: []const u8, min_api: u32, note: []const u8 },
     permissions: struct {
-        ACCESS_LOCAL_NETWORK: []const u8,
         MANAGE_EXTERNAL_STORAGE: []const u8,
     },
 };
@@ -269,7 +268,6 @@ fn emitCapabilitiesKt(alloc: std.mem.Allocator, hash: [64]u8, caps: Capabilities
         \\    const val COMPILE_SDK: Int = {d}
         \\    const val TARGET_SDK: Int = {d}
         \\    const val PREVIEW_SDK: Int = {d}
-        \\    const val PERMISSION_ACCESS_LOCAL_NETWORK: String = "{s}"
         \\    const val PERMISSION_MANAGE_EXTERNAL_STORAGE: String = "{s}"
         \\
         \\    fun sdkIntFull(): Int =
@@ -282,7 +280,6 @@ fn emitCapabilitiesKt(alloc: std.mem.Allocator, hash: [64]u8, caps: Capabilities
         caps.compile_sdk,
         caps.target_sdk,
         caps.preview_sdk,
-        caps.permissions.ACCESS_LOCAL_NETWORK,
         caps.permissions.MANAGE_EXTERNAL_STORAGE,
     });
     for (caps.features) |feat| {

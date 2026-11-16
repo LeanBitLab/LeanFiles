@@ -1,12 +1,12 @@
 {
   "version": 1,
   "phase0": {
-    "apk_bytes_max": 4718592,
+    "apk_bytes_max": 2621440,
     "dex_methods_max": 20000,
     "arm64_so_bytes_max": 1153433
   },
   "release_1_0": {
-    "apk_bytes_max": 4718592,
+    "apk_bytes_max": 2621440,
     "dex_methods_max": 22000,
     "arm64_so_bytes_max": 1153433,
     "cold_ttid_mid_ms": 250,

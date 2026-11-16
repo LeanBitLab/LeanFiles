@@ -19,11 +19,9 @@
     { "name": "hasPublicCriticalNativeSdk", "min_api": 34, "note": "dalvik.annotation.optimization in SDK" },
     { "name": "enforcesEdgeToEdge", "min_api": 35, "note": "Mandatory edge-to-edge and 16 KB page support" },
     { "name": "usesSdkIntFull", "min_api": 36, "note": "Minor SDK version checks via SDK_INT_FULL" },
-    { "name": "requiresAccessLocalNetwork", "min_api": 37, "note": "Android 17 runtime permission for LAN share and NAS" },
     { "name": "universal16KbPageSize", "min_api": 37, "note": "16 KB page size universal on Android 17" }
   ],
   "permissions": {
-    "ACCESS_LOCAL_NETWORK": "android.permission.ACCESS_LOCAL_NETWORK",
     "MANAGE_EXTERNAL_STORAGE": "android.permission.MANAGE_EXTERNAL_STORAGE"
   }
 }

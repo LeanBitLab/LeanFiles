@@ -1,4 +1,4 @@
-// @generated spec-hash:7204cb64bd2249b70252509d6b383833be4b24529379b2d8b408f4c576cf13f3 DO NOT EDIT
+// @generated spec-hash:bf1babc26ca5c5d626904067405bec3038cd1fae53a621e7a7216825341ce969 DO NOT EDIT
 package org.leanbitlab.files2.generated
 
 object Errors {
