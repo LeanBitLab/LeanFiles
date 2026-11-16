@@ -63,3 +63,45 @@ test "holt survives a stall without going negative" {
     try std.testing.expect(h.level >= 0);
     try std.testing.expect(h.eta(1000) >= 0);
 }
+
+test "oracle_holt_synthetic_stream" {
+    // inv:ALGO-008: Oracle validation against synthetic variable-throughput stream
+    var h = Holt{ .tau_level = 0.35, .tau_trend = 1.0 };
+    const dt = 0.1;
+    var total_transferred: f64 = 0;
+    const total_bytes: f64 = 100_000_000; // 100 MB
+
+    // Phase 1: 10 MB/s steady rate for 2 seconds (20 ticks of 1 MB each)
+    for (0..20) |i| {
+        total_transferred += 1_000_000;
+        h.update(total_transferred, dt);
+        if (i > 0) {
+            try std.testing.expect(h.trend > 0);
+            const rem = total_bytes - total_transferred;
+            const eta_s = h.eta(rem);
+            try std.testing.expect(eta_s > 0 and !std.math.isInf(eta_s));
+        }
+    }
+    // Trend should converge close to 10 MB/s (within 5%)
+    try std.testing.expectApproxEqRel(@as(f64, 10_000_000), h.trend, 0.05);
+
+    // Phase 2: Complete stall for 3 seconds (30 ticks with 0 bytes transferred)
+    for (0..30) |_| {
+        h.update(total_transferred, dt);
+        try std.testing.expect(h.trend >= 0); // Trend must never drop below 0
+        const rem = total_bytes - total_transferred;
+        const eta_s = h.eta(rem);
+        try std.testing.expect(eta_s >= 0); // ETA must never be negative
+    }
+
+    // Phase 3: Resume at 5 MB/s for 2 seconds (20 ticks of 500 KB each)
+    for (0..20) |_| {
+        total_transferred += 500_000;
+        h.update(total_transferred, dt);
+        try std.testing.expect(h.trend > 0);
+        const rem = total_bytes - total_transferred;
+        try std.testing.expect(h.eta(rem) > 0);
+    }
+    // Trend should adapt toward 5 MB/s
+    try std.testing.expect(h.trend > 3_500_000 and h.trend < 6_500_000);
+}

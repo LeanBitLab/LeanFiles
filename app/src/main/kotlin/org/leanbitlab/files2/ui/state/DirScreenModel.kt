@@ -35,6 +35,7 @@ class DirScreenModel(
     val searchController = SearchController(bridge, scope, _state, ::reload, { rowCache.evictAll() })
     val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload)
     val navigationController = NavigationController(metaRepo, appFilesDir, externalRootDir, volumeProvider)
+    val transferController = metaRepo?.let { TransferController(bridge, it.transfers, scope) }
 
     private val rowCache = LruCache<Long, DecodedRow>(512)
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()

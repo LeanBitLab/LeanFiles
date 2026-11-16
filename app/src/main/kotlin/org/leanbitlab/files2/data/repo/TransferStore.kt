@@ -1,0 +1,247 @@
+package org.leanbitlab.files2.data.repo
+
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import org.leanbitlab.files2.data.db.LeanDatabaseHelper
+import org.leanbitlab.files2.data.model.ItemStatus
+import org.leanbitlab.files2.data.model.JobOpType
+import org.leanbitlab.files2.data.model.JobStatus
+import org.leanbitlab.files2.data.model.TransferItem
+import org.leanbitlab.files2.data.model.TransferJob
+
+class TransferStore(
+    private val dbHelper: LeanDatabaseHelper,
+) {
+    private val writableDb: SQLiteDatabase get() = dbHelper.writableDatabase
+    private val readableDb: SQLiteDatabase get() = dbHelper.readableDatabase
+
+    fun createJob(
+        opType: JobOpType,
+        items: List<Pair<String, String>>,
+        itemSizes: List<Long>,
+    ): TransferJob {
+        val now = System.currentTimeMillis()
+        val totalBytes = itemSizes.sum()
+        writableDb.beginTransaction()
+        try {
+            val jobValues = ContentValues().apply {
+                put("op_type", opType.code)
+                put("status", JobStatus.QUEUED.code)
+                put("total_bytes", totalBytes)
+                put("transferred_bytes", 0L)
+                put("total_items", items.size)
+                put("completed_items", 0)
+                put("created_at", now)
+                put("updated_at", now)
+            }
+            val jobId = writableDb.insertOrThrow(LeanDatabaseHelper.TABLE_JOBS, null, jobValues)
+            for (idx in items.indices) {
+                val (src, dst) = items[idx]
+                val size = if (idx < itemSizes.size) itemSizes[idx] else 0L
+                val itemValues = ContentValues().apply {
+                    put("job_id", jobId)
+                    put("src_path", src)
+                    put("dst_path", dst)
+                    put("size", size)
+                    put("status", ItemStatus.QUEUED.code)
+                    put("error_code", 0)
+                    put("display_order", idx)
+                }
+                writableDb.insertOrThrow(LeanDatabaseHelper.TABLE_JOB_ITEMS, null, itemValues)
+            }
+            writableDb.setTransactionSuccessful()
+            return TransferJob(
+                id = jobId,
+                opType = opType,
+                status = JobStatus.QUEUED,
+                totalBytes = totalBytes,
+                transferredBytes = 0L,
+                totalItems = items.size,
+                completedItems = 0,
+                createdAt = now,
+                updatedAt = now,
+            )
+        } finally {
+            writableDb.endTransaction()
+        }
+    }
+
+    fun getNextPendingItem(): TransferItem? {
+        val sql = """
+            SELECT i.id, i.job_id, i.src_path, i.dst_path, i.size, i.status, i.error_code, i.display_order
+            FROM ${LeanDatabaseHelper.TABLE_JOB_ITEMS} i
+            JOIN ${LeanDatabaseHelper.TABLE_JOBS} j ON i.job_id = j.id
+            WHERE j.status IN (${JobStatus.QUEUED.code}, ${JobStatus.RUNNING.code})
+              AND i.status = ${ItemStatus.QUEUED.code}
+            ORDER BY j.id ASC, i.display_order ASC
+            LIMIT 1
+        """
+        readableDb.rawQuery(sql, null).use { cursor ->
+            if (cursor.moveToFirst()) {
+                return TransferItem(
+                    id = cursor.getLong(0),
+                    jobId = cursor.getLong(1),
+                    srcPath = cursor.getString(2),
+                    dstPath = cursor.getString(3),
+                    size = cursor.getLong(4),
+                    status = ItemStatus.fromCode(cursor.getInt(5)),
+                    errorCode = cursor.getInt(6),
+                    displayOrder = cursor.getInt(7),
+                )
+            }
+        }
+        return null
+    }
+
+    fun updateItemStatus(itemId: Long, status: ItemStatus, errorCode: Int = 0) {
+        val values = ContentValues().apply {
+            put("status", status.code)
+            put("error_code", errorCode)
+        }
+        writableDb.update(
+            LeanDatabaseHelper.TABLE_JOB_ITEMS,
+            values,
+            "id = ?",
+            arrayOf(itemId.toString()),
+        )
+    }
+
+    fun updateJobProgress(jobId: Long, transferredBytes: Long, completedItems: Int, status: JobStatus? = null) {
+        val values = ContentValues().apply {
+            put("transferred_bytes", transferredBytes)
+            put("completed_items", completedItems)
+            put("updated_at", System.currentTimeMillis())
+            if (status != null) put("status", status.code)
+        }
+        writableDb.update(
+            LeanDatabaseHelper.TABLE_JOBS,
+            values,
+            "id = ?",
+            arrayOf(jobId.toString()),
+        )
+    }
+
+    fun setJobStatus(jobId: Long, status: JobStatus) {
+        val values = ContentValues().apply {
+            put("status", status.code)
+            put("updated_at", System.currentTimeMillis())
+        }
+        writableDb.update(
+            LeanDatabaseHelper.TABLE_JOBS,
+            values,
+            "id = ?",
+            arrayOf(jobId.toString()),
+        )
+    }
+
+    fun getJobItems(jobId: Long): List<TransferItem> {
+        val list = ArrayList<TransferItem>()
+        val cursor = readableDb.query(
+            LeanDatabaseHelper.TABLE_JOB_ITEMS,
+            null,
+            "job_id = ?",
+            arrayOf(jobId.toString()),
+            null, null,
+            "display_order ASC",
+        )
+        cursor.use {
+            val idIdx = it.getColumnIndexOrThrow("id")
+            val jobIdx = it.getColumnIndexOrThrow("job_id")
+            val srcIdx = it.getColumnIndexOrThrow("src_path")
+            val dstIdx = it.getColumnIndexOrThrow("dst_path")
+            val sizeIdx = it.getColumnIndexOrThrow("size")
+            val stIdx = it.getColumnIndexOrThrow("status")
+            val errIdx = it.getColumnIndexOrThrow("error_code")
+            val ordIdx = it.getColumnIndexOrThrow("display_order")
+            while (it.moveToNext()) {
+                list.add(
+                    TransferItem(
+                        id = it.getLong(idIdx),
+                        jobId = it.getLong(jobIdx),
+                        srcPath = it.getString(srcIdx),
+                        dstPath = it.getString(dstIdx),
+                        size = it.getLong(sizeIdx),
+                        status = ItemStatus.fromCode(it.getInt(stIdx)),
+                        errorCode = it.getInt(errIdx),
+                        displayOrder = it.getInt(ordIdx),
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun getActiveJobs(): List<TransferJob> {
+        val list = ArrayList<TransferJob>()
+        val cursor = readableDb.query(
+            LeanDatabaseHelper.TABLE_JOBS,
+            null,
+            "status IN (${JobStatus.QUEUED.code}, ${JobStatus.RUNNING.code}, ${JobStatus.PAUSED.code})",
+            null, null, null,
+            "id ASC",
+        )
+        cursor.use {
+            val idIdx = it.getColumnIndexOrThrow("id")
+            val opIdx = it.getColumnIndexOrThrow("op_type")
+            val stIdx = it.getColumnIndexOrThrow("status")
+            val totBIdx = it.getColumnIndexOrThrow("total_bytes")
+            val trBIdx = it.getColumnIndexOrThrow("transferred_bytes")
+            val totIIdx = it.getColumnIndexOrThrow("total_items")
+            val compIIdx = it.getColumnIndexOrThrow("completed_items")
+            val crIdx = it.getColumnIndexOrThrow("created_at")
+            val upIdx = it.getColumnIndexOrThrow("updated_at")
+            while (it.moveToNext()) {
+                list.add(
+                    TransferJob(
+                        id = it.getLong(idIdx),
+                        opType = JobOpType.fromCode(it.getInt(opIdx)),
+                        status = JobStatus.fromCode(it.getInt(stIdx)),
+                        totalBytes = it.getLong(totBIdx),
+                        transferredBytes = it.getLong(trBIdx),
+                        totalItems = it.getInt(totIIdx),
+                        completedItems = it.getInt(compIIdx),
+                        createdAt = it.getLong(crIdx),
+                        updatedAt = it.getLong(upIdx),
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun reorderItem(itemId: Long, newOrder: Int) {
+        val values = ContentValues().apply {
+            put("display_order", newOrder)
+        }
+        writableDb.update(
+            LeanDatabaseHelper.TABLE_JOB_ITEMS,
+            values,
+            "id = ?",
+            arrayOf(itemId.toString()),
+        )
+    }
+
+    fun recoverInterruptedJobs() {
+        // Reset any running job to paused so user or scheduler can resume
+        val jobValues = ContentValues().apply {
+            put("status", JobStatus.PAUSED.code)
+            put("updated_at", System.currentTimeMillis())
+        }
+        writableDb.update(
+            LeanDatabaseHelper.TABLE_JOBS,
+            jobValues,
+            "status = ?",
+            arrayOf(JobStatus.RUNNING.code.toString()),
+        )
+        // Reset any running item to queued
+        val itemValues = ContentValues().apply {
+            put("status", ItemStatus.QUEUED.code)
+        }
+        writableDb.update(
+            LeanDatabaseHelper.TABLE_JOB_ITEMS,
+            itemValues,
+            "status = ?",
+            arrayOf(ItemStatus.RUNNING.code.toString()),
+        )
+    }
+}

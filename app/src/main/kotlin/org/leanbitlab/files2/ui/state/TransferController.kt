@@ -1,0 +1,228 @@
+package org.leanbitlab.files2.ui.state
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import org.leanbitlab.files2.data.model.ItemStatus
+import org.leanbitlab.files2.data.model.JobOpType
+import org.leanbitlab.files2.data.model.JobStatus
+import org.leanbitlab.files2.data.model.TransferItem
+import org.leanbitlab.files2.data.repo.TransferStore
+import org.leanbitlab.files2.generated.Errors
+import org.leanbitlab.files2.host.FileBridge
+import java.io.File
+
+data class ActiveTransferProgress(
+    val jobId: Long = 0,
+    val activeItemIndex: Int = 0,
+    val totalItems: Int = 0,
+    val currentFileName: String = "",
+    val transferredBytes: Long = 0,
+    val totalBytes: Long = 0,
+    val speedBytesPerSec: Long = 0,
+    val etaSeconds: Long = -1L,
+    val isRunning: Boolean = false,
+    val isPaused: Boolean = false,
+)
+
+enum class TransferConflictResolution { REPLACE, KEEP_BOTH, SKIP }
+
+data class ConflictPrompt(
+    val item: TransferItem,
+    val onResolve: (TransferConflictResolution, Boolean) -> Unit,
+)
+
+class TransferController(
+    private val bridge: FileBridge,
+    private val store: TransferStore,
+    private val scope: CoroutineScope,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+) : AutoCloseable {
+    private val _progress = MutableStateFlow(ActiveTransferProgress())
+    val progress: StateFlow<ActiveTransferProgress> = _progress.asStateFlow()
+
+    private val _conflictPrompt = MutableStateFlow<ConflictPrompt?>(null)
+    val conflictPrompt: StateFlow<ConflictPrompt?> = _conflictPrompt.asStateFlow()
+
+    private var isQueuePaused = false
+    private var applyToAllResolution: TransferConflictResolution? = null
+    private val triggerChannel = Channel<Unit>(Channel.CONFLATED)
+    private var dispatcherJob: Job? = null
+
+    init {
+        store.recoverInterruptedJobs()
+        startDispatcher()
+    }
+
+    private fun startDispatcher() {
+        dispatcherJob = scope.launch(dispatcher) {
+            for (trigger in triggerChannel) {
+                runQueueLoop()
+            }
+        }
+        triggerChannel.trySend(Unit)
+    }
+
+    private suspend fun runQueueLoop() {
+        while (!isQueuePaused) {
+            val item = store.getNextPendingItem() ?: break
+            val jobItems = store.getJobItems(item.jobId)
+            val currentJob = store.getActiveJobs().firstOrNull { it.id == item.jobId } ?: break
+            if (currentJob.status == JobStatus.PAUSED) break
+
+            store.setJobStatus(item.jobId, JobStatus.RUNNING)
+            store.updateItemStatus(item.id, ItemStatus.RUNNING)
+
+            val fileName = item.srcPath.substringAfterLast('/')
+            _progress.value = _progress.value.copy(
+                jobId = item.jobId,
+                activeItemIndex = item.displayOrder + 1,
+                totalItems = jobItems.size,
+                currentFileName = fileName,
+                totalBytes = currentJob.totalBytes,
+                isRunning = true,
+                isPaused = false,
+            )
+
+            var targetDst = item.dstPath
+            val dstFile = File(targetDst)
+            if (dstFile.exists()) {
+                val resolution = applyToAllResolution ?: awaitConflictResolution(item)
+                when (resolution) {
+                    TransferConflictResolution.SKIP -> {
+                        store.updateItemStatus(item.id, ItemStatus.SKIPPED)
+                        continue
+                    }
+                    TransferConflictResolution.KEEP_BOTH -> {
+                        targetDst = computeUniqueDestination(targetDst)
+                    }
+                    TransferConflictResolution.REPLACE -> { /* Overwrite */ }
+                }
+            }
+
+            val modeFlags = (if (currentJob.opType == JobOpType.MOVE) 1 else 0) or 4 // KEEP_PARTIAL
+            val (status, transferred) = bridge.transfer(
+                srcBytes = item.srcPath.encodeToByteArray(),
+                dstBytes = targetDst.encodeToByteArray(),
+                modeFlags = modeFlags,
+                onProgress = { cur, total, rate, eta ->
+                    val jobTransferred = currentJob.transferredBytes + cur
+                    _progress.value = _progress.value.copy(
+                        transferredBytes = jobTransferred,
+                        speedBytesPerSec = rate,
+                        etaSeconds = if (eta == 0xFFFFFFFFL) -1L else eta,
+                    )
+                },
+            )
+
+            if (status == Errors.OK) {
+                store.updateItemStatus(item.id, ItemStatus.COMPLETED)
+                val newJobTransferred = currentJob.transferredBytes + transferred
+                val completed = currentJob.completedItems + 1
+                val allDone = completed >= jobItems.size
+                store.updateJobProgress(
+                    item.jobId,
+                    newJobTransferred,
+                    completed,
+                    if (allDone) JobStatus.COMPLETED else JobStatus.RUNNING,
+                )
+            } else {
+                store.updateItemStatus(item.id, ItemStatus.FAILED, status)
+                if (status == Errors.ERR_NOSPC) {
+                    isQueuePaused = true
+                    store.setJobStatus(item.jobId, JobStatus.PAUSED)
+                    _progress.value = _progress.value.copy(isPaused = true)
+                    break
+                }
+            }
+        }
+
+        val hasMore = store.getNextPendingItem() != null
+        _progress.value = _progress.value.copy(isRunning = hasMore && !isQueuePaused)
+    }
+
+    private suspend fun awaitConflictResolution(item: TransferItem): TransferConflictResolution =
+        kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            _conflictPrompt.value = ConflictPrompt(item) { resolution, applyToAll ->
+                if (applyToAll) applyToAllResolution = resolution
+                _conflictPrompt.value = null
+                cont.resume(resolution) {}
+            }
+        }
+
+    fun enqueueTransfer(opType: JobOpType, items: List<Pair<String, String>>, itemSizes: List<Long>): Long {
+        val job = store.createJob(opType, items, itemSizes)
+        applyToAllResolution = null
+        triggerChannel.trySend(Unit)
+        return job.id
+    }
+
+    fun pauseQueue() {
+        isQueuePaused = true
+        val cur = _progress.value
+        if (cur.jobId > 0) store.setJobStatus(cur.jobId, JobStatus.PAUSED)
+        _progress.value = cur.copy(isPaused = true, isRunning = false)
+    }
+
+    fun resumeQueue() {
+        isQueuePaused = false
+        val cur = _progress.value
+        if (cur.jobId > 0) store.setJobStatus(cur.jobId, JobStatus.QUEUED)
+        _progress.value = cur.copy(isPaused = false)
+        triggerChannel.trySend(Unit)
+    }
+
+    fun cancelJob(jobId: Long) {
+        store.setJobStatus(jobId, JobStatus.CANCELLED)
+        if (_progress.value.jobId == jobId) {
+            _progress.value = ActiveTransferProgress()
+        }
+        triggerChannel.trySend(Unit)
+    }
+
+    fun retryFailedItem(itemId: Long) {
+        store.updateItemStatus(itemId, ItemStatus.QUEUED)
+        resumeQueue()
+    }
+
+    fun resolveConflict(resolution: TransferConflictResolution, applyToAll: Boolean) {
+        val prompt = _conflictPrompt.value ?: return
+        prompt.onResolve(resolution, applyToAll)
+    }
+
+    fun computeUniqueDestination(dstPath: String): String {
+        var file = File(dstPath)
+        if (!file.exists()) return dstPath
+        val parent = file.parent ?: ""
+        val name = file.nameWithoutExtension
+        val ext = file.extension.let { if (it.isNotEmpty()) ".$it" else "" }
+        var count = 1
+        while (file.exists()) {
+            file = File(parent, "$name ($count)$ext")
+            count++
+        }
+        return file.absolutePath
+    }
+
+    override fun close() {
+        triggerChannel.close()
+        dispatcherJob?.cancel()
+    }
+
+    fun mapErrorCodeToMessage(code: Int): String = when (code) {
+        Errors.ERR_NOSPC -> "Insufficient storage space at destination"
+        Errors.ERR_ACCES -> "Permission denied"
+        Errors.ERR_ROFS -> "Destination storage is read-only"
+        Errors.ERR_NOENT -> "Source file not found"
+        Errors.ERR_EXISTS -> "Destination file already exists"
+        Errors.ERR_IO -> "I/O error during transfer"
+        Errors.ERR_CANCELLED -> "Transfer cancelled by user"
+        else -> "Transfer failed (code $code)"
+    }
+}

@@ -17,6 +17,7 @@ class MetadataRepository(
     val dirPrefs = DirPrefsSqlStore(dbHelper)
     val trashProjection = TrashProjectionStore(dbHelper)
     val safRoots = SafRootStore(dbHelper)
+    val transfers = TransferStore(dbHelper)
 
     // Bookmarks delegation
     fun getBookmarks(): List<Bookmark> = bookmarks.getBookmarks()

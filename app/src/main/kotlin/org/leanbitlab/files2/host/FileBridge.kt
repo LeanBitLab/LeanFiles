@@ -8,6 +8,11 @@ interface FileBridge : AutoCloseable {
     suspend fun rename(srcBytes: ByteArray, dstBytes: ByteArray, flags: Int = 0): Pair<Int, Unit>
     suspend fun deleteEntry(pathBytes: ByteArray, flags: Int = 0): Pair<Int, Unit>
     suspend fun trashEntry(pathBytes: ByteArray, flags: Int = 0, trashDirBytes: ByteArray? = null): Pair<Int, Long>
-    suspend fun transfer(srcBytes: ByteArray, dstBytes: ByteArray, modeFlags: Int = 0): Pair<Int, Long>
+    suspend fun transfer(
+        srcBytes: ByteArray,
+        dstBytes: ByteArray,
+        modeFlags: Int = 0,
+        onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long) -> Unit)? = null,
+    ): Pair<Int, Long>
     suspend fun search(pathBytes: ByteArray, query: String): Pair<Int, DirSnapshot?>
 }

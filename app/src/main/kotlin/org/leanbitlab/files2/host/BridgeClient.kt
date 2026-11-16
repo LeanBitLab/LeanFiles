@@ -19,63 +19,6 @@ import kotlin.coroutines.suspendCoroutine
 
 data class BridgeReply(val status: Int, val payload: ByteArray, val flags: Long)
 
-class DirSnapshot private constructor(
-    private val buf: ByteBuffer,
-    val generation: Long,
-    val count: Int,
-    val flags: Int,
-    val permRev: Long,
-    private val permOverride: IntArray?,
-) {
-    constructor(b: ByteBuffer) : this(
-        b,
-        b.getLong(0),
-        b.getInt(8),
-        b.getInt(12),
-        b.getInt(52).toLong() and 0xFFFFFFFFL,
-        null,
-    )
-    constructor(rawBytes: ByteArray) : this(ByteBuffer.wrap(rawBytes).order(ByteOrder.LITTLE_ENDIAN))
-
-    private val idsOff = buf.getInt(16); private val permOff = buf.getInt(20); private val sizesOff = buf.getInt(24)
-    private val mtimesOff = buf.getInt(28); private val entryFlagsOff = buf.getInt(32); private val nameOffOff = buf.getInt(36)
-    private val nameBlobOff = buf.getInt(40); private val metaOffOff = buf.getInt(44); private val metaBlobOff = buf.getInt(48)
-
-    fun withSortedPerm(newGen: Long, visCount: Int, newPermRev: Long, perm: IntArray, newFlags: Int): DirSnapshot =
-        DirSnapshot(buf, newGen, visCount, newFlags, newPermRev, perm)
-
-    fun rawIndex(row: Int): Int = permOverride?.get(row) ?: buf.getInt(permOff + row * 4)
-    fun id(row: Int): Long = buf.getLong(idsOff + rawIndex(row) * 8)
-    fun size(row: Int): Long = buf.getLong(sizesOff + rawIndex(row) * 8)
-    fun mtimeMs(row: Int): Long = buf.getLong(mtimesOff + rawIndex(row) * 8)
-    fun entryFlags(row: Int): Int = buf.getInt(entryFlagsOff + rawIndex(row) * 4)
-
-    fun rawNameBytes(row: Int): ByteArray {
-        val idx = rawIndex(row)
-        val s = buf.getInt(nameOffOff + idx * 4)
-        val e = buf.getInt(nameOffOff + (idx + 1) * 4)
-        val dst = ByteArray(e - s)
-        val dup = buf.duplicate()
-        dup.position(nameBlobOff + s)
-        dup.get(dst, 0, e - s)
-        return dst
-    }
-
-    fun displayName(row: Int): String = rawNameBytes(row).decodeToString()
-
-    fun metaString(row: Int): String {
-        val idx = rawIndex(row)
-        val s = buf.getInt(metaOffOff + idx * 4)
-        val e = buf.getInt(metaOffOff + (idx + 1) * 4)
-        if (e <= s) return ""
-        val dst = ByteArray(e - s)
-        val dup = buf.duplicate()
-        dup.position(metaBlobOff + s)
-        dup.get(dst, 0, e - s)
-        return dst.decodeToString()
-    }
-}
-
 class BridgeClient(private val contentResolver: android.content.ContentResolver? = null) : FileBridge, HostBridge {
     private val reqArena: ByteBuffer = ByteBuffer.allocateDirect(BridgeConstants.REQ_ARENA_BYTES).order(ByteOrder.LITTLE_ENDIAN)
     private val respRegion: ByteBuffer = ByteBuffer.allocateDirect(BridgeConstants.RESP_REGION_BYTES).order(ByteOrder.LITTLE_ENDIAN)
@@ -156,10 +99,48 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
         return rep.status to id
     }
 
-    override suspend fun transfer(srcBytes: ByteArray, dstBytes: ByteArray, modeFlags: Int): Pair<Int, Long> {
-        val rep = submit(OpCode.TRANSFER, 0) { it.putPathPair(modeFlags, srcBytes, dstBytes) }
-        val b = if (rep.status == Errors.OK && rep.payload.size >= 8) ByteBuffer.wrap(rep.payload).order(ByteOrder.LITTLE_ENDIAN).getLong(0) else 0L
-        return rep.status to b
+    @Volatile private var activeTransferReqId: Long = 0L
+
+    fun readProgress(reqId: Long): LongArray? {
+        if (reqId <= 0) return null
+        val slot = (reqId and 63L).toInt()
+        val slabOff = 4096 + slot * 64
+        val cur = respRegion.getLong(slabOff)
+        val total = respRegion.getLong(slabOff + 8)
+        val rate = respRegion.getLong(slabOff + 16)
+        val eta = respRegion.getInt(slabOff + 24).toLong() and 0xFFFFFFFFL
+        val status = respRegion.getInt(slabOff + 28).toLong()
+        return longArrayOf(cur, total, rate, eta, status)
+    }
+
+    override suspend fun transfer(
+        srcBytes: ByteArray,
+        dstBytes: ByteArray,
+        modeFlags: Int,
+        onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long) -> Unit)?,
+    ): Pair<Int, Long> {
+        var running = true
+        val pollThread = if (onProgress != null) {
+            Thread({
+                while (running) {
+                    try { Thread.sleep(250) } catch (_: InterruptedException) { break }
+                    val rId = activeTransferReqId
+                    if (rId > 0) {
+                        val p = readProgress(rId)
+                        if (p != null && p[1] > 0) onProgress(p[0], p[1], p[2], p[3])
+                    }
+                }
+            }, "lf-transfer-poll").apply { isDaemon = true; start() }
+        } else null
+        try {
+            val rep = submit(OpCode.TRANSFER, 0) { it.putPathPair(modeFlags, srcBytes, dstBytes) }
+            val b = if (rep.status == Errors.OK && rep.payload.size >= 8) ByteBuffer.wrap(rep.payload).order(ByteOrder.LITTLE_ENDIAN).getLong(0) else 0L
+            return rep.status to b
+        } finally {
+            running = false
+            pollThread?.interrupt()
+            activeTransferReqId = 0L
+        }
     }
 
     override suspend fun search(pathBytes: ByteArray, query: String): Pair<Int, DirSnapshot?> {
@@ -190,6 +171,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
                     cont.resume(BridgeReply(reqId.toInt(), ByteArray(0), 0L))
                     return@execute
                 }
+                if (opCode == OpCode.TRANSFER) activeTransferReqId = reqId
                 val early = synchronized(handoffLock) {
                     earlyReplies.remove(reqId) ?: run { pending[reqId] = cont; null }
                 }

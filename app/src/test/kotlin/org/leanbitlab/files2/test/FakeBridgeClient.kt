@@ -13,7 +13,12 @@ class FakeBridgeClient : FileBridge {
     override suspend fun rename(srcBytes: ByteArray, dstBytes: ByteArray, flags: Int): Pair<Int, Unit> = Errors.OK to Unit
     override suspend fun deleteEntry(pathBytes: ByteArray, flags: Int): Pair<Int, Unit> = Errors.OK to Unit
     override suspend fun trashEntry(pathBytes: ByteArray, flags: Int, trashDirBytes: ByteArray?): Pair<Int, Long> = Errors.OK to 1L
-    override suspend fun transfer(srcBytes: ByteArray, dstBytes: ByteArray, modeFlags: Int): Pair<Int, Long> = Errors.OK to 0L
+    override suspend fun transfer(
+        srcBytes: ByteArray,
+        dstBytes: ByteArray,
+        modeFlags: Int,
+        onProgress: ((Long, Long, Long, Long) -> Unit)?,
+    ): Pair<Int, Long> = Errors.OK to 0L
     override suspend fun search(pathBytes: ByteArray, query: String): Pair<Int, DirSnapshot?> = Errors.OK to null
     override fun close() {}
 }

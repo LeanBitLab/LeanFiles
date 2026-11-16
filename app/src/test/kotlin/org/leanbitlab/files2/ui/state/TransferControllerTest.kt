@@ -1,0 +1,175 @@
+package org.leanbitlab.files2.ui.state
+
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.leanbitlab.files2.data.db.LeanDatabaseHelper
+import org.leanbitlab.files2.data.model.ItemStatus
+import org.leanbitlab.files2.data.model.JobOpType
+import org.leanbitlab.files2.data.model.JobStatus
+import org.leanbitlab.files2.data.repo.TransferStore
+import org.leanbitlab.files2.generated.Errors
+import org.leanbitlab.files2.host.BridgeReply
+import org.leanbitlab.files2.host.DirSnapshot
+import org.leanbitlab.files2.host.FileBridge
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class TransferControllerTest {
+
+    private lateinit var dbHelper: LeanDatabaseHelper
+    private lateinit var store: TransferStore
+    private val testDispatcher = StandardTestDispatcher()
+    private val testScope = TestScope(testDispatcher)
+
+    private class FakeFileBridge : FileBridge {
+        var lastSrc: String = ""
+        var lastDst: String = ""
+        var lastMode: Int = 0
+        var returnStatus: Int = Errors.OK
+        var returnBytes: Long = 100L
+
+        override suspend fun transfer(
+            srcBytes: ByteArray,
+            dstBytes: ByteArray,
+            modeFlags: Int,
+            onProgress: ((Long, Long, Long, Long) -> Unit)?,
+        ): Pair<Int, Long> {
+            lastSrc = srcBytes.decodeToString()
+            lastDst = dstBytes.decodeToString()
+            lastMode = modeFlags
+            onProgress?.invoke(50L, 100L, 500L, 2L)
+            return returnStatus to returnBytes
+        }
+
+        override suspend fun echo(bytes: ByteArray): BridgeReply = BridgeReply(0, bytes, 0)
+        override suspend fun listDir(pathBytes: ByteArray, parentId: Long, sortMode: Int, filterFlags: Int): Pair<Int, DirSnapshot?> = 0 to null
+        override suspend fun sortDir(snapshot: DirSnapshot, sortMode: Int, filterFlags: Int): Pair<Int, DirSnapshot> = 0 to snapshot
+        override suspend fun mkdir(pathBytes: ByteArray): Pair<Int, Unit> = 0 to Unit
+        override suspend fun rename(srcBytes: ByteArray, dstBytes: ByteArray, flags: Int): Pair<Int, Unit> = 0 to Unit
+        override suspend fun deleteEntry(pathBytes: ByteArray, flags: Int): Pair<Int, Unit> = 0 to Unit
+        override suspend fun trashEntry(pathBytes: ByteArray, flags: Int, trashDirBytes: ByteArray?): Pair<Int, Long> = 0 to 0L
+        override suspend fun search(pathBytes: ByteArray, query: String): Pair<Int, DirSnapshot?> = 0 to null
+        override fun close() {}
+    }
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        dbHelper = LeanDatabaseHelper(context, "test_transfer_ctrl.db")
+        store = TransferStore(dbHelper)
+    }
+
+    @After
+    fun tearDown() {
+        dbHelper.close()
+    }
+
+    @Test
+    fun enqueueTransfer_executesItemsThroughBridge() = testScope.runTest {
+        val fakeBridge = FakeFileBridge()
+        val controller = TransferController(fakeBridge, store, this, testDispatcher)
+
+        val items = listOf("/src/file1.txt" to "/dst/file1.txt")
+        val sizes = listOf(100L)
+        val jobId = controller.enqueueTransfer(JobOpType.COPY, items, sizes)
+
+        advanceUntilIdle()
+
+        assertEquals("/src/file1.txt", fakeBridge.lastSrc)
+        assertEquals("/dst/file1.txt", fakeBridge.lastDst)
+
+        val jobItems = store.getJobItems(jobId)
+        assertEquals(ItemStatus.COMPLETED, jobItems[0].status)
+        controller.close()
+    }
+
+    @Test
+    fun pauseAndResumeQueue_updatesProgressState() = testScope.runTest {
+        val fakeBridge = FakeFileBridge()
+        val controller = TransferController(fakeBridge, store, this, testDispatcher)
+
+        controller.pauseQueue()
+        assertTrue(controller.progress.value.isPaused)
+
+        controller.resumeQueue()
+        assertFalse(controller.progress.value.isPaused)
+        controller.close()
+    }
+
+    @Test
+    fun computeUniqueDestination_generatesIncrementedSuffix() {
+        val tempDir = File.createTempFile("test_dest_dir", "").apply { delete(); mkdirs() }
+        val origFile = File(tempDir, "document.pdf").apply { writeText("original") }
+
+        val fakeBridge = FakeFileBridge()
+        val controller = TransferController(fakeBridge, store, testScope, testDispatcher)
+
+        val unique1 = controller.computeUniqueDestination(origFile.absolutePath)
+        assertEquals(File(tempDir, "document (1).pdf").absolutePath, unique1)
+
+        File(unique1).writeText("copy 1")
+        val unique2 = controller.computeUniqueDestination(origFile.absolutePath)
+        assertEquals(File(tempDir, "document (2).pdf").absolutePath, unique2)
+
+        tempDir.deleteRecursively()
+        controller.close()
+    }
+
+    @Test
+    fun mapErrorCodeToMessage_coversAllStandardErrors() {
+        val fakeBridge = FakeFileBridge()
+        val controller = TransferController(fakeBridge, store, testScope, testDispatcher)
+
+        assertEquals("Insufficient storage space at destination", controller.mapErrorCodeToMessage(Errors.ERR_NOSPC))
+        assertEquals("Permission denied", controller.mapErrorCodeToMessage(Errors.ERR_ACCES))
+        assertEquals("Destination storage is read-only", controller.mapErrorCodeToMessage(Errors.ERR_ROFS))
+        assertEquals("Source file not found", controller.mapErrorCodeToMessage(Errors.ERR_NOENT))
+        assertEquals("Destination file already exists", controller.mapErrorCodeToMessage(Errors.ERR_EXISTS))
+        assertEquals("I/O error during transfer", controller.mapErrorCodeToMessage(Errors.ERR_IO))
+        assertEquals("Transfer cancelled by user", controller.mapErrorCodeToMessage(Errors.ERR_CANCELLED))
+        controller.close()
+    }
+
+    @Test
+    fun resolveConflict_keepBoth_renamesDestination() = testScope.runTest {
+        val tempDir = File.createTempFile("test_dest_dir2", "").apply { delete(); mkdirs() }
+        val destFile = File(tempDir, "existing.txt").apply { writeText("original") }
+
+        val fakeBridge = FakeFileBridge()
+        val controller = TransferController(fakeBridge, store, this, testDispatcher)
+
+        val items = listOf("/src/file1.txt" to destFile.absolutePath)
+        val sizes = listOf(100L)
+        val jobId = controller.enqueueTransfer(JobOpType.COPY, items, sizes)
+
+        advanceUntilIdle()
+
+        val prompt = controller.conflictPrompt.value
+        assertNotNull(prompt)
+        controller.resolveConflict(TransferConflictResolution.KEEP_BOTH, applyToAll = false)
+
+        advanceUntilIdle()
+
+        assertEquals("/src/file1.txt", fakeBridge.lastSrc)
+        assertEquals(File(tempDir, "existing (1).txt").absolutePath, fakeBridge.lastDst)
+
+        tempDir.deleteRecursively()
+        controller.close()
+    }
+}

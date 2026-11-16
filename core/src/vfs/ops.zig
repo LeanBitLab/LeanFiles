@@ -3,10 +3,12 @@ const proto = @import("../generated/proto.zig");
 const platform = @import("../platform/probe.zig");
 const wal = @import("../engine/wal.zig");
 const trash = @import("trash.zig");
+const holt_mod = @import("../algo/holt.zig");
 
 pub const TransferFlags = struct {
     pub const MOVE: u32 = 1 << 0;
     pub const NO_CLOBBER: u32 = 1 << 1;
+    pub const KEEP_PARTIAL: u32 = 1 << 2;
 };
 
 pub const DeleteFlags = struct {
@@ -28,12 +30,10 @@ pub fn deleteEntry(flags: u32, path_bytes: []const u8, wal_opt: ?*wal.Wal, seq: 
     const st = platform.fstatAtRaw(res.parent.fd, res.basename, false) catch |e| return platform.mapOpenError(e);
     if (!st.is_dir) {
         try platform.unlinkAtRaw(res.parent.fd, res.basename, false);
+    } else if ((flags & DeleteFlags.RECURSIVE) == 0) {
+        try platform.unlinkAtRaw(res.parent.fd, res.basename, true);
     } else {
-        if ((flags & DeleteFlags.RECURSIVE) == 0) {
-            try platform.unlinkAtRaw(res.parent.fd, res.basename, true);
-        } else {
-            try deleteRecursiveInternal(res.parent.fd, res.basename, cancel_flag);
-        }
+        try deleteRecursiveInternal(res.parent.fd, res.basename, cancel_flag);
     }
     if (wal_opt) |w| try w.append(.done, seq, path_bytes, false);
 }
@@ -68,7 +68,7 @@ pub fn renameEntry(flags: u32, src_path: []const u8, dst_path: []const u8, wal_o
 
     platform.renameAtRaw(src_p.parent.fd, src_p.basename, dst_p.parent.fd, dst_p.basename) catch |err| {
         if (err == error.ERR_XDEV) {
-            _ = try transferFile(TransferFlags.MOVE | flags, src_path, dst_path, wal_opt, seq, cancel_flag);
+            _ = try transferFile(TransferFlags.MOVE | flags, src_path, dst_path, wal_opt, seq, cancel_flag, null);
             return;
         }
         return err;
@@ -76,7 +76,15 @@ pub fn renameEntry(flags: u32, src_path: []const u8, dst_path: []const u8, wal_o
     if (wal_opt) |w| try w.append(.done, seq, dst_path, false);
 }
 
-pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8, wal_opt: ?*wal.Wal, seq: u64, cancel_flag: ?*const std.atomic.Value(bool)) platform.CoreError!u64 {
+pub fn transferFile(
+    mode_flags: u32,
+    src_path: []const u8,
+    dst_path: []const u8,
+    wal_opt: ?*wal.Wal,
+    seq: u64,
+    cancel_flag: ?*const std.atomic.Value(bool),
+    slab_opt: ?[]u8,
+) platform.CoreError!u64 {
     var src_p = try platform.resolveParentOat(src_path);
     defer src_p.parent.close();
     var dst_p = try platform.resolveParentOat(dst_path);
@@ -101,7 +109,7 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
 
     var part_buf: [std.posix.PATH_MAX]u8 = undefined;
     const part_name = std.fmt.bufPrint(&part_buf, ".lfpart.{x}.{s}", .{ seq, dst_p.basename[0..@min(dst_p.basename.len, 200)] }) catch return error.ERR_INVALID_ARG;
-    const part_fd = try platform.openAtNoFollow(dst_p.parent.fd, part_name, .{ .ACCMODE = .RDWR, .CREAT = true, .TRUNC = true }, 0o644);
+    const part_fd = try platform.openAtNoFollow(dst_p.parent.fd, part_name, .{ .ACCMODE = .RDWR, .CREAT = true }, 0o644);
     defer std.posix.close(part_fd);
 
     var buf: [65536]u8 = undefined;
@@ -109,8 +117,36 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
     var hasher_dst = std.crypto.hash.Blake3.init(.{});
     var transferred: u64 = 0;
 
+    const part_st = try platform.fstatFd(part_fd);
+    if (part_st.size > 0 and part_st.size <= src_size) {
+        // Resume from existing part file: rehash prefix to keep Blake3 state aligned
+        transferred = @intCast(part_st.size);
+        var read_so_far: u64 = 0;
+        while (read_so_far < transferred) {
+            const to_read: usize = @intCast(@min(buf.len, transferred - read_so_far));
+            const n_src = std.posix.read(src_fd, buf[0..to_read]) catch |e| return platform.mapOpenError(e);
+            if (n_src == 0) return error.ERR_IO;
+            hasher_src.update(buf[0..n_src]);
+            hasher_dst.update(buf[0..n_src]);
+            read_so_far += n_src;
+        }
+        _ = std.posix.lseek_SET(src_fd, transferred) catch return error.ERR_IO;
+        _ = std.posix.lseek_SET(part_fd, transferred) catch return error.ERR_IO;
+    } else if (part_st.size > src_size) {
+        std.posix.ftruncate(part_fd, 0) catch return error.ERR_IO;
+    }
+
+    var h = holt_mod.Holt{ .tau_level = 0.35, .tau_trend = 1.0 };
+    var last_tick_ns = std.time.nanoTimestamp();
+    if (slab_opt) |sl| writeSlab(sl, transferred, src_size, 0, 0xFFFFFFFF, 1);
+
     while (true) {
-        if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
+        if (cancel_flag) |cf| {
+            if (cf.load(.acquire)) {
+                if ((mode_flags & TransferFlags.KEEP_PARTIAL) != 0) try platform.fsyncFd(part_fd) else platform.unlinkAtRaw(dst_p.parent.fd, part_name, false) catch {};
+                return error.ERR_CANCELLED;
+            }
+        }
         const n = std.posix.read(src_fd, &buf) catch |e| return platform.mapOpenError(e);
         if (n == 0) break;
         hasher_src.update(buf[0..n]);
@@ -122,6 +158,20 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
         }
         hasher_dst.update(buf[0..n]);
         transferred += n;
+
+        const now_ns = std.time.nanoTimestamp();
+        const dt_s = @as(f64, @floatFromInt(now_ns - last_tick_ns)) / 1_000_000_000.0;
+        if (dt_s >= 0.05) {
+            h.update(@floatFromInt(transferred), dt_s);
+            last_tick_ns = now_ns;
+            if (slab_opt) |sl| {
+                const rate: u64 = if (h.trend > 0) @intFromFloat(h.trend) else 0;
+                const rem: f64 = if (src_size > transferred) @floatFromInt(src_size - transferred) else 0;
+                const eta_val = h.eta(rem);
+                const eta_s: u32 = if (std.math.isInf(eta_val) or eta_val < 0 or eta_val > 604800) 0xFFFFFFFF else @intFromFloat(eta_val);
+                writeSlab(sl, transferred, src_size, rate, eta_s, 1);
+            }
+        }
     }
 
     if (transferred != src_size) return error.ERR_IO;
@@ -134,12 +184,20 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
     try platform.fsyncFd(part_fd);
     try platform.renameAtRaw(dst_p.parent.fd, part_name, dst_p.parent.fd, dst_p.basename);
     try platform.fsyncFd(dst_p.parent.fd);
+    if (slab_opt) |sl| writeSlab(sl, transferred, src_size, 0, 0, 3);
 
-    if ((mode_flags & TransferFlags.MOVE) != 0) {
-        try platform.unlinkAtRaw(src_p.parent.fd, src_p.basename, false);
-    }
+    if ((mode_flags & TransferFlags.MOVE) != 0) try platform.unlinkAtRaw(src_p.parent.fd, src_p.basename, false);
     if (wal_opt) |w| try w.append(.done, seq, dst_path, false);
     return transferred;
+}
+
+fn writeSlab(sl: []u8, cur: u64, total: u64, rate: u64, eta: u32, status: u32) void {
+    if (sl.len < 32) return;
+    std.mem.writeInt(u64, sl[0..8], cur, .little);
+    std.mem.writeInt(u64, sl[8..16], total, .little);
+    std.mem.writeInt(u64, sl[16..24], rate, .little);
+    std.mem.writeInt(u32, sl[24..28], eta, .little);
+    std.mem.writeInt(u32, sl[28..32], status, .little);
 }
 
 pub fn parseTwoPaths(payload: []const u8) platform.CoreError!struct { flags: u32, src: []const u8, dst: []const u8 } {
@@ -194,9 +252,9 @@ pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const 
         },
         @intFromEnum(proto.OpCode.transfer) => {
             const p = parseTwoPaths(payload) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
-            const bytes = transferFile(p.flags, p.src, p.dst, null, req_id, cancel_flag) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
+            const bytes = transferFile(p.flags, p.src, p.dst, null, req_id, cancel_flag, slab) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
             if (slab.len >= 8) std.mem.writeInt(u64, slab[0..8], bytes, .little);
-            return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = 8 };
+            return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = 32 };
         },
         else => return .{ .status = @intFromEnum(proto.ErrorCode.ERR_UNSUPPORTED), .len = 0 },
     }
@@ -208,7 +266,6 @@ test "inv:FS-001, inv:FS-004, inv:FS-005, inv:FS-006 file mutation engine" {
 
     var base_buf: [std.fs.max_path_bytes]u8 = undefined;
     const base_path = try tmp.dir.realpath(".", &base_buf);
-
     var wal_file = try wal.Wal.openAt(tmp.dir.fd, "ops.wal");
     defer wal_file.close();
 
@@ -223,8 +280,11 @@ test "inv:FS-001, inv:FS-004, inv:FS-005, inv:FS-006 file mutation engine" {
 
     try tmp.dir.writeFile(.{ .sub_path = "test_mkdir/file1.txt", .data = "leanfiles2 mutation engine test content" });
 
-    const copied = try transferFile(0, f1_path, f2_path, &wal_file, 2, null);
+    var slab: [64]u8 = undefined;
+    const copied = try transferFile(0, f1_path, f2_path, &wal_file, 2, null, &slab);
     try std.testing.expectEqual(@as(u64, 39), copied);
+    try std.testing.expectEqual(@as(u64, 39), std.mem.readInt(u64, slab[0..8], .little));
+    try std.testing.expectEqual(@as(u32, 3), std.mem.readInt(u32, slab[28..32], .little)); // 3 = COMPLETED
 
     var verify_buf: [100]u8 = undefined;
     const read_data = try tmp.dir.readFile("test_mkdir/file2.txt", &verify_buf);
