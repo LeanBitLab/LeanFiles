@@ -1,9 +1,29 @@
+import java.util.Properties
+import org.gradle.api.InvalidUserDataException
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.roborazzi)
 }
+
+val signingPropsFile = rootProject.file("signing.properties")
+val signingProps = Properties().apply {
+    if (signingPropsFile.exists()) {
+        signingPropsFile.inputStream().use { load(it) }
+    }
+}
+
+val releaseStoreFile: String? = signingProps.getProperty("RELEASE_STORE_FILE")
+    ?: System.getenv("LF_RELEASE_KEYSTORE_PATH")
+val releaseStorePassword: String? = signingProps.getProperty("RELEASE_STORE_PASSWORD")
+    ?: System.getenv("LF_RELEASE_KEYSTORE_PASSWORD")
+val releaseKeyAlias: String? = signingProps.getProperty("RELEASE_KEY_ALIAS")
+    ?: System.getenv("LF_RELEASE_KEY_ALIAS")
+val releaseKeyPassword: String? = signingProps.getProperty("RELEASE_KEY_PASSWORD")
+    ?: System.getenv("LF_RELEASE_KEY_PASSWORD")
+    ?: releaseStorePassword
 
 android {
     namespace = "org.leanbitlab.files2"
@@ -24,6 +44,20 @@ android {
         }
     }
 
+    signingConfigs {
+        create("release") {
+            if (!releaseStoreFile.isNullOrBlank() && file(releaseStoreFile).exists()) {
+                storeFile = file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     testBuildType = "release"
 
     buildTypes {
@@ -35,8 +69,7 @@ android {
                 "proguard-rules.pro",
                 "proguard-rules-generated.pro",
             )
-            // Unsigned debug-keyed release verification build for local Phase 0 size/dex gate.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -89,4 +122,31 @@ dependencies {
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
+}
+
+tasks.matching {
+    it.name.contains("Release", ignoreCase = true) &&
+        (it.name.startsWith("validateSigning") || it.name.startsWith("package"))
+}.configureEach {
+    doFirst {
+        val missing = mutableListOf<String>()
+        if (releaseStoreFile.isNullOrBlank()) {
+            missing.add("RELEASE_STORE_FILE / LF_RELEASE_KEYSTORE_PATH")
+        } else if (!file(releaseStoreFile).exists()) {
+            missing.add("Keystore file not found at '$releaseStoreFile'")
+        }
+        if (releaseStorePassword.isNullOrBlank()) {
+            missing.add("RELEASE_STORE_PASSWORD / LF_RELEASE_KEYSTORE_PASSWORD")
+        }
+        if (releaseKeyAlias.isNullOrBlank()) {
+            missing.add("RELEASE_KEY_ALIAS / LF_RELEASE_KEY_ALIAS")
+        }
+        if (missing.isNotEmpty()) {
+            throw InvalidUserDataException(
+                "Release signing configuration missing or invalid for task '${name}'.\n" +
+                "Missing requirements: ${missing.joinToString(", ")}\n" +
+                "Configure signing.properties (gitignored) or set environment variables before running release tasks."
+            )
+        }
+    }
 }
