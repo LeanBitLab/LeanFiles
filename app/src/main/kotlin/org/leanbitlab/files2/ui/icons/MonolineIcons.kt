@@ -230,3 +230,44 @@ fun BookmarkIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
         drawPath(ribbon, color = tint, style = Stroke(width = sw, cap = StrokeCap.Square, join = StrokeJoin.Miter))
     }
 }
+
+@Composable
+fun PauseIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = strokeWidthPx()
+        drawLine(tint, Offset(sx(8f), sy(5f)), Offset(sx(8f), sy(19f)), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(tint, Offset(sx(16f), sy(5f)), Offset(sx(16f), sy(19f)), strokeWidth = sw, cap = StrokeCap.Square)
+    }
+}
+
+@Composable
+fun PlayIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = strokeWidthPx()
+        val tri = Path().apply {
+            moveTo(sx(7f), sy(5f))
+            lineTo(sx(19f), sy(12f))
+            lineTo(sx(7f), sy(19f))
+            close()
+        }
+        drawPath(tri, color = tint, style = Stroke(width = sw, cap = StrokeCap.Square, join = StrokeJoin.Miter))
+    }
+}
+
+@Composable
+fun RetryIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = strokeWidthPx()
+        val arc = Path().apply {
+            arcTo(
+                androidx.compose.ui.geometry.Rect(sx(4f), sy(4f), sx(20f), sy(20f)),
+                startAngleDegrees = 45f,
+                sweepAngleDegrees = 270f,
+                forceMoveTo = false,
+            )
+        }
+        drawPath(arc, color = tint, style = Stroke(width = sw, cap = StrokeCap.Square))
+        drawLine(tint, Offset(sx(16f), sy(4f)), Offset(sx(20f), sy(8f)), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(tint, Offset(sx(20f), sy(8f)), Offset(sx(16f), sy(12f)), strokeWidth = sw, cap = StrokeCap.Square)
+    }
+}

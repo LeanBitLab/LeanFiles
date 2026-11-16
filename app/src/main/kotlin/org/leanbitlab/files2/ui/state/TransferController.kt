@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,17 +57,17 @@ class TransferController(
     private var dispatcherJob: Job? = null
 
     init {
-        store.recoverInterruptedJobs()
         startDispatcher()
     }
 
     private fun startDispatcher() {
         dispatcherJob = scope.launch(dispatcher) {
+            delay(500)
+            store.recoverInterruptedJobs()
             for (trigger in triggerChannel) {
                 runQueueLoop()
             }
         }
-        triggerChannel.trySend(Unit)
     }
 
     private suspend fun runQueueLoop() {
@@ -189,6 +190,15 @@ class TransferController(
     fun retryFailedItem(itemId: Long) {
         store.updateItemStatus(itemId, ItemStatus.QUEUED)
         resumeQueue()
+    }
+
+    fun getAllActiveItems(): List<TransferItem> {
+        val jobs = store.getActiveJobs()
+        val allItems = mutableListOf<TransferItem>()
+        for (job in jobs) {
+            allItems.addAll(store.getJobItems(job.id))
+        }
+        return allItems
     }
 
     fun resolveConflict(resolution: TransferConflictResolution, applyToAll: Boolean) {

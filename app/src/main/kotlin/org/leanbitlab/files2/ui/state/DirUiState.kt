@@ -56,6 +56,7 @@ sealed interface ActiveDialog {
     data class Rename(val id: Long, val currentName: String) : ActiveDialog
     data class Delete(val count: Int) : ActiveDialog
     data object TrashInspector : ActiveDialog
+    data object TransferQueue : ActiveDialog
     data class Conflict(
         val existingPath: String,
         val onReplace: () -> Unit,

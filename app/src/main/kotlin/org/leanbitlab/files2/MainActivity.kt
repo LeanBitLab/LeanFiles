@@ -95,7 +95,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        screenModel.refreshAccessAndLoad(hasStorageAccess())
+        if (screenModel.state.value.snapshot == null || screenModel.state.value.hasAllFilesAccess != hasStorageAccess()) {
+            screenModel.refreshAccessAndLoad(hasStorageAccess())
+        }
     }
 
     override fun onDestroy() {

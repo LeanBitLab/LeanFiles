@@ -12,19 +12,27 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.ui.dialogs.ConflictDialog
 import org.leanbitlab.files2.ui.dialogs.DeleteConfirmDialog
 import org.leanbitlab.files2.ui.dialogs.NewFolderDialog
 import org.leanbitlab.files2.ui.dialogs.RenameDialog
+import org.leanbitlab.files2.ui.dialogs.TransferConflictDialog
 import org.leanbitlab.files2.ui.dialogs.TrashDialog
 import org.leanbitlab.files2.ui.state.ActiveDialog
+import org.leanbitlab.files2.ui.state.ActiveTransferProgress
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.EntryFlag
+import org.leanbitlab.files2.ui.state.TransferAccessibilityAnnouncer
+import org.leanbitlab.files2.ui.state.TransferConflictResolution
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -38,9 +46,21 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
     val bookmarks by model.navigationController.bookmarks.collectAsState()
     val tabs by model.tabsController.tabs.collectAsState()
     val activeTabIndex by model.tabsController.activeTabIndex.collectAsState()
+    val transferProgress by model.transferProgress.collectAsState()
+    val conflictPrompt by model.transferConflictPrompt.collectAsState()
     val colors = LocalPaperInkColors.current
     val listState = rememberLazyListState()
     val isSelecting = state.selectedIds.isNotEmpty()
+
+    if (transferProgress.isRunning || transferProgress.isPaused) {
+        val view = LocalView.current
+        val announcer = remember { TransferAccessibilityAnnouncer() }
+        LaunchedEffect(transferProgress) {
+            announcer.evaluateAnnouncement(transferProgress)?.let { message ->
+                view.announceForAccessibility(message)
+            }
+        }
+    }
 
     BackHandler(enabled = isDrawerOpen || isSelecting || state.isSearchActive || state.breadcrumbs.size > 1) {
         when {
@@ -109,6 +129,20 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 )
             }
 
+            if (transferProgress.isRunning || transferProgress.isPaused) {
+                TransferStrip(
+                    progress = transferProgress,
+                    onPauseResume = {
+                        if (transferProgress.isPaused) model.transferController?.resumeQueue()
+                        else model.transferController?.pauseQueue()
+                    },
+                    onCancel = {
+                        model.transferController?.cancelJob(transferProgress.jobId)
+                    },
+                    onExpand = model::openTransferQueue,
+                )
+            }
+
             when {
                 isSelecting -> SelectionActionBar(
                     selectedCount = state.selectedIds.size,
@@ -159,7 +193,31 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 onKeepBoth = diag.onKeepBoth,
                 onCancel = diag.onCancel,
             )
+            is ActiveDialog.TransferQueue -> {
+                val items = model.transferController?.getAllActiveItems() ?: emptyList()
+                val isPaused = transferProgress.isPaused
+                TransferQueueSheet(
+                    items = items,
+                    isPaused = isPaused,
+                    onPauseResumeAll = {
+                        if (isPaused) model.transferController?.resumeQueue()
+                        else model.transferController?.pauseQueue()
+                    },
+                    onRetryItem = { itemId ->
+                        model.transferController?.retryFailedItem(itemId)
+                    },
+                    onDismiss = model::dismissDialog,
+                )
+            }
             null -> {}
+        }
+
+        conflictPrompt?.let { prompt ->
+            TransferConflictDialog(
+                item = prompt.item,
+                onResolve = { res, applyToAll -> prompt.onResolve(res, applyToAll) },
+                onDismiss = { prompt.onResolve(TransferConflictResolution.SKIP, false) },
+            )
         }
 
         if (isDrawerOpen) {

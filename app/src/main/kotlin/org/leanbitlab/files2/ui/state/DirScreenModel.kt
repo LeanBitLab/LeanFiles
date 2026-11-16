@@ -36,6 +36,10 @@ class DirScreenModel(
     val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload)
     val navigationController = NavigationController(metaRepo, appFilesDir, externalRootDir, volumeProvider)
     val transferController = metaRepo?.let { TransferController(bridge, it.transfers, scope) }
+    val transferProgress: StateFlow<ActiveTransferProgress> =
+        transferController?.progress ?: MutableStateFlow(ActiveTransferProgress())
+    val transferConflictPrompt: StateFlow<ConflictPrompt?> =
+        transferController?.conflictPrompt ?: MutableStateFlow(null)
 
     private val rowCache = LruCache<Long, DecodedRow>(512)
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
@@ -227,23 +231,18 @@ class DirScreenModel(
         )
     }
 
+    fun openTransferQueue() {
+        _state.value = _state.value.copy(activeDialog = ActiveDialog.TransferQueue)
+    }
+
     fun restoreTrashItem(id: Long) {
         val trashDir = resolveCurrentTrashDir() ?: return
-        trashController.restoreItem(
-            id = id,
-            trashDir = trashDir,
-            onConflict = ::showConflictDialog,
-            onRestored = ::reload
-        )
+        trashController.restoreItem(id = id, trashDir = trashDir, onConflict = ::showConflictDialog, onRestored = ::reload)
     }
 
     fun undoLastTrash() {
         val trashDir = resolveCurrentTrashDir() ?: return
-        trashController.undoLastTrash(
-            trashDir = trashDir,
-            onConflict = ::showConflictDialog,
-            onRestored = ::reload
-        )
+        trashController.undoLastTrash(trashDir = trashDir, onConflict = ::showConflictDialog, onRestored = ::reload)
     }
 
     fun purgeTrashItem(id: Long) {
@@ -287,6 +286,7 @@ class DirScreenModel(
 
     override fun close() {
         rowCache.evictAll()
+        transferController?.close()
         scope.cancel()
     }
 }

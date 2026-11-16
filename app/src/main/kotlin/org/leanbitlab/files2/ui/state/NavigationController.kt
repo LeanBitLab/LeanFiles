@@ -56,6 +56,7 @@ class NavigationController(
     }
 
     fun openDrawer() {
+        initBookmarks()
         detectVolumes()
         refreshBookmarks()
         _isDrawerOpen.value = true
