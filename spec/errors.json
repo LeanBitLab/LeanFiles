@@ -14,6 +14,7 @@
     { "name": "ERR_RING_FULL", "code": -10, "description": "In-flight request ring capacity exceeded" },
     { "name": "ERR_ZIP_SLIP", "code": -11, "description": "Archive entry escapes extraction root" },
     { "name": "ERR_SYMLINK_LOOP", "code": -12, "description": "Too many symbolic link levels encountered" },
-    { "name": "ERR_UNSUPPORTED", "code": -13, "description": "Operation unsupported by VFS backend capabilities" }
+    { "name": "ERR_UNSUPPORTED", "code": -13, "description": "Operation unsupported by VFS backend capabilities" },
+    { "name": "ERR_SAF_INTERNING_OVERFLOW", "code": -14, "description": "SAF document interning capacity exceeded" }
   ]
 }

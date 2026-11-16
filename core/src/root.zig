@@ -12,7 +12,10 @@ pub const search = @import("index/search.zig");
 pub const trash = @import("vfs/trash.zig");
 pub const trash_test = if (builtin.is_test) @import("vfs/trash_test.zig") else struct {};
 pub const tracker = @import("vfs/tracker.zig");
+pub const saf = @import("vfs/saf.zig");
+pub const saf_test = if (builtin.is_test) @import("vfs/saf_test.zig") else struct {};
 pub const ring = @import("bridge/ring.zig");
+pub const host = @import("bridge/host.zig");
 pub const jni = @import("bridge/jni.zig");
 
 comptime {
@@ -20,27 +23,14 @@ comptime {
 }
 
 test {
-    _ = algo;
-    _ = platform;
-    _ = vfs;
-    _ = posix_test;
-    _ = vfs_ops;
-    _ = engine;
-    _ = trigram;
-    _ = search;
-    _ = trash;
-    _ = trash_test;
-    _ = tracker;
-    _ = @import("algo/civil.zig");
-    _ = @import("algo/myers.zig");
-    _ = @import("algo/fenwick.zig");
-    _ = @import("algo/ewma.zig");
-    _ = @import("algo/holt.zig");
-    _ = @import("algo/spring.zig");
-    _ = @import("algo/treemap.zig");
-    _ = @import("algo/sample.zig");
-    _ = @import("algo/prefetch.zig");
-    _ = @import("algo/smith.zig");
+    _ = algo; _ = platform; _ = vfs; _ = posix_test; _ = vfs_ops; _ = engine;
+    _ = trigram; _ = search; _ = trash; _ = trash_test; _ = tracker;
+    _ = saf; _ = saf_test; _ = host;
+    _ = @import("algo/civil.zig"); _ = @import("algo/myers.zig");
+    _ = @import("algo/fenwick.zig"); _ = @import("algo/ewma.zig");
+    _ = @import("algo/holt.zig"); _ = @import("algo/spring.zig");
+    _ = @import("algo/treemap.zig"); _ = @import("algo/sample.zig");
+    _ = @import("algo/prefetch.zig"); _ = @import("algo/smith.zig");
 }
 
 test "bridge module and proto contracts compile" {
@@ -285,27 +275,13 @@ test "inv:BR-001 nativeInit asserts SnapshotHeader version and size" {
 
     // Mismatched version
     const res_ver = jni.Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit(
-        env,
-        null,
-        null,
-        null,
-        -1,
-        null,
-        proto.SNAPSHOT_HEADER_VERSION + 1,
-        @as(i32, @intCast(proto.SNAPSHOT_HEADER_BYTES)),
+        env, null, null, null, -1, null, proto.SNAPSHOT_HEADER_VERSION + 1, @as(i32, @intCast(proto.SNAPSHOT_HEADER_BYTES)),
     );
     try std.testing.expectEqual(@as(jni.c.jlong, jni.c.JNI_ERR), res_ver);
 
     // Mismatched size
     const res_sz = jni.Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit(
-        env,
-        null,
-        null,
-        null,
-        -1,
-        null,
-        proto.SNAPSHOT_HEADER_VERSION,
-        @as(i32, @intCast(proto.SNAPSHOT_HEADER_BYTES + 4)),
+        env, null, null, null, -1, null, proto.SNAPSHOT_HEADER_VERSION, @as(i32, @intCast(proto.SNAPSHOT_HEADER_BYTES + 4)),
     );
     try std.testing.expectEqual(@as(jni.c.jlong, jni.c.JNI_ERR), res_sz);
 }

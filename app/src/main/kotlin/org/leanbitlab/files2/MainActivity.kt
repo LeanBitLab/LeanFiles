@@ -25,7 +25,7 @@ import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.theme.PaperInkTheme
 
 class MainActivity : ComponentActivity() {
-    private val bridgeClient by lazy { BridgeClient() }
+    private val bridgeClient by lazy { BridgeClient(applicationContext.contentResolver) }
     private val dbHelper by lazy { org.leanbitlab.files2.data.db.LeanDatabaseHelper(applicationContext) }
     private val metadataRepo by lazy { org.leanbitlab.files2.data.repo.MetadataRepository(dbHelper) }
     private val screenModel by lazy {
@@ -48,6 +48,19 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult(),
     ) {
         screenModel.refreshAccessAndLoad(hasStorageAccess())
+    }
+
+    private val openDocumentTreeLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
+            val safPath = "saf:$uri"
+            metadataRepo.saveSafRoot(safPath, uri.lastPathSegment ?: "SAF")
+            screenModel.navigationController.detectVolumes()
+            screenModel.navigateToPath(safPath)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

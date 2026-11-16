@@ -17,7 +17,7 @@ import java.io.File
 
 class SmokeHarnessActivity : Activity() {
     private val scope = CoroutineScope(Dispatchers.IO)
-    private val bridgeClient by lazy { BridgeClient() }
+    private val bridgeClient by lazy { BridgeClient(applicationContext.contentResolver) }
     private val dbHelper by lazy { LeanDatabaseHelper(applicationContext) }
     private val metadataRepo by lazy { MetadataRepository(dbHelper) }
 

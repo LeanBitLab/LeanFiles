@@ -17,11 +17,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
-data class BridgeReply(
-    val status: Int,
-    val payload: ByteArray,
-    val flags: Long,
-)
+data class BridgeReply(val status: Int, val payload: ByteArray, val flags: Long)
 
 class DirSnapshot private constructor(
     private val buf: ByteBuffer,
@@ -80,7 +76,7 @@ class DirSnapshot private constructor(
     }
 }
 
-class BridgeClient : FileBridge, HostBridge {
+class BridgeClient(private val contentResolver: android.content.ContentResolver? = null) : FileBridge, HostBridge {
     private val reqArena: ByteBuffer = ByteBuffer.allocateDirect(BridgeConstants.REQ_ARENA_BYTES).order(ByteOrder.LITTLE_ENDIAN)
     private val respRegion: ByteBuffer = ByteBuffer.allocateDirect(BridgeConstants.RESP_REGION_BYTES).order(ByteOrder.LITTLE_ENDIAN)
     private val pipeFds: Array<FileDescriptor> = Os.pipe()
@@ -153,13 +149,8 @@ class BridgeClient : FileBridge, HostBridge {
 
     override suspend fun trashEntry(pathBytes: ByteArray, flags: Int, trashDirBytes: ByteArray?): Pair<Int, Long> {
         val rep = submit(OpCode.TRASH_ENTRY, 0) { buf ->
-            buf.putInt(flags)
-            buf.putInt(pathBytes.size)
-            buf.put(pathBytes)
-            if (trashDirBytes != null) {
-                buf.putInt(trashDirBytes.size)
-                buf.put(trashDirBytes)
-            }
+            buf.putInt(flags); buf.putInt(pathBytes.size); buf.put(pathBytes)
+            if (trashDirBytes != null) { buf.putInt(trashDirBytes.size); buf.put(trashDirBytes) }
         }
         val id = if (rep.status == Errors.OK && rep.payload.size >= 8) ByteBuffer.wrap(rep.payload).order(ByteOrder.LITTLE_ENDIAN).getLong(0) else 0L
         return rep.status to id
@@ -174,9 +165,7 @@ class BridgeClient : FileBridge, HostBridge {
     override suspend fun search(pathBytes: ByteArray, query: String): Pair<Int, DirSnapshot?> {
         val qBytes = query.encodeToByteArray()
         val reply = submit(OpCode.SEARCH, 0) { buf ->
-            buf.putInt(pathBytes.size)
-            buf.put(pathBytes)
-            buf.put(qBytes)
+            buf.putInt(pathBytes.size); buf.put(pathBytes); buf.put(qBytes)
         }
         return if (reply.status == Errors.OK && reply.payload.size >= BridgeConstants.SNAPSHOT_HEADER_BYTES) Errors.OK to DirSnapshot(reply.payload) else reply.status to null
     }
@@ -209,6 +198,38 @@ class BridgeClient : FileBridge, HostBridge {
         }
 
     override fun onHostCall(callId: Long, kind: Int, offset: Int, len: Int): Int {
+        if (kind == SafHost.KIND_SAF_LIST) {
+            val resolver = contentResolver
+            if (resolver == null) {
+                hostExec.execute { bridge.nativeHostComplete(callId, Errors.ERR_UNSUPPORTED, 0) }
+                return Errors.OK
+            }
+            hostExec.execute {
+                try {
+                    val uriLen = respRegion.getInt(offset)
+                    val outOffset = respRegion.getInt(offset + 4)
+                    val outMaxLen = respRegion.getInt(offset + 8)
+                    val uriBytes = ByteArray(uriLen)
+                    val dup = respRegion.duplicate()
+                    dup.position(offset + 12)
+                    dup.get(uriBytes, 0, uriLen)
+                    val raw = uriBytes.decodeToString()
+                    val uriStr = if (raw.startsWith("saf:")) raw.removePrefix("saf:") else raw
+                    val cursorBytes = SafHost.queryChildren(resolver, android.net.Uri.parse(uriStr))
+                    if (cursorBytes.size > outMaxLen) {
+                        bridge.nativeHostComplete(callId, Errors.ERR_NOSPC, 0)
+                    } else {
+                        val outDup = respRegion.duplicate()
+                        outDup.position(outOffset)
+                        outDup.put(cursorBytes)
+                        bridge.nativeHostComplete(callId, Errors.OK, cursorBytes.size)
+                    }
+                } catch (_: Exception) {
+                    bridge.nativeHostComplete(callId, Errors.ERR_IO, 0)
+                }
+            }
+            return Errors.OK
+        }
         hostExec.execute { bridge.nativeHostComplete(callId, Errors.ERR_UNSUPPORTED, 0) }
         return Errors.OK
     }

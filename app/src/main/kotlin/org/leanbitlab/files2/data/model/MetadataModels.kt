@@ -40,3 +40,10 @@ data class StorageVolume(
     val path: String,
     val isAvailable: Boolean = true,
 )
+
+data class SafRootEntry(
+    val id: Long = 0,
+    val treeUri: String,
+    val displayName: String,
+    val grantedAt: Long = System.currentTimeMillis(),
+)

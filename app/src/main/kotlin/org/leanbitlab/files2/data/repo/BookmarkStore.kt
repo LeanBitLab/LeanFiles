@@ -65,6 +65,8 @@ class BookmarkStore(
     }
 
     fun preseedStandardBookmarks(rootDir: File) {
+        val hasAny = readableDb.rawQuery("SELECT 1 FROM bookmarks LIMIT 1", null).use { it.moveToFirst() }
+        if (hasAny) return
         val standards = listOf(
             "Documents" to "Documents",
             "Downloads" to "Download",

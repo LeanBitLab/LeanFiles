@@ -4,6 +4,7 @@ const platform = @import("../platform/probe.zig");
 const posix = @import("../vfs/posix.zig");
 const vfs_ops = @import("../vfs/ops.zig");
 const search = @import("../index/search.zig");
+const host = @import("host.zig");
 
 pub const RING_SLOTS = proto.RING_SLOTS;
 pub const HEADER_RESERVE_BYTES: usize = 4096;
@@ -107,11 +108,7 @@ pub const BridgeState = struct {
                 std.mem.writeInt(u64, self.resp_region[s_off + 16 ..][0..8], platform.probeCapabilities(), .little);
                 return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.OK), @intCast(s_off), 24);
             },
-            @intFromEnum(proto.OpCode.mkdir),
-            @intFromEnum(proto.OpCode.rename),
-            @intFromEnum(proto.OpCode.delete_entry),
-            @intFromEnum(proto.OpCode.trash_entry),
-            @intFromEnum(proto.OpCode.transfer) => {
+            @intFromEnum(proto.OpCode.mkdir), @intFromEnum(proto.OpCode.rename), @intFromEnum(proto.OpCode.delete_entry), @intFromEnum(proto.OpCode.trash_entry), @intFromEnum(proto.OpCode.transfer) => {
                 const slab_off = HEADER_RESERVE_BYTES + @as(usize, slot) * SMALL_SLOT_BYTES;
                 const res = vfs_ops.dispatchOp(op_raw, payload, self.resp_region[slab_off .. slab_off + SMALL_SLOT_BYTES], &self.cancel_flags[slot], req_id);
                 return self.finishOp(slot, req_id, res.status, @intCast(slab_off), res.len);
@@ -120,7 +117,7 @@ pub const BridgeState = struct {
         }
     }
 
-    fn finishOp(self: *BridgeState, slot: u6, req_id: u64, status: i32, off: u32, len: u32) i64 {
+    pub fn finishOp(self: *BridgeState, slot: u6, req_id: u64, status: i32, off: u32, len: u32) i64 {
         const err = self.pushCompletion(slot, req_id, status, off, len, 0);
         if (err != 0) {
             self.freeSnapGap(slot);
@@ -135,9 +132,11 @@ pub const BridgeState = struct {
         const parent_id = std.mem.readInt(u64, payload[0..8], .little);
         const sort_mode = std.mem.readInt(u32, payload[8..12], .little);
         const filter_flags = std.mem.readInt(u32, payload[12..16], .little);
+        const path = payload[16..];
+        if (std.mem.startsWith(u8, path, "saf:") or std.mem.startsWith(u8, path, "content://")) return host.executeSafList(self, slot, req_id, sort_mode, filter_flags, path);
         const gap = self.reserveSnapGap(slot);
         if (gap.end <= gap.start) return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.ERR_NOSPC), 0, 0);
-        const wr = posix.listDir(self.resp_region[gap.start..gap.end], std.heap.page_allocator, parent_id, sort_mode, filter_flags, payload[16..], &self.cancel_flags[slot]) catch |e| {
+        const wr = posix.listDir(self.resp_region[gap.start..gap.end], std.heap.page_allocator, parent_id, sort_mode, filter_flags, path, &self.cancel_flags[slot]) catch |e| {
             self.freeSnapGap(slot);
             return self.finishOp(slot, req_id, @intFromEnum(platform.toErrorCode(e)), 0, 0);
         };
@@ -174,7 +173,7 @@ pub const BridgeState = struct {
         return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.OK), gap.start, wr);
     }
 
-    fn cacheSnapshot(self: *BridgeState, gen: u64, bytes: []const u8) void {
+    pub fn cacheSnapshot(self: *BridgeState, gen: u64, bytes: []const u8) void {
         const copy = std.heap.page_allocator.alloc(u8, bytes.len) catch return;
         @memcpy(copy, bytes);
         _ = self.native_alloc_count.fetchAdd(1, .monotonic);
@@ -226,7 +225,7 @@ pub const BridgeState = struct {
         return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.OK), gap.start, wr);
     }
 
-    fn reserveSnapGap(self: *BridgeState, slot: u6) struct { start: u32, end: u32 } {
+    pub fn reserveSnapGap(self: *BridgeState, slot: u6) struct { start: u32, end: u32 } {
         const Iv = struct { s: u32, e: u32 };
         self.snap_lock.lock();
         defer self.snap_lock.unlock();
@@ -249,13 +248,13 @@ pub const BridgeState = struct {
         return .{ .start = best_s, .end = best_e };
     }
 
-    fn commitSnapGap(self: *BridgeState, slot: u6, start: u32, written: u32) void {
+    pub fn commitSnapGap(self: *BridgeState, slot: u6, start: u32, written: u32) void {
         self.snap_lock.lock(); defer self.snap_lock.unlock();
         self.snap_off[slot] = start;
         self.snap_end[slot] = @min(@as(u32, @intCast(self.resp_region.len)), start + ((written + 7) & ~@as(u32, 7)));
     }
 
-    fn freeSnapGap(self: *BridgeState, slot: u6) void {
+    pub fn freeSnapGap(self: *BridgeState, slot: u6) void {
         if (self.snap_end[slot] == 0) return;
         self.snap_lock.lock(); defer self.snap_lock.unlock();
         self.snap_off[slot] = 0; self.snap_end[slot] = 0;

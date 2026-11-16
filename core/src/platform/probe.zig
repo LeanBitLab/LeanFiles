@@ -29,6 +29,7 @@ pub const CoreError = error{
     ERR_SYMLINK_LOOP,
     ERR_CANCELLED,
     ERR_IO,
+    ERR_SAF_INTERNING_OVERFLOW,
 };
 
 pub fn toErrorCode(err: CoreError) proto.ErrorCode {
@@ -43,6 +44,7 @@ pub fn toErrorCode(err: CoreError) proto.ErrorCode {
         error.ERR_SYMLINK_LOOP => .ERR_SYMLINK_LOOP,
         error.ERR_CANCELLED => .ERR_CANCELLED,
         error.ERR_IO => .ERR_IO,
+        error.ERR_SAF_INTERNING_OVERFLOW => .ERR_SAF_INTERNING_OVERFLOW,
     };
 }
 

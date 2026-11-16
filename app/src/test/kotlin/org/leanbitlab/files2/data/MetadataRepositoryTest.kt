@@ -135,4 +135,27 @@ class MetadataRepositoryTest {
         assertEquals(1, afterDel.size)
         assertEquals(99999L, afterDel[0].id)
     }
+
+    @Test
+    fun safRootsPersistenceAndRestoration() {
+        val uri = "saf:content://com.android.externalstorage.documents/tree/primary%3A"
+        val id = repo.saveSafRoot(uri, "Primary SD")
+        assertTrue(id > 0)
+
+        val roots = repo.getSafRoots()
+        assertEquals(1, roots.size)
+        assertEquals(uri, roots[0].treeUri)
+        assertEquals("Primary SD", roots[0].displayName)
+
+        // Simulate cold restart with new repo instance on same database
+        val restartedRepo = MetadataRepository(dbHelper)
+        val restored = restartedRepo.getSafRoots()
+        assertEquals(1, restored.size)
+        assertEquals(uri, restored[0].treeUri)
+        assertEquals("Primary SD", restored[0].displayName)
+
+        val removed = repo.removeSafRoot(uri)
+        assertTrue(removed)
+        assertEquals(0, repo.getSafRoots().size)
+    }
 }

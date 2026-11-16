@@ -24,8 +24,35 @@ class NavigationController(
     val bookmarks: StateFlow<List<Bookmark>> = _bookmarks.asStateFlow()
 
     init {
-        detectVolumes()
+        initDefaultVolumes()
         initBookmarks()
+    }
+
+    private fun initDefaultVolumes() {
+        val list = ArrayList<StorageVolume>()
+        val primaryPath = externalRootDir?.absolutePath ?: "/storage/emulated/0"
+        val primaryFile = File(primaryPath)
+        list.add(
+            StorageVolume(
+                id = "primary",
+                name = "PRIMARY STORAGE",
+                path = primaryPath,
+                isAvailable = primaryFile.exists() && primaryFile.canRead(),
+            )
+        )
+        val storageDir = File("/storage")
+        val sdCardDir = if (storageDir.exists() && storageDir.isDirectory) {
+            storageDir.listFiles()?.firstOrNull { f ->
+                f.isDirectory && f.name != "emulated" && f.name != "self" && f.name != "knox" && !f.name.startsWith(".")
+            }
+        } else null
+        if (sdCardDir != null) {
+            list.add(StorageVolume("sdcard", "SD CARD", sdCardDir.absolutePath, sdCardDir.canRead()))
+        } else {
+            list.add(StorageVolume("sdcard", "SD CARD", "/storage/sdcard1", false))
+        }
+        list.add(StorageVolume("app_private", "APP PRIVATE", appFilesDir.absolutePath, true))
+        _volumes.value = list
     }
 
     fun openDrawer() {
@@ -39,57 +66,69 @@ class NavigationController(
     }
 
     fun detectVolumes() {
-        if (volumeProvider != null) {
-            _volumes.value = volumeProvider.invoke()
-            return
-        }
         val list = ArrayList<StorageVolume>()
-        val primaryPath = externalRootDir?.absolutePath ?: "/storage/emulated/0"
-        val primaryFile = File(primaryPath)
-        list.add(
-            StorageVolume(
-                id = "primary",
-                name = "PRIMARY STORAGE",
-                path = primaryPath,
-                isAvailable = primaryFile.exists() && primaryFile.canRead()
-            )
-        )
-
-        val storageDir = File("/storage")
-        val sdCardDir = if (storageDir.exists() && storageDir.isDirectory) {
-            storageDir.listFiles()?.firstOrNull { f ->
-                f.isDirectory && f.name != "emulated" && f.name != "self" && f.name != "knox" && !f.name.startsWith(".")
-            }
-        } else null
-
-        if (sdCardDir != null) {
+        if (volumeProvider != null) {
+            list.addAll(volumeProvider.invoke())
+        } else {
+            val primaryPath = externalRootDir?.absolutePath ?: "/storage/emulated/0"
+            val primaryFile = File(primaryPath)
             list.add(
                 StorageVolume(
-                    id = "sdcard",
-                    name = "SD CARD",
-                    path = sdCardDir.absolutePath,
-                    isAvailable = sdCardDir.canRead()
+                    id = "primary",
+                    name = "PRIMARY STORAGE",
+                    path = primaryPath,
+                    isAvailable = primaryFile.exists() && primaryFile.canRead()
                 )
             )
-        } else {
+
+            val storageDir = File("/storage")
+            val sdCardDir = if (storageDir.exists() && storageDir.isDirectory) {
+                storageDir.listFiles()?.firstOrNull { f ->
+                    f.isDirectory && f.name != "emulated" && f.name != "self" && f.name != "knox" && !f.name.startsWith(".")
+                }
+            } else null
+
+            if (sdCardDir != null) {
+                list.add(
+                    StorageVolume(
+                        id = "sdcard",
+                        name = "SD CARD",
+                        path = sdCardDir.absolutePath,
+                        isAvailable = sdCardDir.canRead()
+                    )
+                )
+            } else {
+                list.add(
+                    StorageVolume(
+                        id = "sdcard",
+                        name = "SD CARD",
+                        path = "/storage/sdcard1",
+                        isAvailable = false
+                    )
+                )
+            }
+
             list.add(
                 StorageVolume(
-                    id = "sdcard",
-                    name = "SD CARD",
-                    path = "/storage/sdcard1",
-                    isAvailable = false
+                    id = "app_private",
+                    name = "APP PRIVATE",
+                    path = appFilesDir.absolutePath,
+                    isAvailable = true
                 )
             )
         }
 
-        list.add(
-            StorageVolume(
-                id = "app_private",
-                name = "APP PRIVATE",
-                path = appFilesDir.absolutePath,
-                isAvailable = true
+        val safRoots = repo?.getSafRoots() ?: emptyList()
+        for (root in safRoots) {
+            list.add(
+                StorageVolume(
+                    id = "saf_" + root.id,
+                    name = root.displayName.ifEmpty { "SAF STORAGE" },
+                    path = root.treeUri,
+                    isAvailable = true,
+                )
             )
-        )
+        }
         _volumes.value = list
     }
 

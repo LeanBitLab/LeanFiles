@@ -11,12 +11,22 @@ class LeanDatabaseHelper @JvmOverloads constructor(
 
     companion object {
         const val DATABASE_NAME = "leanfiles2_meta.db"
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
 
         const val TABLE_BOOKMARKS = "bookmarks"
         const val TABLE_TABS = "tabs"
         const val TABLE_DIR_PREFS = "dir_prefs"
         const val TABLE_TRASH_PROJECTION = "trash_projection"
+        const val TABLE_SAF_ROOTS = "saf_roots"
+
+        private const val SQL_CREATE_SAF_ROOTS = """
+            CREATE TABLE IF NOT EXISTS saf_roots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tree_uri TEXT NOT NULL UNIQUE,
+                display_name TEXT NOT NULL,
+                granted_at INTEGER NOT NULL
+            )
+        """
 
         private const val SQL_CREATE_BOOKMARKS = """
             CREATE TABLE IF NOT EXISTS bookmarks (
@@ -78,9 +88,12 @@ class LeanDatabaseHelper @JvmOverloads constructor(
         db.execSQL(SQL_CREATE_DIR_PREFS)
         db.execSQL(SQL_CREATE_TRASH_PROJECTION)
         db.execSQL(SQL_INDEX_TRASH_DELETED_AT)
+        db.execSQL(SQL_CREATE_SAF_ROOTS)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Schema migrations will be handled iteratively per ADR-007
+        if (oldVersion < 2) {
+            db.execSQL(SQL_CREATE_SAF_ROOTS)
+        }
     }
 }

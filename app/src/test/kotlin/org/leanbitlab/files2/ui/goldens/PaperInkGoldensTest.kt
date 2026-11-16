@@ -87,6 +87,11 @@ class PaperInkGoldensTest {
         ),
     )
 
+    private val safTreeState = restingState.copy(
+        storageMode = org.leanbitlab.files2.generated.StorageMode.SAF_TREE,
+        currentPathDisplay = "saf:content://com.android.externalstorage.documents/tree/primary%3ADocuments",
+    )
+
     private fun renderAndCapture(
         fileName: String,
         state: DirUiState,
@@ -180,4 +185,8 @@ class PaperInkGoldensTest {
     @Test fun directory_undo_snackbar_dark() = renderAndCapture("directory_screen_undo_snackbar_dark", restingState, isDark = true, setupModel = setupUndo)
     @Test fun directory_undo_snackbar_font200() = renderAndCapture("directory_screen_undo_snackbar_font200", restingState, fontScale = 2.0f, setupModel = setupUndo)
     @Test fun directory_undo_snackbar_rtl() = renderAndCapture("directory_screen_undo_snackbar_rtl", restingState, isRtl = true, setupModel = setupUndo)
+
+    // 10. SAF Tree Mode Variants
+    @Test fun directory_saf_tree_light() = renderAndCapture("directory_screen_saf_tree_light", safTreeState)
+    @Test fun directory_saf_tree_dark() = renderAndCapture("directory_screen_saf_tree_dark", safTreeState, isDark = true)
 }

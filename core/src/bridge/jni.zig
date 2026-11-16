@@ -1,6 +1,7 @@
 const std = @import("std");
 const proto = @import("../generated/proto.zig");
 const ring = @import("ring.zig");
+const host = @import("host.zig");
 
 pub const c = @cImport({
     @cInclude("jni.h");
@@ -69,6 +70,9 @@ pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit(
             g_on_host_call = fns.GetMethodID.?(env, cls, "onHostCall", "(JIII)I");
             fns.DeleteLocalRef.?(env, cls);
         }
+        host.host_upcall_fn = invokeHostCall;
+    } else {
+        host.host_upcall_fn = null;
     }
 
     const req_slice: [*]u8 = @ptrCast(req_ptr_opt.?);
@@ -80,6 +84,25 @@ pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit(
     ) catch return 0;
 
     return @intCast(@intFromPtr(&g_bridge.?));
+}
+
+pub fn invokeHostCall(call_id: i64, kind: i32, offset: i32, len: i32) callconv(.C) i32 {
+    const vm = g_vm orelse return -1;
+    const host_obj = g_host_obj orelse return -1;
+    const method_id = g_on_host_call orelse return -1;
+
+    var env_ptr: ?*anyopaque = null;
+    const get_res = vm.*.*.GetEnv.?(vm, &env_ptr, c.JNI_VERSION_1_6);
+    var env: ?*c.JNIEnv = null;
+    if (get_res == c.JNI_OK) {
+        env = @ptrCast(@alignCast(env_ptr));
+    } else if (get_res == c.JNI_EDETACHED) {
+        if (vm.*.*.AttachCurrentThread.?(vm, &env, null) != c.JNI_OK) return -1;
+    } else {
+        return -1;
+    }
+    const e = env orelse return -1;
+    return e.*.*.CallIntMethod.?(e, host_obj, method_id, @as(c.jlong, call_id), @as(c.jint, kind), @as(c.jint, offset), @as(c.jint, len));
 }
 
 // inv:BR-001 @CriticalNative static primitive-only entry point (no JNIEnv, no jobject)
@@ -105,7 +128,6 @@ pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeHostComple
 ) callconv(.C) void {
     _ = env;
     _ = thiz;
-    _ = call_id;
-    _ = status;
-    _ = len;
+    if (call_id <= 0) return;
+    host.hostComplete(@intCast(call_id), status, @intCast(@max(0, len)));
 }

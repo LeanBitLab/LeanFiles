@@ -1,0 +1,131 @@
+package org.leanbitlab.files2.host
+
+import android.content.ContentResolver
+import android.database.Cursor
+import android.net.Uri
+import android.provider.DocumentsContract
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+object SafHost {
+    const val MAGIC: Int = 0x53414643 // "SAFC"
+    const val HEADER_BYTES: Int = 16
+    const val MAX_ENTRIES: Int = 16384
+    const val KIND_SAF_LIST: Int = 1
+
+    val PROJECTION = arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_SIZE,
+        DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+        DocumentsContract.Document.COLUMN_FLAGS,
+    )
+
+    fun createErrorBuffer(): ByteArray {
+        val buf = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putInt(MAGIC)
+        buf.putInt(0) // entry_count = 0
+        buf.putInt(1) // reserved = 1 (error flag)
+        buf.putInt(HEADER_BYTES)
+        return buf.array()
+    }
+
+    fun queryChildren(
+        contentResolver: ContentResolver,
+        treeUri: Uri,
+        parentDocId: String? = null,
+    ): ByteArray {
+        val docId = parentDocId ?: try {
+            DocumentsContract.getTreeDocumentId(treeUri)
+        } catch (_: Exception) {
+            treeUri.lastPathSegment ?: ""
+        }
+        val childrenUri = try {
+            DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+        } catch (_: Exception) {
+            return createErrorBuffer()
+        }
+
+        val cursor = try {
+            contentResolver.query(childrenUri, PROJECTION, null, null, null)
+        } catch (_: Exception) {
+            null
+        } ?: return createErrorBuffer()
+
+        return cursor.use { packCursor(it) }
+    }
+
+    fun packCursor(cursor: Cursor): ByteArray {
+        val baos = ByteArrayOutputStream(64 * 1024)
+        val header = ByteArray(HEADER_BYTES)
+        baos.write(header) // Reserve header bytes
+
+        var count = 0
+        val idCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+        val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+        val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+        val mtimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+        val flagsCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
+
+        val entryBuf = ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN)
+
+        while (cursor.moveToNext() && count < MAX_ENTRIES) {
+            val docId = if (idCol >= 0 && !cursor.isNull(idCol)) cursor.getString(idCol) else ""
+            val name = if (nameCol >= 0 && !cursor.isNull(nameCol)) cursor.getString(nameCol) else ""
+            val mime = if (mimeCol >= 0 && !cursor.isNull(mimeCol)) cursor.getString(mimeCol) else ""
+            val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else 0L
+            val mtime = if (mtimeCol >= 0 && !cursor.isNull(mtimeCol)) cursor.getLong(mtimeCol) else 0L
+            var flags = if (flagsCol >= 0 && !cursor.isNull(flagsCol)) cursor.getInt(flagsCol) else 0
+
+            val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR || (flags and DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE) != 0
+            if (isDir) {
+                flags = flags or 1
+            }
+
+            val docIdBytes = docId.encodeToByteArray()
+            val nameBytes = name.encodeToByteArray()
+            val mimeBytes = mime.encodeToByteArray()
+
+            val dLen = docIdBytes.size.coerceAtMost(65534)
+            val nLen = nameBytes.size.coerceAtMost(65534)
+            val mLen = mimeBytes.size.coerceAtMost(65534)
+
+            entryBuf.clear()
+            entryBuf.putShort(dLen.toShort())
+            baos.write(entryBuf.array(), 0, 2)
+            baos.write(docIdBytes, 0, dLen)
+
+            entryBuf.clear()
+            entryBuf.putShort(nLen.toShort())
+            baos.write(entryBuf.array(), 0, 2)
+            baos.write(nameBytes, 0, nLen)
+
+            entryBuf.clear()
+            entryBuf.putShort(mLen.toShort())
+            baos.write(entryBuf.array(), 0, 2)
+            baos.write(mimeBytes, 0, mLen)
+
+            entryBuf.clear()
+            entryBuf.putInt(flags)
+            entryBuf.putLong(size)
+            entryBuf.putLong(mtime)
+            baos.write(entryBuf.array(), 0, 20)
+
+            count += 1
+        }
+
+        val allBytes = baos.toByteArray()
+        val totalBytes = allBytes.size
+
+        val hBuf = ByteBuffer.wrap(allBytes, 0, HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+        hBuf.putInt(MAGIC)
+        hBuf.putInt(count)
+        hBuf.putInt(0) // reserved = 0 (success)
+        hBuf.putInt(totalBytes)
+
+        return allBytes
+    }
+}

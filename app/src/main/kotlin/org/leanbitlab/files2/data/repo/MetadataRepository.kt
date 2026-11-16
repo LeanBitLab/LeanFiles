@@ -3,6 +3,7 @@ package org.leanbitlab.files2.data.repo
 import org.leanbitlab.files2.data.db.LeanDatabaseHelper
 import org.leanbitlab.files2.data.model.Bookmark
 import org.leanbitlab.files2.data.model.DirPrefs
+import org.leanbitlab.files2.data.model.SafRootEntry
 import org.leanbitlab.files2.data.model.TabItem
 import org.leanbitlab.files2.data.model.TrashProjectionEntry
 import org.leanbitlab.files2.vfs.TrashSidecar
@@ -15,6 +16,7 @@ class MetadataRepository(
     val tabs = TabStore(dbHelper)
     val dirPrefs = DirPrefsSqlStore(dbHelper)
     val trashProjection = TrashProjectionStore(dbHelper)
+    val safRoots = SafRootStore(dbHelper)
 
     // Bookmarks delegation
     fun getBookmarks(): List<Bookmark> = bookmarks.getBookmarks()
@@ -38,4 +40,9 @@ class MetadataRepository(
     fun deleteTrashEntry(id: Long) = trashProjection.deleteTrashEntry(id)
     fun clearTrashEntries() = trashProjection.clearAll()
     fun reconcileWithSidecars(sidecars: List<TrashSidecar>) = trashProjection.reconcileWithSidecars(sidecars)
+
+    // SafRoots delegation
+    fun getSafRoots(): List<SafRootEntry> = safRoots.getSafRoots()
+    fun saveSafRoot(treeUri: String, displayName: String): Long = safRoots.saveSafRoot(treeUri, displayName)
+    fun removeSafRoot(treeUri: String): Boolean = safRoots.removeSafRoot(treeUri)
 }

@@ -145,10 +145,18 @@ class DirScreenModel(
         val sortDesc = savedPrefs?.sortDesc ?: _state.value.sortDesc
         val showHidden = savedPrefs?.showHidden ?: _state.value.showHidden
 
+        val isSaf = display.startsWith("saf:") || display.startsWith("content://")
+        val mode = when {
+            isSaf -> StorageMode.SAF_TREE
+            _state.value.hasAllFilesAccess -> StorageMode.ALL_FILES
+            else -> StorageMode.APP_SCOPED
+        }
+
         _state.value = _state.value.copy(
             currentPathDisplay = display,
             breadcrumbs = crumbs,
             selectedIds = emptySet(),
+            storageMode = mode,
             isLoading = true,
             sortField = sortField,
             sortDesc = sortDesc,

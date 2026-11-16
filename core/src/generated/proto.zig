@@ -1,4 +1,4 @@
-// @generated spec-hash:bf1babc26ca5c5d626904067405bec3038cd1fae53a621e7a7216825341ce969 DO NOT EDIT
+// @generated spec-hash:661adbae3547affed813493bf56b168c6a5626f983f9c21739ab24e137efd225 DO NOT EDIT
 const std = @import("std");
 
 pub const REQ_ARENA_BYTES: usize = 1048576;
@@ -38,6 +38,7 @@ pub const ErrorCode = enum(i32) {
     ERR_ZIP_SLIP = -11,
     ERR_SYMLINK_LOOP = -12,
     ERR_UNSUPPORTED = -13,
+    ERR_SAF_INTERNING_OVERFLOW = -14,
 };
 
 pub const EntryFlags = struct {
