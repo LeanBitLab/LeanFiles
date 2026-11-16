@@ -99,7 +99,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
         return rep.status to id
     }
 
-    @Volatile private var activeTransferReqId: Long = 0L
+    @Volatile private var activeOpReqId: Long = 0L
 
     fun readProgress(reqId: Long): LongArray? {
         if (reqId <= 0) return null
@@ -110,7 +110,8 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
         val rate = respRegion.getLong(slabOff + 16)
         val eta = respRegion.getInt(slabOff + 24).toLong() and 0xFFFFFFFFL
         val status = respRegion.getInt(slabOff + 28).toLong()
-        return longArrayOf(cur, total, rate, eta, status)
+        val processed = respRegion.getInt(slabOff + 32).toLong()
+        return longArrayOf(cur, total, rate, eta, status, processed)
     }
 
     override suspend fun transfer(
@@ -118,28 +119,59 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
         dstBytes: ByteArray,
         modeFlags: Int,
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long) -> Unit)?,
+    ): Pair<Int, Long> = submitWithProgress(OpCode.TRANSFER, { it.putPathPair(modeFlags, srcBytes, dstBytes) },
+        if (onProgress != null) { c, t, r, e, _ -> onProgress(c, t, r, e) } else null)
+
+    override suspend fun archiveList(pathBytes: ByteArray): Pair<Int, ByteArray?> =
+        submit(OpCode.ARCHIVE_LIST, 0) { it.putInt(0); it.putInt(pathBytes.size); it.put(pathBytes) }
+            .let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
+
+    override suspend fun archiveExtract(
+        archiveBytes: ByteArray,
+        destDirBytes: ByteArray,
+        onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)?,
+    ): Pair<Int, Long> = submitWithProgress(OpCode.ARCHIVE_EXTRACT, {
+        it.putInt(0); it.putInt(archiveBytes.size); it.put(archiveBytes); it.putInt(destDirBytes.size); it.put(destDirBytes)
+    }, onProgress)
+
+    override suspend fun archiveCreate(
+        format: Int,
+        level: Int,
+        destPathBytes: ByteArray,
+        items: List<ByteArray>,
+        onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)?,
+    ): Pair<Int, Long> = submitWithProgress(OpCode.ARCHIVE_CREATE, { buf ->
+        buf.putInt(format); buf.putInt(level); buf.putInt(destPathBytes.size); buf.put(destPathBytes)
+        buf.putInt(items.size)
+        items.forEach { buf.putInt(it.size); buf.put(it) }
+    }, onProgress)
+
+    private suspend fun submitWithProgress(
+        opCode: Int,
+        writePayload: (ByteBuffer) -> Unit,
+        onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)?,
     ): Pair<Int, Long> {
         var running = true
         val pollThread = if (onProgress != null) {
             Thread({
                 while (running) {
                     try { Thread.sleep(250) } catch (_: InterruptedException) { break }
-                    val rId = activeTransferReqId
+                    val rId = activeOpReqId
                     if (rId > 0) {
                         val p = readProgress(rId)
-                        if (p != null && p[1] > 0) onProgress(p[0], p[1], p[2], p[3])
+                        if (p != null && (p[1] > 0 || p[0] > 0)) onProgress(p[0], p[1], p[2], p[3], p[5].toInt())
                     }
                 }
-            }, "lf-transfer-poll").apply { isDaemon = true; start() }
+            }, "lf-op-poll").apply { isDaemon = true; start() }
         } else null
         try {
-            val rep = submit(OpCode.TRANSFER, 0) { it.putPathPair(modeFlags, srcBytes, dstBytes) }
+            val rep = submit(opCode, 0, writePayload)
             val b = if (rep.status == Errors.OK && rep.payload.size >= 8) ByteBuffer.wrap(rep.payload).order(ByteOrder.LITTLE_ENDIAN).getLong(0) else 0L
             return rep.status to b
         } finally {
             running = false
             pollThread?.interrupt()
-            activeTransferReqId = 0L
+            activeOpReqId = 0L
         }
     }
 
@@ -180,7 +212,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
                     cont.resume(BridgeReply(reqId.toInt(), ByteArray(0), 0L))
                     return@execute
                 }
-                if (opCode == OpCode.TRANSFER) activeTransferReqId = reqId
+                if (opCode == OpCode.TRANSFER || opCode == OpCode.ARCHIVE_EXTRACT || opCode == OpCode.ARCHIVE_CREATE) activeOpReqId = reqId
                 val early = synchronized(handoffLock) {
                     earlyReplies.remove(reqId) ?: run { pending[reqId] = cont; null }
                 }
@@ -189,78 +221,49 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
         }
 
     override fun onHostCall(callId: Long, kind: Int, offset: Int, len: Int): Int {
-        if (kind == SafHost.KIND_SAF_LIST) {
-            val resolver = contentResolver
-            if (resolver == null) {
-                hostExec.execute { bridge.nativeHostComplete(callId, Errors.ERR_UNSUPPORTED, 0) }
-                return Errors.OK
-            }
-            hostExec.execute {
-                try {
-                    val uriLen = respRegion.getInt(offset)
-                    val outOffset = respRegion.getInt(offset + 4)
-                    val outMaxLen = respRegion.getInt(offset + 8)
-                    val uriBytes = ByteArray(uriLen)
-                    val dup = respRegion.duplicate()
-                    dup.position(offset + 12)
-                    dup.get(uriBytes, 0, uriLen)
-                    val raw = uriBytes.decodeToString()
-                    val uriStr = if (raw.startsWith("saf:")) raw.removePrefix("saf:") else raw
-                    val cursorBytes = SafHost.queryChildren(resolver, android.net.Uri.parse(uriStr))
-                    if (cursorBytes.size > outMaxLen) {
-                        bridge.nativeHostComplete(callId, Errors.ERR_NOSPC, 0)
-                    } else {
-                        val outDup = respRegion.duplicate()
-                        outDup.position(outOffset)
-                        outDup.put(cursorBytes)
-                        bridge.nativeHostComplete(callId, Errors.OK, cursorBytes.size)
-                    }
-                } catch (_: Exception) {
-                    bridge.nativeHostComplete(callId, Errors.ERR_IO, 0)
-                }
-            }
+        if (kind != SafHost.KIND_SAF_LIST || contentResolver == null) {
+            hostExec.execute { bridge.nativeHostComplete(callId, Errors.ERR_UNSUPPORTED, 0) }
             return Errors.OK
         }
-        hostExec.execute { bridge.nativeHostComplete(callId, Errors.ERR_UNSUPPORTED, 0) }
+        hostExec.execute {
+            try {
+                val uriLen = respRegion.getInt(offset); val outOff = respRegion.getInt(offset + 4); val maxLen = respRegion.getInt(offset + 8)
+                val uriBytes = ByteArray(uriLen)
+                respRegion.duplicate().apply { position(offset + 12); get(uriBytes, 0, uriLen) }
+                val uriStr = uriBytes.decodeToString().removePrefix("saf:")
+                val cursor = SafHost.queryChildren(contentResolver, android.net.Uri.parse(uriStr))
+                if (cursor.size > maxLen) {
+                    bridge.nativeHostComplete(callId, Errors.ERR_NOSPC, 0)
+                } else {
+                    respRegion.duplicate().apply { position(outOff); put(cursor) }
+                    bridge.nativeHostComplete(callId, Errors.OK, cursor.size)
+                }
+            } catch (_: Exception) {
+                bridge.nativeHostComplete(callId, Errors.ERR_IO, 0)
+            }
+        }
         return Errors.OK
     }
 
     private fun drainLoop() {
         val wakeBuf = ByteArray(1)
-        val ringBase = 192
-        val entryBytes = 32
-        val slots = BridgeConstants.RING_SLOTS
-
+        val ringBase = 192; val entryBytes = 32; val slots = BridgeConstants.RING_SLOTS
         while (!closed.get()) {
-            try {
-                if (Os.read(pipeReadFd, wakeBuf, 0, 1) <= 0) break
-            } catch (_: Exception) {
-                if (closed.get()) break
-                continue
-            }
-
+            try { if (Os.read(pipeReadFd, wakeBuf, 0, 1) <= 0) break } catch (_: Exception) { if (closed.get()) break; continue }
             while (!closed.get()) {
                 memoryFence.get()
                 val idx = ringHead and (slots - 1)
                 val off = ringBase + idx * entryBytes
-                val seq = respRegion.getInt(off + 20)
-                if (seq != ringHead + 1) break
+                if (respRegion.getInt(off + 20) != ringHead + 1) break
 
                 val reqId = respRegion.getLong(off)
                 val status = respRegion.getInt(off + 8)
-                val payloadOff = respRegion.getInt(off + 12)
-                val payloadLen = respRegion.getInt(off + 16)
+                val pOff = respRegion.getInt(off + 12)
+                val pLen = respRegion.getInt(off + 16)
                 val flags = respRegion.getLong(off + 24)
-
-                val data = if (payloadLen > 0) {
-                    ByteArray(payloadLen).also { dst ->
-                        val dup = respRegion.duplicate()
-                        dup.position(payloadOff)
-                        dup.get(dst, 0, payloadLen)
-                    }
-                } else {
-                    ByteArray(0)
-                }
+                val data = if (pLen > 0) ByteArray(pLen).also { dst ->
+                    respRegion.duplicate().apply { position(pOff); get(dst, 0, pLen) }
+                } else ByteArray(0)
 
                 NativeBridge.nativeRelease(reqId)
                 ringHead += 1

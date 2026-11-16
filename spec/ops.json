@@ -9,7 +9,10 @@
     "FS-006",
     "BR-001",
     "BR-002",
-    "BR-003"
+    "BR-003",
+    "SEC-001",
+    "SEC-002",
+    "ARC-001"
   ],
   "ops": [
     {
@@ -136,6 +139,33 @@
       "result": "u64 total_bytes, u64 file_count, u64 dir_count",
       "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_CANCELLED", "ERR_IO"],
       "invariants": ["FS-001", "FS-005", "BR-001"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.archive_list",
+      "opcode": 15,
+      "args": "u32 flags, bytes path_bytes",
+      "result": "ArchiveListResponse",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_CANCELLED", "ERR_IO", "ERR_UNSUPPORTED"],
+      "invariants": ["SEC-001", "BR-001"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.archive_extract",
+      "opcode": 16,
+      "args": "u32 conflict_flags, bytes archive_path, bytes dest_dir",
+      "result": "u64 entries_extracted",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_NOSPC", "ERR_CANCELLED", "ERR_IO", "ERR_ZIP_SLIP", "ERR_UNSUPPORTED"],
+      "invariants": ["SEC-001", "SEC-002", "ARC-001"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.archive_create",
+      "opcode": 17,
+      "args": "u32 format, u32 level, bytes dest_path, bytes item_paths",
+      "result": "u64 final_bytes",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_NOSPC", "ERR_CANCELLED", "ERR_IO", "ERR_UNSUPPORTED"],
+      "invariants": ["ARC-001", "BR-001"],
       "cancel_ms_max": 50
     }
   ]

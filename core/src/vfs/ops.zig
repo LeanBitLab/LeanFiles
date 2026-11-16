@@ -5,6 +5,7 @@ const wal = @import("../engine/wal.zig");
 const trash = @import("trash.zig");
 const holt_mod = @import("../algo/holt.zig");
 const stat_mod = @import("stat.zig");
+const archive = @import("../archive/engine.zig");
 
 pub const TransferFlags = struct {
     pub const MOVE: u32 = 1 << 0;
@@ -252,6 +253,16 @@ pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const 
             const len = res catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
             return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = @intCast(len) };
         },
+        @intFromEnum(proto.OpCode.archive_list), @intFromEnum(proto.OpCode.archive_extract), @intFromEnum(proto.OpCode.archive_create) => {
+            const res = switch (op) {
+                @intFromEnum(proto.OpCode.archive_list) => archive.dispatchArchiveList(payload, slab),
+                @intFromEnum(proto.OpCode.archive_extract) => archive.dispatchArchiveExtract(payload, cancel_flag, slab),
+                else => archive.dispatchArchiveCreate(payload, cancel_flag, slab),
+            };
+            const val = res catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
+            if (slab.len >= 8) std.mem.writeInt(u64, slab[0..8], val, .little);
+            return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = if (op == @intFromEnum(proto.OpCode.archive_list)) @intCast(val) else 8 };
+        },
         else => return .{ .status = @intFromEnum(proto.ErrorCode.ERR_UNSUPPORTED), .len = 0 },
     }
 }
@@ -259,37 +270,26 @@ pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const 
 test "inv:FS-001, inv:FS-004, inv:FS-005, inv:FS-006 file mutation engine" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-
     var base_buf: [std.fs.max_path_bytes]u8 = undefined;
     const base_path = try tmp.dir.realpath(".", &base_buf);
     var wal_file = try wal.Wal.openAt(tmp.dir.fd, "ops.wal");
     defer wal_file.close();
-
-    var d_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const test_dir = try std.fmt.bufPrint(&d_buf, "{s}/test_mkdir", .{base_path});
+    var b1: [std.fs.max_path_bytes]u8 = undefined;
+    var b2: [std.fs.max_path_bytes]u8 = undefined;
+    const test_dir = try std.fmt.bufPrint(&b1, "{s}/test_mkdir", .{base_path});
     try mkdir(test_dir, &wal_file, 1);
-
-    var f1_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const f1_path = try std.fmt.bufPrint(&f1_buf, "{s}/test_mkdir/file1.txt", .{base_path});
-    var f2_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const f2_path = try std.fmt.bufPrint(&f2_buf, "{s}/test_mkdir/file2.txt", .{base_path});
-
+    const f1 = try std.fmt.bufPrint(&b1, "{s}/test_mkdir/file1.txt", .{base_path});
+    const f2 = try std.fmt.bufPrint(&b2, "{s}/test_mkdir/file2.txt", .{base_path});
     try tmp.dir.writeFile(.{ .sub_path = "test_mkdir/file1.txt", .data = "leanfiles2 mutation engine test content" });
-
     var slab: [64]u8 = undefined;
-    const copied = try transferFile(0, f1_path, f2_path, &wal_file, 2, null, &slab);
+    const copied = try transferFile(0, f1, f2, &wal_file, 2, null, &slab);
     try std.testing.expectEqual(@as(u64, 39), copied);
     try std.testing.expectEqual(@as(u64, 39), std.mem.readInt(u64, slab[0..8], .little));
-    try std.testing.expectEqual(@as(u32, 3), std.mem.readInt(u32, slab[28..32], .little)); // 3 = COMPLETED
-
-    var verify_buf: [100]u8 = undefined;
-    const read_data = try tmp.dir.readFile("test_mkdir/file2.txt", &verify_buf);
-    try std.testing.expectEqualSlices(u8, "leanfiles2 mutation engine test content", read_data);
-
-    var f3_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const f3_path = try std.fmt.bufPrint(&f3_buf, "{s}/test_mkdir/file3.txt", .{base_path});
-    try renameEntry(0, f2_path, f3_path, &wal_file, 3, null);
-
-    try deleteEntry(0, f3_path, &wal_file, 4, null);
+    try std.testing.expectEqual(@as(u32, 3), std.mem.readInt(u32, slab[28..32], .little));
+    var vbuf: [100]u8 = undefined;
+    try std.testing.expectEqualSlices(u8, "leanfiles2 mutation engine test content", try tmp.dir.readFile("test_mkdir/file2.txt", &vbuf));
+    const f3 = try std.fmt.bufPrint(&b1, "{s}/test_mkdir/file3.txt", .{base_path});
+    try renameEntry(0, f2, f3, &wal_file, 3, null);
+    try deleteEntry(0, f3, &wal_file, 4, null);
     try deleteEntry(DeleteFlags.RECURSIVE, test_dir, &wal_file, 5, null);
 }

@@ -13,6 +13,8 @@ pub const trash = @import("vfs/trash.zig");
 pub const trash_test = if (builtin.is_test) @import("vfs/trash_test.zig") else struct {};
 pub const tracker = @import("vfs/tracker.zig");
 pub const stat_mod = @import("vfs/stat.zig");
+pub const archive_sec = @import("archive/security.zig");
+pub const archive_engine = @import("archive/engine.zig");
 pub const saf = @import("vfs/saf.zig");
 pub const saf_test = if (builtin.is_test) @import("vfs/saf_test.zig") else struct {};
 pub const ring = @import("bridge/ring.zig");
@@ -25,7 +27,7 @@ comptime {
 
 test {
     _ = algo; _ = platform; _ = vfs; _ = posix_test; _ = vfs_ops; _ = engine;
-    _ = trigram; _ = search; _ = trash; _ = trash_test; _ = tracker; _ = stat_mod;
+    _ = trigram; _ = search; _ = trash; _ = trash_test; _ = tracker; _ = stat_mod; _ = archive_sec; _ = archive_engine;
     _ = saf; _ = saf_test; _ = host;
     _ = @import("algo/civil.zig"); _ = @import("algo/myers.zig");
     _ = @import("algo/fenwick.zig"); _ = @import("algo/ewma.zig");

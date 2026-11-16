@@ -23,5 +23,18 @@ open class FakeBridgeClient : FileBridge {
     open override suspend fun stat(pathBytes: ByteArray): Pair<Int, ByteArray?> = Errors.OK to null
     open override suspend fun hash(pathBytes: ByteArray): Pair<Int, ByteArray?> = Errors.OK to null
     open override suspend fun dirSize(pathBytes: ByteArray): Pair<Int, ByteArray?> = Errors.OK to null
+    open override suspend fun archiveList(pathBytes: ByteArray): Pair<Int, ByteArray?> = Errors.OK to null
+    open override suspend fun archiveExtract(
+        archiveBytes: ByteArray,
+        destDirBytes: ByteArray,
+        onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
+    ): Pair<Int, Long> = Errors.OK to 0L
+    open override suspend fun archiveCreate(
+        format: Int,
+        level: Int,
+        destPathBytes: ByteArray,
+        items: List<ByteArray>,
+        onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
+    ): Pair<Int, Long> = Errors.OK to 0L
     open override fun close() {}
 }

@@ -68,6 +68,19 @@ class TransferControllerTest {
         override suspend fun stat(pathBytes: ByteArray): Pair<Int, ByteArray?> = 0 to null
         override suspend fun hash(pathBytes: ByteArray): Pair<Int, ByteArray?> = 0 to null
         override suspend fun dirSize(pathBytes: ByteArray): Pair<Int, ByteArray?> = 0 to null
+        override suspend fun archiveList(pathBytes: ByteArray): Pair<Int, ByteArray?> = 0 to null
+        override suspend fun archiveExtract(
+            archiveBytes: ByteArray,
+            destDirBytes: ByteArray,
+            onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
+        ): Pair<Int, Long> = 0 to 0L
+        override suspend fun archiveCreate(
+            format: Int,
+            level: Int,
+            destPathBytes: ByteArray,
+            items: List<ByteArray>,
+            onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
+        ): Pair<Int, Long> = 0 to 0L
         override fun close() {}
     }
 
