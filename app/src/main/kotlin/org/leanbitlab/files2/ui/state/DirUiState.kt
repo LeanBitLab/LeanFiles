@@ -58,6 +58,9 @@ sealed interface ActiveDialog {
     data object TrashInspector : ActiveDialog
     data object TransferQueue : ActiveDialog
     data object Properties : ActiveDialog
+    data object ArchiveCreate : ActiveDialog
+    data object ArchiveExtract : ActiveDialog
+    data object ArchiveViewer : ActiveDialog
     data class Conflict(
         val existingPath: String,
         val onReplace: () -> Unit,

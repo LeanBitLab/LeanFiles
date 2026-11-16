@@ -38,6 +38,7 @@ fun SelectionActionBar(
     onMove: () -> Unit,
     onDelete: () -> Unit,
     onInfo: () -> Unit = {},
+    onArchive: () -> Unit = {},
 ) {
     val colors = LocalPaperInkColors.current
     ColumnBarWrapper {
@@ -73,6 +74,7 @@ fun SelectionActionBar(
                 }
                 BarButton(label = "COPY", onClick = onCopy)
                 BarButton(label = "MOVE", onClick = onMove)
+                BarButton(label = "ZIP", onClick = onArchive)
                 BarButton(label = "DELETE", filled = true, onClick = onDelete)
             }
         }

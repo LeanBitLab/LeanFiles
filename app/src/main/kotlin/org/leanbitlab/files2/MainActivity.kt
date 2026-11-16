@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
     private val bridgeClient by lazy { BridgeClient(applicationContext.contentResolver) }
     private val dbHelper by lazy { org.leanbitlab.files2.data.db.LeanDatabaseHelper(applicationContext) }
     private val metadataRepo by lazy { org.leanbitlab.files2.data.repo.MetadataRepository(dbHelper) }
+    private val archiveRepo by lazy { org.leanbitlab.files2.data.repo.ArchiveRepository(bridgeClient, applicationContext, applicationContext.contentResolver) }
     private val screenModel by lazy {
         DirScreenModel(
             bridge = bridgeClient,
@@ -35,6 +36,7 @@ class MainActivity : ComponentActivity() {
             externalRootDir = Environment.getExternalStorageDirectory(),
             metaRepo = metadataRepo,
             volumeProvider = { org.leanbitlab.files2.ui.state.VolumeDetector.detectVolumes(applicationContext) },
+            archiveRepo = archiveRepo,
         )
     }
 

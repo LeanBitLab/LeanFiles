@@ -22,6 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.leanbitlab.files2.data.model.ArchiveFormat
+import org.leanbitlab.files2.ui.dialogs.ArchiveCreateDialog
+import org.leanbitlab.files2.ui.dialogs.ArchiveExtractDialog
+import org.leanbitlab.files2.ui.dialogs.ArchiveViewerDialog
 import org.leanbitlab.files2.ui.dialogs.ConflictDialog
 import org.leanbitlab.files2.ui.dialogs.DeleteConfirmDialog
 import org.leanbitlab.files2.ui.dialogs.NewFolderDialog
@@ -31,6 +35,7 @@ import org.leanbitlab.files2.ui.dialogs.TransferConflictDialog
 import org.leanbitlab.files2.ui.dialogs.TrashDialog
 import org.leanbitlab.files2.ui.state.ActiveDialog
 import org.leanbitlab.files2.ui.state.ActiveTransferProgress
+import org.leanbitlab.files2.ui.state.ArchiveUiState
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.EntryFlag
 import org.leanbitlab.files2.ui.state.PropertiesUiState
@@ -52,6 +57,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
     val transferProgress by model.transferProgress.collectAsState()
     val conflictPrompt by model.transferConflictPrompt.collectAsState()
     val propertiesUiState by (model.propertiesController?.uiState ?: remember { MutableStateFlow(PropertiesUiState()) }).collectAsState()
+    val archiveUiState by (model.archiveController?.uiState ?: remember { MutableStateFlow(ArchiveUiState()) }).collectAsState()
     val colors = LocalPaperInkColors.current
     val listState = rememberLazyListState()
     val isSelecting = state.selectedIds.isNotEmpty()
@@ -112,7 +118,12 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                                     permRev = permRev,
                                     isSelected = state.selectedIds.contains(item.id),
                                     onClick = {
-                                        if (isSelecting) model.toggleSelect(item.id) else if (item.isDir) model.openDirectory(row)
+                                        if (isSelecting) model.toggleSelect(item.id)
+                                        else if (item.isDir) model.openDirectory(row)
+                                        else if (ArchiveFormat.fromPath(item.name) != null) {
+                                            val cur = state.currentPathDisplay
+                                            model.showArchiveViewerDialog(if (cur == "/") "/${item.name}" else "$cur/${item.name}")
+                                        }
                                     },
                                     onLongClick = { model.toggleSelect(item.id) },
                                 )
@@ -157,6 +168,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                     onMove = model::cutSelected,
                     onDelete = model::showDeleteDialog,
                     onInfo = model::showPropertiesDialog,
+                    onArchive = model::showArchiveCreateDialog,
                 )
                 state.isSearchActive -> SearchActionBar(
                     query = state.searchQuery,
@@ -216,6 +228,25 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
             }
             is ActiveDialog.Properties -> PropertiesDialog(
                 state = propertiesUiState,
+                onDismiss = model::dismissDialog,
+            )
+            is ActiveDialog.ArchiveCreate -> ArchiveCreateDialog(
+                state = archiveUiState,
+                onNameChange = { model.archiveController?.updateCreateName(it) },
+                onSelectFormat = { model.archiveController?.selectCreateFormat(it) },
+                onSelectLevel = { model.archiveController?.selectCreateLevel(it) },
+                onConfirm = { model.archiveController?.confirmCreate(onSuccess = model::reload) },
+                onCancel = model::dismissDialog,
+            )
+            is ActiveDialog.ArchiveExtract -> ArchiveExtractDialog(
+                state = archiveUiState,
+                onDestChange = { model.archiveController?.updateExtractDest(it) },
+                onConfirm = { model.archiveController?.confirmExtract(onSuccess = model::reload) },
+                onCancel = model::dismissDialog,
+            )
+            is ActiveDialog.ArchiveViewer -> ArchiveViewerDialog(
+                state = archiveUiState,
+                onExtractAll = { model.showArchiveExtractDialog(archiveUiState.viewerArchivePath) },
                 onDismiss = model::dismissDialog,
             )
             null -> {}
