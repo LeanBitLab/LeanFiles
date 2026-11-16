@@ -15,13 +15,10 @@
 
 -keep class org.leanbitlab.files2.host.BridgeClient {
     public <init>(...);
-    public java.lang.Object trashEntry(byte[], int, byte[], kotlin.coroutines.Continuation);
-    public java.lang.Object restoreEntry(long, byte[], int, kotlin.coroutines.Continuation);
     public void close();
 }
 -keep class org.leanbitlab.files2.data.db.LeanDatabaseHelper {
     public <init>(...);
-    public void close();
 }
 -keep class org.leanbitlab.files2.data.repo.MetadataRepository {
     public <init>(...);
