@@ -92,7 +92,7 @@ jobs:
 
       - name: Run Full Verification Pipeline
         env:
-          LF_TASK_ID: CI-001
+          LF_TASK_ID: CI-001a
           LF_REQUIRE_DEVICE: "0"
         run: |
           make verify
