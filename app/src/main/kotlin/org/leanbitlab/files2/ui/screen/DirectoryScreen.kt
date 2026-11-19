@@ -23,11 +23,13 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.leanbitlab.files2.data.model.ArchiveFormat
+import org.leanbitlab.files2.data.model.ImageFormats
 import org.leanbitlab.files2.ui.dialogs.ArchiveCreateDialog
 import org.leanbitlab.files2.ui.dialogs.ArchiveExtractDialog
 import org.leanbitlab.files2.ui.dialogs.ArchiveViewerDialog
 import org.leanbitlab.files2.ui.dialogs.ConflictDialog
 import org.leanbitlab.files2.ui.dialogs.DeleteConfirmDialog
+import org.leanbitlab.files2.ui.dialogs.ImageViewerDialog
 import org.leanbitlab.files2.ui.dialogs.NewFolderDialog
 import org.leanbitlab.files2.ui.dialogs.PropertiesDialog
 import org.leanbitlab.files2.ui.dialogs.RenameDialog
@@ -123,6 +125,9 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                                         else if (ArchiveFormat.fromPath(item.name) != null) {
                                             val cur = state.currentPathDisplay
                                             model.showArchiveViewerDialog(if (cur == "/") "/${item.name}" else "$cur/${item.name}")
+                                        } else if (ImageFormats.isImageFilename(item.name)) {
+                                            val cur = state.currentPathDisplay
+                                            model.showImageViewerDialog(if (cur == "/") "/${item.name}" else "$cur/${item.name}")
                                         }
                                     },
                                     onLongClick = { model.toggleSelect(item.id) },
@@ -249,6 +254,12 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 onExtractAll = { model.showArchiveExtractDialog(archiveUiState.viewerArchivePath) },
                 onDismiss = model::dismissDialog,
             )
+            is ActiveDialog.ImageViewer -> {
+                model.imageViewerController?.let { c ->
+                    val imgState by c.state.collectAsState()
+                    ImageViewerDialog(state = imgState, controller = c, onDismiss = model::dismissDialog)
+                }
+            }
             null -> {}
         }
 

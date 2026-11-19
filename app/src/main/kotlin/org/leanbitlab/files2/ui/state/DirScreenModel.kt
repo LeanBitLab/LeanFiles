@@ -15,6 +15,7 @@ import org.leanbitlab.files2.data.repo.MetadataRepository
 import org.leanbitlab.files2.data.repo.PropertiesRepository
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.generated.StorageMode
+import org.leanbitlab.files2.data.model.ImageFileItem
 import org.leanbitlab.files2.host.DirSnapshot
 import org.leanbitlab.files2.host.FileBridge
 import java.io.File
@@ -26,6 +27,7 @@ class DirScreenModel(
     metaRepo: MetadataRepository? = null,
     volumeProvider: (() -> List<StorageVolume>)? = null,
     archiveRepo: ArchiveRepository? = null,
+    context: android.content.Context? = null,
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(DirUiState())
@@ -43,6 +45,7 @@ class DirScreenModel(
     val transferConflictPrompt: StateFlow<ConflictPrompt?> = transferController?.conflictPrompt ?: MutableStateFlow(null)
     val propertiesController = metaRepo?.let { PropertiesController(PropertiesRepository(bridge, it.fileHashes), scope) }
     val archiveController = archiveRepo?.let { ArchiveController(it, scope) }
+    val imageViewerController = context?.let { ImageViewerController(it, scope) }
 
     private val rowCache = LruCache<Long, DecodedRow>(512)
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
@@ -192,20 +195,17 @@ class DirScreenModel(
 
     fun selectAll() {
         val snap = _state.value.snapshot ?: return
-        val all = (0 until snap.count).map { snap.id(it) }.toSet()
-        _state.value = _state.value.copy(selectedIds = all)
+        _state.value = _state.value.copy(selectedIds = (0 until snap.count).map { snap.id(it) }.toSet())
     }
 
-    fun clearSelection() {
-        _state.value = _state.value.copy(selectedIds = emptySet())
-    }
-
+    fun clearSelection() { _state.value = _state.value.copy(selectedIds = emptySet()) }
     fun showNewFolderDialog() = fileMutationsController.showNewFolderDialog()
     fun showRenameDialog() = fileMutationsController.showRenameDialog()
     fun showDeleteDialog() = fileMutationsController.showDeleteDialog()
     fun dismissDialog() {
         propertiesController?.dismiss()
         archiveController?.dismiss()
+        imageViewerController?.close()
         fileMutationsController.dismissDialog()
     }
     fun showPropertiesDialog() {
@@ -234,40 +234,45 @@ class DirScreenModel(
         archiveController?.openViewer(archivePath)
         _state.value = _state.value.copy(activeDialog = ActiveDialog.ArchiveViewer)
     }
+    fun showImageViewerDialog(path: String) {
+        val snap = _state.value.snapshot ?: return
+        val cur = _state.value.currentPathDisplay
+        val isSaf = cur.startsWith("saf:")
+        val items = (0 until snap.count).map { row ->
+            val name = snap.displayName(row)
+            val fullPath = if (isSaf) "$cur/$name" else if (cur == "/") "/$name" else "$cur/$name"
+            ImageFileItem(snap.id(row), name, fullPath, isSaf)
+        }
+        imageViewerController?.open(path, items)
+        _state.value = _state.value.copy(activeDialog = ActiveDialog.ImageViewer(path))
+    }
     fun createDirectory(name: String) = fileMutationsController.createDirectory(::childPathBytes, name)
     fun renameEntry(newName: String) = fileMutationsController.renameEntry(::childPathBytes, newName)
     fun deleteSelected() = fileMutationsController.deleteSelected(::childPathBytes)
 
     fun resolveCurrentTrashDir(): File? = fileMutationsController.resolveCurrentTrashDir(_state.value.currentPathDisplay)
-
     fun openTrashInspector() {
         resolveCurrentTrashDir()?.let { trashController.reconcileWithDisk(it) }
         trashController.loadTrashProjection()
         _state.value = _state.value.copy(activeDialog = ActiveDialog.TrashInspector)
     }
-
     private fun showConflictDialog(conflictPath: String, resolver: (ConflictResolution) -> Unit) {
         _state.value = _state.value.copy(
             activeDialog = ActiveDialog.Conflict(conflictPath, { dismissDialog(); resolver(ConflictResolution.REPLACE) }, { dismissDialog(); resolver(ConflictResolution.KEEP_BOTH) }, { dismissDialog(); resolver(ConflictResolution.CANCEL) })
         )
     }
-
     fun openTransferQueue() { _state.value = _state.value.copy(activeDialog = ActiveDialog.TransferQueue) }
-
     fun restoreTrashItem(id: Long) = resolveCurrentTrashDir()?.let { trashController.restoreItem(id = id, trashDir = it, onConflict = ::showConflictDialog, onRestored = ::reload) }
     fun undoLastTrash() = resolveCurrentTrashDir()?.let { trashController.undoLastTrash(trashDir = it, onConflict = ::showConflictDialog, onRestored = ::reload) }
     fun purgeTrashItem(id: Long) = resolveCurrentTrashDir()?.let { trashController.purgeItem(id, it) }
     fun emptyTrash() = resolveCurrentTrashDir()?.let { trashController.emptyTrash(it) }
-
     fun copySelected() = clipboardController.copySelected()
     fun cutSelected() = clipboardController.cutSelected()
     fun cancelClipboard() = clipboardController.cancelClipboard()
     fun pasteClipboard() = clipboardController.pasteClipboard(currentPathBytes, ::childPathBytes)
-
     fun openSearch() = searchController.openSearch()
     fun closeSearch() = searchController.closeSearch()
     fun updateSearchQuery(q: String) = searchController.updateSearchQuery(currentPathBytes, q)
-
     fun openDrawer() = navigationController.openDrawer()
     fun closeDrawer() = navigationController.closeDrawer()
     fun navigateToPath(path: String) = loadPath(path.encodeToByteArray())
@@ -288,6 +293,7 @@ class DirScreenModel(
     override fun close() {
         rowCache.evictAll()
         transferController?.close()
+        imageViewerController?.close()
         scope.cancel()
     }
 }

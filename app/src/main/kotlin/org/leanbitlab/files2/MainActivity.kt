@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
             metaRepo = metadataRepo,
             volumeProvider = { org.leanbitlab.files2.ui.state.VolumeDetector.detectVolumes(applicationContext) },
             archiveRepo = archiveRepo,
+            context = applicationContext,
         )
     }
 
@@ -92,6 +93,24 @@ class MainActivity : ComponentActivity() {
                     onRequestStorageAccess = ::requestStorageAccess,
                 )
             }
+        }
+        handleViewerIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleViewerIntent(intent)
+    }
+
+    private fun handleViewerIntent(intent: Intent?) {
+        val path = intent?.getStringExtra("open_image") ?: intent?.data?.path
+        if (path != null) {
+            screenModel.showImageViewerDialog(path)
+        }
+        when (intent?.getStringExtra("viewer_action")) {
+            "next" -> screenModel.imageViewerController?.next()
+            "prev" -> screenModel.imageViewerController?.previous()
+            "close" -> screenModel.dismissDialog()
         }
     }
 

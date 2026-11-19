@@ -61,6 +61,7 @@ sealed interface ActiveDialog {
     data object ArchiveCreate : ActiveDialog
     data object ArchiveExtract : ActiveDialog
     data object ArchiveViewer : ActiveDialog
+    data class ImageViewer(val path: String) : ActiveDialog
     data class Conflict(
         val existingPath: String,
         val onReplace: () -> Unit,

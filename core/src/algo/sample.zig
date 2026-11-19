@@ -1,6 +1,7 @@
 // Power-of-two inSampleSize for bitmap decode. Largest s=2^k such that the
 // decoded image stays >= target in BOTH dimensions. Integer cross-mult, no
 // float, no overflow (u128 products). Replaces manual decode-sizing loops.
+// Cross-reference: core/src/algo/sample.zig <-> app/.../ImageLoaderHelper.kt (inSampleSize)
 const std = @import("std");
 
 pub fn inSampleSize(src_w: u32, src_h: u32, dst_w: u32, dst_h: u32) u32 {
