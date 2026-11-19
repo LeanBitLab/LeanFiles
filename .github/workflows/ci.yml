@@ -5,6 +5,12 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+# Hardware Gate Strategy:
+# Standard GitHub-hosted runners execute 9 non-hardware gates with LF_REQUIRE_DEVICE=0.
+# Hardware smoke and cold-start TTID benchmark skip gracefully without masking failures.
+# Full 11/11 hardware verification runs on local dev machines or dedicated self-hosted runners.
 
 jobs:
   verify:
@@ -23,6 +29,25 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Cache Gradle Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Cache Zig Compiler and Build Cache
+        id: cache-zig
+        uses: actions/cache@v4
+        with:
+          path: |
+            /opt/zig-0.14.1
+            ~/.cache/zig
+          key: ${{ runner.os }}-zig-0.14.1
+
       - name: Set up Android SDK & NDK 28.0.13004108
         run: |
           echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "ndk;28.0.13004108" "build-tools;35.0.0" "platforms;android-35"
@@ -30,9 +55,31 @@ jobs:
 
       - name: Set up Zig 0.14.1
         run: |
-          curl -sSL https://ziglang.org/download/0.14.1/zig-linux-x86_64-0.14.1.tar.xz -o zig.tar.xz
-          tar -xf zig.tar.xz
-          echo "$PWD/zig-linux-x86_64-0.14.1" >> $GITHUB_PATH
+          if [ ! -d "/opt/zig-0.14.1" ]; then
+            sudo mkdir -p /opt/zig-0.14.1
+            curl -sSL https://ziglang.org/download/0.14.1/zig-linux-x86_64-0.14.1.tar.xz -o /tmp/zig.tar.xz
+            sudo tar -xf /tmp/zig.tar.xz -C /opt/zig-0.14.1 --strip-components=1
+            rm /tmp/zig.tar.xz
+          fi
+          echo "/opt/zig-0.14.1" >> $GITHUB_PATH
+
+      - name: Generate Ephemeral CI Keystore
+        run: |
+          CI_PASS="$(openssl rand -hex 16)"
+          keytool -genkeypair -v \
+            -keystore /tmp/ci-release.keystore \
+            -alias ci-release \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 1 \
+            -storetype PKCS12 \
+            -dname "CN=CI Ephemeral, O=LeanFiles2 CI, C=US" \
+            -storepass "$CI_PASS" \
+            -keypass "$CI_PASS"
+          echo "LF_RELEASE_KEYSTORE_PATH=/tmp/ci-release.keystore" >> $GITHUB_ENV
+          echo "LF_RELEASE_KEYSTORE_PASSWORD=$CI_PASS" >> $GITHUB_ENV
+          echo "LF_RELEASE_KEY_ALIAS=ci-release" >> $GITHUB_ENV
+          echo "LF_RELEASE_KEY_PASSWORD=$CI_PASS" >> $GITHUB_ENV
 
       - name: Verify Toolchain Versions
         run: |
@@ -61,10 +108,14 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: warn
 
-      - name: Upload Verification Gates Report
+      - name: Upload Verification Artifacts and Test Reports
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: gates-report
-          path: gates.json
+          name: verification-results
+          path: |
+            gates.json
+            app/build/test-results/testReleaseUnitTest/*.xml
+            app/build/reports/tests/testReleaseUnitTest/index.html
           if-no-files-found: warn
+          retention-days: 30
