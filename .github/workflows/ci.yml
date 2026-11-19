@@ -65,7 +65,7 @@ jobs:
 
       - name: Generate Ephemeral CI Keystore
         run: |
-          CI_PASS="$(openssl rand -hex 16)"
+          CI_PASSWORD="$(openssl rand -hex 16)"
           keytool -genkeypair -v \
             -keystore /tmp/ci-release.keystore \
             -alias ci-release \
@@ -74,12 +74,14 @@ jobs:
             -validity 1 \
             -storetype PKCS12 \
             -dname "CN=CI Ephemeral, O=LeanFiles2 CI, C=US" \
-            -storepass "$CI_PASS" \
-            -keypass "$CI_PASS"
-          echo "LF_RELEASE_KEYSTORE_PATH=/tmp/ci-release.keystore" >> $GITHUB_ENV
-          echo "LF_RELEASE_KEYSTORE_PASSWORD=$CI_PASS" >> $GITHUB_ENV
-          echo "LF_RELEASE_KEY_ALIAS=ci-release" >> $GITHUB_ENV
-          echo "LF_RELEASE_KEY_PASSWORD=$CI_PASS" >> $GITHUB_ENV
+            -storepass "$CI_PASSWORD" \
+            -keypass "$CI_PASSWORD"
+          {
+            echo "LF_RELEASE_KEYSTORE_PATH=/tmp/ci-release.keystore"
+            echo "LF_RELEASE_KEYSTORE_PASSWORD=$CI_PASSWORD"
+            echo "LF_RELEASE_KEY_ALIAS=ci-release"
+            echo "LF_RELEASE_KEY_PASSWORD=$CI_PASSWORD"
+          } >> "$GITHUB_ENV"
 
       - name: Verify Toolchain Versions
         run: |
