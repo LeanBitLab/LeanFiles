@@ -1,0 +1,115 @@
+package org.leanbitlab.files2.ui.state
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.leanbitlab.files2.data.model.ImageFileItem
+import org.leanbitlab.files2.host.DirSnapshot
+import java.io.File
+
+class DialogCoordinator(
+    private val stateFlow: MutableStateFlow<DirUiState>,
+    val fileMutationsController: FileMutationsController,
+    val trashController: TrashController,
+    val propertiesController: PropertiesController?,
+    val archiveController: ArchiveController?,
+    val imageViewerController: ImageViewerController?,
+    private val reloadCallback: () -> Unit,
+    private val childPathBytes: (ByteArray) -> ByteArray,
+) {
+    fun showNewFolderDialog() = fileMutationsController.showNewFolderDialog()
+    fun showRenameDialog() = fileMutationsController.showRenameDialog()
+    fun showDeleteDialog() = fileMutationsController.showDeleteDialog()
+
+    fun dismissDialog() {
+        propertiesController?.dismiss()
+        archiveController?.dismiss()
+        imageViewerController?.close()
+        fileMutationsController.dismissDialog()
+    }
+
+    fun showPropertiesDialog() {
+        val selectedId = stateFlow.value.selectedIds.firstOrNull() ?: return
+        val snap = stateFlow.value.snapshot ?: return
+        val row = (0 until snap.count).firstOrNull { snap.id(it) == selectedId } ?: return
+        val name = snap.displayName(row)
+        val cur = stateFlow.value.currentPathDisplay
+        val path = if (cur == "/") "/$name" else "$cur/$name"
+        propertiesController?.load(path)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.Properties)
+    }
+
+    fun showArchiveCreateDialog() {
+        val snap = stateFlow.value.snapshot ?: return
+        val cur = stateFlow.value.currentPathDisplay
+        val paths = (0 until snap.count).filter { stateFlow.value.selectedIds.contains(snap.id(it)) }
+            .map { if (cur == "/") "/${snap.displayName(it)}" else "$cur/${snap.displayName(it)}" }
+        archiveController?.openCreate(paths, cur)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ArchiveCreate)
+    }
+
+    fun showArchiveExtractDialog(archivePath: String) {
+        archiveController?.openExtract(archivePath, stateFlow.value.currentPathDisplay)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ArchiveExtract)
+    }
+
+    fun showArchiveViewerDialog(archivePath: String) {
+        archiveController?.openViewer(archivePath)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ArchiveViewer)
+    }
+
+    fun showImageViewerDialog(path: String) {
+        val snap = stateFlow.value.snapshot ?: return
+        val cur = stateFlow.value.currentPathDisplay
+        val isSaf = cur.startsWith("saf:")
+        val items = (0 until snap.count).map { row ->
+            val name = snap.displayName(row)
+            val fullPath = if (isSaf) "$cur/$name" else if (cur == "/") "/$name" else "$cur/$name"
+            ImageFileItem(snap.id(row), name, fullPath, isSaf)
+        }
+        imageViewerController?.open(path, items)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ImageViewer(path))
+    }
+
+    fun createDirectory(name: String) = fileMutationsController.createDirectory(childPathBytes, name)
+    fun renameEntry(newName: String) = fileMutationsController.renameEntry(childPathBytes, newName)
+    fun deleteSelected() = fileMutationsController.deleteSelected(childPathBytes)
+
+    fun resolveCurrentTrashDir(): File? = fileMutationsController.resolveCurrentTrashDir(stateFlow.value.currentPathDisplay)
+
+    fun openTrashInspector() {
+        resolveCurrentTrashDir()?.let { trashController.reconcileWithDisk(it) }
+        trashController.loadTrashProjection()
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.TrashInspector)
+    }
+
+    fun showConflictDialog(conflictPath: String, resolver: (ConflictResolution) -> Unit) {
+        stateFlow.value = stateFlow.value.copy(
+            activeDialog = ActiveDialog.Conflict(
+                conflictPath,
+                { dismissDialog(); resolver(ConflictResolution.REPLACE) },
+                { dismissDialog(); resolver(ConflictResolution.KEEP_BOTH) },
+                { dismissDialog(); resolver(ConflictResolution.CANCEL) },
+            )
+        )
+    }
+
+    fun openTransferQueue() {
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.TransferQueue)
+    }
+
+    fun restoreTrashItem(id: Long) = resolveCurrentTrashDir()?.let {
+        trashController.restoreItem(id = id, trashDir = it, onConflict = ::showConflictDialog, onRestored = reloadCallback)
+    }
+
+    fun undoLastTrash() = resolveCurrentTrashDir()?.let {
+        trashController.undoLastTrash(trashDir = it, onConflict = ::showConflictDialog, onRestored = reloadCallback)
+    }
+
+    fun purgeTrashItem(id: Long) = resolveCurrentTrashDir()?.let { trashController.purgeItem(id, it) }
+    fun emptyTrash() = resolveCurrentTrashDir()?.let { trashController.emptyTrash(it) }
+
+    fun close() {
+        propertiesController?.dismiss()
+        archiveController?.dismiss()
+        imageViewerController?.close()
+    }
+}

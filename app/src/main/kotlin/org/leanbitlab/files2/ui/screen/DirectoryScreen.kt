@@ -15,34 +15,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.leanbitlab.files2.data.model.ArchiveFormat
 import org.leanbitlab.files2.data.model.ImageFormats
-import org.leanbitlab.files2.ui.dialogs.ArchiveCreateDialog
-import org.leanbitlab.files2.ui.dialogs.ArchiveExtractDialog
-import org.leanbitlab.files2.ui.dialogs.ArchiveViewerDialog
-import org.leanbitlab.files2.ui.dialogs.ConflictDialog
-import org.leanbitlab.files2.ui.dialogs.DeleteConfirmDialog
-import org.leanbitlab.files2.ui.dialogs.ImageViewerDialog
-import org.leanbitlab.files2.ui.dialogs.NewFolderDialog
-import org.leanbitlab.files2.ui.dialogs.PropertiesDialog
-import org.leanbitlab.files2.ui.dialogs.RenameDialog
-import org.leanbitlab.files2.ui.dialogs.TransferConflictDialog
-import org.leanbitlab.files2.ui.dialogs.TrashDialog
-import org.leanbitlab.files2.ui.state.ActiveDialog
-import org.leanbitlab.files2.ui.state.ActiveTransferProgress
-import org.leanbitlab.files2.ui.state.ArchiveUiState
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.EntryFlag
-import org.leanbitlab.files2.ui.state.PropertiesUiState
 import org.leanbitlab.files2.ui.state.TransferAccessibilityAnnouncer
-import org.leanbitlab.files2.ui.state.TransferConflictResolution
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -50,7 +31,6 @@ import org.leanbitlab.files2.ui.theme.PaperInkType
 fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
     val state by model.state.collectAsState()
     val undoState by model.trashController.undoState.collectAsState()
-    val trashItems by model.trashController.trashItems.collectAsState()
     val isDrawerOpen by model.navigationController.isDrawerOpen.collectAsState()
     val volumes by model.navigationController.volumes.collectAsState()
     val bookmarks by model.navigationController.bookmarks.collectAsState()
@@ -58,8 +38,6 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
     val activeTabIndex by model.tabsController.activeTabIndex.collectAsState()
     val transferProgress by model.transferProgress.collectAsState()
     val conflictPrompt by model.transferConflictPrompt.collectAsState()
-    val propertiesUiState by (model.propertiesController?.uiState ?: remember { MutableStateFlow(PropertiesUiState()) }).collectAsState()
-    val archiveUiState by (model.archiveController?.uiState ?: remember { MutableStateFlow(ArchiveUiState()) }).collectAsState()
     val colors = LocalPaperInkColors.current
     val listState = rememberLazyListState()
     val isSelecting = state.selectedIds.isNotEmpty()
@@ -93,7 +71,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
             TopLocationHeader(
                 state = state,
                 onRequestStorageAccess = onRequestStorageAccess,
-                onOpenTrash = model::openTrashInspector,
+                onOpenTrash = model.dialogCoordinator::openTrashInspector,
                 onOpenDrawer = model::openDrawer,
                 tabs = tabs,
                 activeTabIndex = activeTabIndex,
@@ -124,10 +102,10 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                                         else if (item.isDir) model.openDirectory(row)
                                         else if (ArchiveFormat.fromPath(item.name) != null) {
                                             val cur = state.currentPathDisplay
-                                            model.showArchiveViewerDialog(if (cur == "/") "/${item.name}" else "$cur/${item.name}")
+                                            model.dialogCoordinator.showArchiveViewerDialog(if (cur == "/") "/${item.name}" else "$cur/${item.name}")
                                         } else if (ImageFormats.isImageFilename(item.name)) {
                                             val cur = state.currentPathDisplay
-                                            model.showImageViewerDialog(if (cur == "/") "/${item.name}" else "$cur/${item.name}")
+                                            model.dialogCoordinator.showImageViewerDialog(if (cur == "/") "/${item.name}" else "$cur/${item.name}")
                                         }
                                     },
                                     onLongClick = { model.toggleSelect(item.id) },
@@ -143,10 +121,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
             }
 
             undoState?.let { uState ->
-                UndoSnackbar(
-                    undoState = uState,
-                    onUndo = model::undoLastTrash,
-                )
+                UndoSnackbar(undoState = uState, onUndo = model.dialogCoordinator::undoLastTrash)
             }
 
             if (transferProgress.isRunning || transferProgress.isPaused) {
@@ -159,7 +134,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                     onCancel = {
                         model.transferController?.cancelJob(transferProgress.jobId)
                     },
-                    onExpand = model::openTransferQueue,
+                    onExpand = model.dialogCoordinator::openTransferQueue,
                 )
             }
 
@@ -168,12 +143,12 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                     selectedCount = state.selectedIds.size,
                     onClearSelection = model::clearSelection,
                     onSelectAll = model::selectAll,
-                    onRename = model::showRenameDialog,
+                    onRename = model.dialogCoordinator::showRenameDialog,
                     onCopy = model::copySelected,
                     onMove = model::cutSelected,
-                    onDelete = model::showDeleteDialog,
-                    onInfo = model::showPropertiesDialog,
-                    onArchive = model::showArchiveCreateDialog,
+                    onDelete = model.dialogCoordinator::showDeleteDialog,
+                    onInfo = model.dialogCoordinator::showPropertiesDialog,
+                    onArchive = model.dialogCoordinator::showArchiveCreateDialog,
                 )
                 state.isSearchActive -> SearchActionBar(
                     query = state.searchQuery,
@@ -192,84 +167,17 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                     onSelectCrumb = model::navigateToCrumb,
                     onToggleHidden = model::toggleHidden,
                     onCycleSort = model::cycleSort,
-                    onNewFolder = model::showNewFolderDialog,
+                    onNewFolder = model.dialogCoordinator::showNewFolderDialog,
                     onOpenSearch = model::openSearch,
                 )
             }
         }
 
-        when (val diag = state.activeDialog) {
-            is ActiveDialog.NewFolder -> NewFolderDialog(onDismiss = model::dismissDialog, onConfirm = model::createDirectory)
-            is ActiveDialog.Rename -> RenameDialog(initialName = diag.currentName, onDismiss = model::dismissDialog, onConfirm = model::renameEntry)
-            is ActiveDialog.Delete -> DeleteConfirmDialog(count = diag.count, onDismiss = model::dismissDialog, onConfirm = model::deleteSelected)
-            is ActiveDialog.TrashInspector -> TrashDialog(
-                items = trashItems,
-                onRestore = model::restoreTrashItem,
-                onPurge = model::purgeTrashItem,
-                onEmptyAll = model::emptyTrash,
-                onDismiss = model::dismissDialog,
-            )
-            is ActiveDialog.Conflict -> ConflictDialog(
-                existingPath = diag.existingPath,
-                onReplace = diag.onReplace,
-                onKeepBoth = diag.onKeepBoth,
-                onCancel = diag.onCancel,
-            )
-            is ActiveDialog.TransferQueue -> {
-                val items = model.transferController?.getAllActiveItems() ?: emptyList()
-                val isPaused = transferProgress.isPaused
-                TransferQueueSheet(
-                    items = items,
-                    isPaused = isPaused,
-                    onPauseResumeAll = {
-                        if (isPaused) model.transferController?.resumeQueue()
-                        else model.transferController?.pauseQueue()
-                    },
-                    onRetryItem = { itemId ->
-                        model.transferController?.retryFailedItem(itemId)
-                    },
-                    onDismiss = model::dismissDialog,
-                )
-            }
-            is ActiveDialog.Properties -> PropertiesDialog(
-                state = propertiesUiState,
-                onDismiss = model::dismissDialog,
-            )
-            is ActiveDialog.ArchiveCreate -> ArchiveCreateDialog(
-                state = archiveUiState,
-                onNameChange = { model.archiveController?.updateCreateName(it) },
-                onSelectFormat = { model.archiveController?.selectCreateFormat(it) },
-                onSelectLevel = { model.archiveController?.selectCreateLevel(it) },
-                onConfirm = { model.archiveController?.confirmCreate(onSuccess = model::reload) },
-                onCancel = model::dismissDialog,
-            )
-            is ActiveDialog.ArchiveExtract -> ArchiveExtractDialog(
-                state = archiveUiState,
-                onDestChange = { model.archiveController?.updateExtractDest(it) },
-                onConfirm = { model.archiveController?.confirmExtract(onSuccess = model::reload) },
-                onCancel = model::dismissDialog,
-            )
-            is ActiveDialog.ArchiveViewer -> ArchiveViewerDialog(
-                state = archiveUiState,
-                onExtractAll = { model.showArchiveExtractDialog(archiveUiState.viewerArchivePath) },
-                onDismiss = model::dismissDialog,
-            )
-            is ActiveDialog.ImageViewer -> {
-                model.imageViewerController?.let { c ->
-                    val imgState by c.state.collectAsState()
-                    ImageViewerDialog(state = imgState, controller = c, onDismiss = model::dismissDialog)
-                }
-            }
-            null -> {}
-        }
-
-        conflictPrompt?.let { prompt ->
-            TransferConflictDialog(
-                item = prompt.item,
-                onResolve = { res, applyToAll -> prompt.onResolve(res, applyToAll) },
-                onDismiss = { prompt.onResolve(TransferConflictResolution.SKIP, false) },
-            )
-        }
+        DirectoryDialogHost(
+            model = model,
+            state = state,
+            conflictPrompt = conflictPrompt,
+        )
 
         if (isDrawerOpen) {
             NavigationDrawer(
@@ -282,7 +190,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 onSelectTab = model::selectTab,
                 onCloseTab = model::closeTab,
                 onNewTab = model::openNewTab,
-                onOpenTrash = model::openTrashInspector,
+                onOpenTrash = model.dialogCoordinator::openTrashInspector,
                 onClose = model::closeDrawer,
             )
         }

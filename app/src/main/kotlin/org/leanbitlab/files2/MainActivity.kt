@@ -105,12 +105,12 @@ class MainActivity : ComponentActivity() {
     private fun handleViewerIntent(intent: Intent?) {
         val path = intent?.getStringExtra("open_image") ?: intent?.data?.path
         if (path != null) {
-            screenModel.showImageViewerDialog(path)
+            screenModel.dialogCoordinator.showImageViewerDialog(path)
         }
         when (intent?.getStringExtra("viewer_action")) {
             "next" -> screenModel.imageViewerController?.next()
             "prev" -> screenModel.imageViewerController?.previous()
-            "close" -> screenModel.dismissDialog()
+            "close" -> screenModel.dialogCoordinator.dismissDialog()
         }
     }
 

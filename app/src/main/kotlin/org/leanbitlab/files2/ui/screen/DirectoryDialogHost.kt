@@ -1,0 +1,122 @@
+package org.leanbitlab.files2.ui.screen
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.leanbitlab.files2.ui.dialogs.ArchiveCreateDialog
+import org.leanbitlab.files2.ui.dialogs.ArchiveExtractDialog
+import org.leanbitlab.files2.ui.dialogs.ArchiveViewerDialog
+import org.leanbitlab.files2.ui.dialogs.ConflictDialog
+import org.leanbitlab.files2.ui.dialogs.DeleteConfirmDialog
+import org.leanbitlab.files2.ui.dialogs.ImageViewerDialog
+import org.leanbitlab.files2.ui.dialogs.NewFolderDialog
+import org.leanbitlab.files2.ui.dialogs.PropertiesDialog
+import org.leanbitlab.files2.ui.dialogs.RenameDialog
+import org.leanbitlab.files2.ui.dialogs.TransferConflictDialog
+import org.leanbitlab.files2.ui.dialogs.TrashDialog
+import org.leanbitlab.files2.ui.state.ActiveDialog
+import org.leanbitlab.files2.ui.state.ArchiveUiState
+import org.leanbitlab.files2.ui.state.ConflictPrompt
+import org.leanbitlab.files2.ui.state.DirScreenModel
+import org.leanbitlab.files2.ui.state.DirUiState
+import org.leanbitlab.files2.ui.state.PropertiesUiState
+import org.leanbitlab.files2.ui.state.TransferConflictResolution
+
+@Composable
+fun DirectoryDialogHost(
+    model: DirScreenModel,
+    state: DirUiState,
+    conflictPrompt: ConflictPrompt?,
+) {
+    val dialogs = model.dialogCoordinator
+    val archiveUiState by (model.archiveController?.uiState ?: remember { MutableStateFlow(ArchiveUiState()) }).collectAsState()
+    val propertiesUiState by (model.propertiesController?.uiState ?: remember { MutableStateFlow(PropertiesUiState()) }).collectAsState()
+    val trashItems by model.trashController.trashItems.collectAsState()
+    val transferProgress by model.transferProgress.collectAsState()
+
+    when (val diag = state.activeDialog) {
+        is ActiveDialog.NewFolder -> NewFolderDialog(
+            onDismiss = dialogs::dismissDialog,
+            onConfirm = dialogs::createDirectory,
+        )
+        is ActiveDialog.Rename -> RenameDialog(
+            initialName = diag.currentName,
+            onDismiss = dialogs::dismissDialog,
+            onConfirm = dialogs::renameEntry,
+        )
+        is ActiveDialog.Delete -> DeleteConfirmDialog(
+            count = diag.count,
+            onDismiss = dialogs::dismissDialog,
+            onConfirm = dialogs::deleteSelected,
+        )
+        is ActiveDialog.TrashInspector -> TrashDialog(
+            items = trashItems,
+            onRestore = dialogs::restoreTrashItem,
+            onPurge = dialogs::purgeTrashItem,
+            onEmptyAll = dialogs::emptyTrash,
+            onDismiss = dialogs::dismissDialog,
+        )
+        is ActiveDialog.Conflict -> ConflictDialog(
+            existingPath = diag.existingPath,
+            onReplace = diag.onReplace,
+            onKeepBoth = diag.onKeepBoth,
+            onCancel = diag.onCancel,
+        )
+        is ActiveDialog.TransferQueue -> {
+            val items = model.transferController?.getAllActiveItems() ?: emptyList()
+            val isPaused = transferProgress.isPaused
+            TransferQueueSheet(
+                items = items,
+                isPaused = isPaused,
+                onPauseResumeAll = {
+                    if (isPaused) model.transferController?.resumeQueue()
+                    else model.transferController?.pauseQueue()
+                },
+                onRetryItem = { itemId ->
+                    model.transferController?.retryFailedItem(itemId)
+                },
+                onDismiss = dialogs::dismissDialog,
+            )
+        }
+        is ActiveDialog.Properties -> PropertiesDialog(
+            state = propertiesUiState,
+            onDismiss = dialogs::dismissDialog,
+        )
+        is ActiveDialog.ArchiveCreate -> ArchiveCreateDialog(
+            state = archiveUiState,
+            onNameChange = { model.archiveController?.updateCreateName(it) },
+            onSelectFormat = { model.archiveController?.selectCreateFormat(it) },
+            onSelectLevel = { model.archiveController?.selectCreateLevel(it) },
+            onConfirm = { model.archiveController?.confirmCreate(onSuccess = model::reload) },
+            onCancel = dialogs::dismissDialog,
+        )
+        is ActiveDialog.ArchiveExtract -> ArchiveExtractDialog(
+            state = archiveUiState,
+            onDestChange = { model.archiveController?.updateExtractDest(it) },
+            onConfirm = { model.archiveController?.confirmExtract(onSuccess = model::reload) },
+            onCancel = dialogs::dismissDialog,
+        )
+        is ActiveDialog.ArchiveViewer -> ArchiveViewerDialog(
+            state = archiveUiState,
+            onExtractAll = { dialogs.showArchiveExtractDialog(archiveUiState.viewerArchivePath) },
+            onDismiss = dialogs::dismissDialog,
+        )
+        is ActiveDialog.ImageViewer -> {
+            model.imageViewerController?.let { c ->
+                val imgState by c.state.collectAsState()
+                ImageViewerDialog(state = imgState, controller = c, onDismiss = dialogs::dismissDialog)
+            }
+        }
+        null -> {}
+    }
+
+    conflictPrompt?.let { prompt ->
+        TransferConflictDialog(
+            item = prompt.item,
+            onResolve = { res, applyToAll -> prompt.onResolve(res, applyToAll) },
+            onDismiss = { prompt.onResolve(TransferConflictResolution.SKIP, false) },
+        )
+    }
+}

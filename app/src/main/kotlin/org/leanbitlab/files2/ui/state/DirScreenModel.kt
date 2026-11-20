@@ -15,7 +15,6 @@ import org.leanbitlab.files2.data.repo.MetadataRepository
 import org.leanbitlab.files2.data.repo.PropertiesRepository
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.generated.StorageMode
-import org.leanbitlab.files2.data.model.ImageFileItem
 import org.leanbitlab.files2.host.DirSnapshot
 import org.leanbitlab.files2.host.FileBridge
 import java.io.File
@@ -33,7 +32,10 @@ class DirScreenModel(
     private val _state = MutableStateFlow(DirUiState())
     val state: StateFlow<DirUiState> = _state.asStateFlow()
 
-    val dirPrefsStore = DirPrefsStore(metaRepo)
+    private val rowCache = LruCache<Long, DecodedRow>(512)
+    val sortFilterController = SortFilterController(bridge, metaRepo, scope, _state, rowCache, ::reload)
+    val dirPrefsStore get() = sortFilterController.dirPrefsStore
+
     val tabsController = TabsController(metaRepo, (externalRootDir ?: appFilesDir).absolutePath)
     val trashController = TrashController(bridge, metaRepo, scope)
     val clipboardController = ClipboardController(bridge, scope, _state, ::loadPath)
@@ -46,17 +48,19 @@ class DirScreenModel(
     val propertiesController = metaRepo?.let { PropertiesController(PropertiesRepository(bridge, it.fileHashes), scope) }
     val archiveController = archiveRepo?.let { ArchiveController(it, scope) }
     val imageViewerController = context?.let { ImageViewerController(it, scope) }
+    val dialogCoordinator = DialogCoordinator(
+        stateFlow = _state,
+        fileMutationsController = fileMutationsController,
+        trashController = trashController,
+        propertiesController = propertiesController,
+        archiveController = archiveController,
+        imageViewerController = imageViewerController,
+        reloadCallback = ::reload,
+        childPathBytes = ::childPathBytes,
+    )
 
-    private val rowCache = LruCache<Long, DecodedRow>(512)
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
     private var currentPathBytes: ByteArray = rootPathBytes
-
-    private fun currentSortMode(): Int =
-        _state.value.sortField or
-            (if (_state.value.sortDesc) SortSpec.FLAG_DESC else 0) or
-            (if (_state.value.dirsFirst) SortSpec.FLAG_DIRS_FIRST else 0)
-
-    private fun currentFilterFlags(): Int = if (_state.value.showHidden) 0 else 1
 
     fun refreshAccessAndLoad(hasAllFiles: Boolean) {
         val extReadable = externalRootDir != null && externalRootDir.exists() && externalRootDir.canRead()
@@ -95,48 +99,8 @@ class DirScreenModel(
     }
 
     fun reload() = loadPath(currentPathBytes)
-
-    fun toggleHidden() {
-        val nextShow = !_state.value.showHidden
-        _state.value = _state.value.copy(showHidden = nextShow)
-        persistCurrentPrefs()
-        val snap = _state.value.snapshot
-        if (snap != null && !nextShow) applyInPlaceSort(snap) else loadPath(currentPathBytes)
-    }
-
-    fun cycleSort() {
-        val cur = _state.value
-        val (nextField, nextDesc) = when {
-            !cur.sortDesc -> cur.sortField to true
-            cur.sortField == SortSpec.FIELD_NAME -> SortSpec.FIELD_SIZE to false
-            cur.sortField == SortSpec.FIELD_SIZE -> SortSpec.FIELD_MTIME to false
-            cur.sortField == SortSpec.FIELD_MTIME -> SortSpec.FIELD_EXT to false
-            else -> SortSpec.FIELD_NAME to false
-        }
-        _state.value = cur.copy(sortField = nextField, sortDesc = nextDesc)
-        persistCurrentPrefs()
-        val snap = cur.snapshot
-        if (snap != null) applyInPlaceSort(snap) else loadPath(currentPathBytes)
-    }
-
-    private fun persistCurrentPrefs() {
-        val s = _state.value
-        dirPrefsStore.savePrefs(s.currentPathDisplay, s.sortField, s.sortDesc, s.dirsFirst, s.showHidden)
-    }
-
-    private fun applyInPlaceSort(snap: DirSnapshot) {
-        val sortMode = currentSortMode()
-        val filterFlags = currentFilterFlags()
-        scope.launch {
-            val (status, updated) = bridge.sortDir(snap, sortMode, filterFlags)
-            if (status == Errors.OK) {
-                rowCache.evictAll()
-                _state.value = _state.value.copy(snapshot = updated, errorCode = null, errorMessage = null)
-            } else {
-                loadPath(currentPathBytes)
-            }
-        }
-    }
+    fun toggleHidden() = sortFilterController.toggleHidden()
+    fun cycleSort() = sortFilterController.cycleSort()
 
     private fun loadPath(pathBytes: ByteArray) {
         currentPathBytes = pathBytes
@@ -169,8 +133,8 @@ class DirScreenModel(
             errorMessage = null,
         )
         val parentId = pathBytes.contentHashCode().toLong()
-        val sortMode = currentSortMode()
-        val filterFlags = currentFilterFlags()
+        val sortMode = sortFilterController.currentSortMode()
+        val filterFlags = sortFilterController.currentFilterFlags()
         scope.launch {
             val (status, snap) = bridge.listDir(pathBytes, parentId, sortMode, filterFlags)
             if (!currentPathBytes.contentEquals(pathBytes)) return@launch
@@ -199,73 +163,6 @@ class DirScreenModel(
     }
 
     fun clearSelection() { _state.value = _state.value.copy(selectedIds = emptySet()) }
-    fun showNewFolderDialog() = fileMutationsController.showNewFolderDialog()
-    fun showRenameDialog() = fileMutationsController.showRenameDialog()
-    fun showDeleteDialog() = fileMutationsController.showDeleteDialog()
-    fun dismissDialog() {
-        propertiesController?.dismiss()
-        archiveController?.dismiss()
-        imageViewerController?.close()
-        fileMutationsController.dismissDialog()
-    }
-    fun showPropertiesDialog() {
-        val selectedId = _state.value.selectedIds.firstOrNull() ?: return
-        val snap = _state.value.snapshot ?: return
-        val row = (0 until snap.count).firstOrNull { snap.id(it) == selectedId } ?: return
-        val name = snap.displayName(row)
-        val cur = _state.value.currentPathDisplay
-        val path = if (cur == "/") "/$name" else "$cur/$name"
-        propertiesController?.load(path)
-        _state.value = _state.value.copy(activeDialog = ActiveDialog.Properties)
-    }
-    fun showArchiveCreateDialog() {
-        val snap = _state.value.snapshot ?: return
-        val cur = _state.value.currentPathDisplay
-        val paths = (0 until snap.count).filter { _state.value.selectedIds.contains(snap.id(it)) }
-            .map { if (cur == "/") "/${snap.displayName(it)}" else "$cur/${snap.displayName(it)}" }
-        archiveController?.openCreate(paths, cur)
-        _state.value = _state.value.copy(activeDialog = ActiveDialog.ArchiveCreate)
-    }
-    fun showArchiveExtractDialog(archivePath: String) {
-        archiveController?.openExtract(archivePath, _state.value.currentPathDisplay)
-        _state.value = _state.value.copy(activeDialog = ActiveDialog.ArchiveExtract)
-    }
-    fun showArchiveViewerDialog(archivePath: String) {
-        archiveController?.openViewer(archivePath)
-        _state.value = _state.value.copy(activeDialog = ActiveDialog.ArchiveViewer)
-    }
-    fun showImageViewerDialog(path: String) {
-        val snap = _state.value.snapshot ?: return
-        val cur = _state.value.currentPathDisplay
-        val isSaf = cur.startsWith("saf:")
-        val items = (0 until snap.count).map { row ->
-            val name = snap.displayName(row)
-            val fullPath = if (isSaf) "$cur/$name" else if (cur == "/") "/$name" else "$cur/$name"
-            ImageFileItem(snap.id(row), name, fullPath, isSaf)
-        }
-        imageViewerController?.open(path, items)
-        _state.value = _state.value.copy(activeDialog = ActiveDialog.ImageViewer(path))
-    }
-    fun createDirectory(name: String) = fileMutationsController.createDirectory(::childPathBytes, name)
-    fun renameEntry(newName: String) = fileMutationsController.renameEntry(::childPathBytes, newName)
-    fun deleteSelected() = fileMutationsController.deleteSelected(::childPathBytes)
-
-    fun resolveCurrentTrashDir(): File? = fileMutationsController.resolveCurrentTrashDir(_state.value.currentPathDisplay)
-    fun openTrashInspector() {
-        resolveCurrentTrashDir()?.let { trashController.reconcileWithDisk(it) }
-        trashController.loadTrashProjection()
-        _state.value = _state.value.copy(activeDialog = ActiveDialog.TrashInspector)
-    }
-    private fun showConflictDialog(conflictPath: String, resolver: (ConflictResolution) -> Unit) {
-        _state.value = _state.value.copy(
-            activeDialog = ActiveDialog.Conflict(conflictPath, { dismissDialog(); resolver(ConflictResolution.REPLACE) }, { dismissDialog(); resolver(ConflictResolution.KEEP_BOTH) }, { dismissDialog(); resolver(ConflictResolution.CANCEL) })
-        )
-    }
-    fun openTransferQueue() { _state.value = _state.value.copy(activeDialog = ActiveDialog.TransferQueue) }
-    fun restoreTrashItem(id: Long) = resolveCurrentTrashDir()?.let { trashController.restoreItem(id = id, trashDir = it, onConflict = ::showConflictDialog, onRestored = ::reload) }
-    fun undoLastTrash() = resolveCurrentTrashDir()?.let { trashController.undoLastTrash(trashDir = it, onConflict = ::showConflictDialog, onRestored = ::reload) }
-    fun purgeTrashItem(id: Long) = resolveCurrentTrashDir()?.let { trashController.purgeItem(id, it) }
-    fun emptyTrash() = resolveCurrentTrashDir()?.let { trashController.emptyTrash(it) }
     fun copySelected() = clipboardController.copySelected()
     fun cutSelected() = clipboardController.cutSelected()
     fun cancelClipboard() = clipboardController.cancelClipboard()
@@ -293,7 +190,7 @@ class DirScreenModel(
     override fun close() {
         rowCache.evictAll()
         transferController?.close()
-        imageViewerController?.close()
+        dialogCoordinator.close()
         scope.cancel()
     }
 }
