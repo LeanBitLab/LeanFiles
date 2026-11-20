@@ -1,6 +1,7 @@
 package org.leanbitlab.files2.ui.state
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.leanbitlab.files2.data.repo.RenamePlan
 import org.leanbitlab.files2.data.model.ImageFileItem
 import org.leanbitlab.files2.data.model.ImageFormats
 import org.leanbitlab.files2.host.DirSnapshot
@@ -13,6 +14,9 @@ class DialogCoordinator(
     val propertiesController: PropertiesController?,
     val archiveController: ArchiveController?,
     val imageViewerController: ImageViewerController?,
+    val textViewerController: TextViewerController,
+    val analyzerController: AnalyzerController,
+    val grepController: GrepController,
     private val reloadCallback: () -> Unit,
     private val childPathBytes: (ByteArray) -> ByteArray,
 ) {
@@ -24,7 +28,17 @@ class DialogCoordinator(
         propertiesController?.dismiss()
         archiveController?.dismiss()
         imageViewerController?.close()
+        textViewerController.close()
+        analyzerController.close()
+        grepController.close()
         fileMutationsController.dismissDialog()
+    }
+
+    /** Closing a viewer opened from a grep hit returns to the grep results. */
+    fun dismissTextViewer() {
+        if (grepController.state.value.hits.isEmpty()) return dismissDialog()
+        textViewerController.close()
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.Grep)
     }
 
     fun showPropertiesDialog() {
@@ -88,8 +102,29 @@ class DialogCoordinator(
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ImageViewer(path))
     }
 
+    fun showTextViewerDialog(path: String) {
+        textViewerController.open(path)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.TextViewer(path))
+    }
+
+    fun showAnalyzer(path: String) {
+        analyzerController.start(path)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.Analyzer)
+    }
+
+    fun showGrep(path: String) {
+        grepController.start(path)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.Grep)
+    }
+
+    fun openGrepHit(path: String, offset: Long, line: Int) {
+        textViewerController.open(path, offset, line)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.TextViewer(path))
+    }
+
     fun createDirectory(name: String) = fileMutationsController.createDirectory(childPathBytes, name)
     fun renameEntry(newName: String) = fileMutationsController.renameEntry(childPathBytes, newName)
+    fun batchRename(plan: RenamePlan) = fileMutationsController.batchRename(childPathBytes, plan)
     fun deleteSelected() = fileMutationsController.deleteSelected(childPathBytes)
 
     fun resolveCurrentTrashDir(): File? = fileMutationsController.resolveCurrentTrashDir(stateFlow.value.currentPathDisplay)
@@ -130,5 +165,8 @@ class DialogCoordinator(
         propertiesController?.dismiss()
         archiveController?.dismiss()
         imageViewerController?.close()
+        textViewerController.close()
+        analyzerController.close()
+        grepController.close()
     }
 }

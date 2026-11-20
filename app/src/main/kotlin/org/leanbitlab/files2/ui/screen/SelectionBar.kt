@@ -3,27 +3,29 @@ package org.leanbitlab.files2.ui.screen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.ui.icons.ArchiveIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
+import org.leanbitlab.files2.ui.icons.CopyIcon
+import org.leanbitlab.files2.ui.icons.DeleteIcon
+import org.leanbitlab.files2.ui.icons.InfoIcon
+import org.leanbitlab.files2.ui.icons.MoveIcon
+import org.leanbitlab.files2.ui.icons.RenameIcon
+import org.leanbitlab.files2.ui.icons.SelectAllIcon
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -39,44 +41,28 @@ fun SelectionActionBar(
     onDelete: () -> Unit,
     onInfo: () -> Unit = {},
     onArchive: () -> Unit = {},
+    toOtherPane: Boolean = false,
 ) {
     val colors = LocalPaperInkColors.current
-    ColumnBarWrapper {
+    FloatingBar {
+        IconAction(label = "Clear selection", onClick = onClearSelection) { CloseIcon(tint = it, size = 18.dp) }
+        BasicText(
+            text = "$selectedCount",
+            style = PaperInkType.bodyStrong.copy(color = colors.ink),
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surfaceRaised)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 44.dp)
-                        .clickable(onClick = onClearSelection)
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CloseIcon(tint = colors.ink, size = 18.dp)
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                BasicText(
-                    text = "$selectedCount SELECTED",
-                    style = PaperInkType.label.copy(color = colors.ink),
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BarButton(label = "ALL", onClick = onSelectAll)
-                if (selectedCount == 1) {
-                    BarButton(label = "INFO", onClick = onInfo)
-                    BarButton(label = "RENAME", onClick = onRename)
-                }
-                BarButton(label = "COPY", onClick = onCopy)
-                BarButton(label = "MOVE", onClick = onMove)
-                BarButton(label = "ZIP", onClick = onArchive)
-                BarButton(label = "DELETE", filled = true, onClick = onDelete)
-            }
+            IconAction(label = "Select all", onClick = onSelectAll) { SelectAllIcon(tint = it) }
+            if (selectedCount == 1) IconAction(label = "Info", onClick = onInfo) { InfoIcon(tint = it) }
+            IconAction(label = "Rename", onClick = onRename) { RenameIcon(tint = it) }
+            IconAction(label = if (toOtherPane) "Copy to other pane" else "Copy", onClick = onCopy) { CopyIcon(tint = it) }
+            IconAction(label = if (toOtherPane) "Move to other pane" else "Move", onClick = onMove) { MoveIcon(tint = it) }
+            IconAction(label = "Compress", onClick = onArchive) { ArchiveIcon(tint = it) }
+            IconAction(label = "Delete", onClick = onDelete, filled = true) { DeleteIcon(tint = it) }
         }
     }
 }
@@ -90,95 +76,33 @@ fun ClipboardActionBar(
 ) {
     val colors = LocalPaperInkColors.current
     val verb = if (isCut) "MOVE" else "COPY"
-    ColumnBarWrapper {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surfaceRaised)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            BasicText(
-                text = "$itemCount TO $verb",
-                style = PaperInkType.label.copy(color = colors.ink),
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BarButton(label = "CANCEL", onClick = onCancel)
-                Spacer(modifier = Modifier.width(6.dp))
-                BarButton(label = "PASTE HERE", filled = true, onClick = onPaste)
-            }
-        }
+    FloatingBar {
+        IconAction(label = "Cancel", onClick = onCancel) { CloseIcon(tint = it, size = 18.dp) }
+        BasicText(
+            text = "$itemCount TO $verb",
+            style = PaperInkType.label.copy(color = colors.ink),
+            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+        )
+        PillButton(label = "PASTE HERE", filled = true, onClick = onPaste)
+        Spacer(modifier = Modifier.width(4.dp))
     }
 }
 
 @Composable
-fun SearchActionBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClose: () -> Unit,
-) {
-    val colors = LocalPaperInkColors.current
-    val focusRequester = remember { FocusRequester() }
-    ColumnBarWrapper {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surfaceRaised)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 40.dp)
-                    .clickable(onClick = onClose)
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                CloseIcon(tint = colors.ink, size = 18.dp)
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 38.dp)
-                    .border(1.dp, colors.hairline, PaperInkShapes.chip)
-                    .background(colors.bg, PaperInkShapes.chip)
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                    .focusRequester(focusRequester),
-                textStyle = PaperInkType.body.copy(color = colors.ink),
-                cursorBrush = SolidColor(colors.ink),
-                singleLine = true,
-            )
-        }
-    }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-}
-
-@Composable
-private fun ColumnBarWrapper(content: @Composable () -> Unit) {
-    val colors = LocalPaperInkColors.current
-    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.ink))
-    content()
-}
-
-@Composable
-private fun BarButton(label: String, filled: Boolean = false, onClick: () -> Unit) {
+fun PillButton(label: String, filled: Boolean = false, onClick: () -> Unit) {
     val colors = LocalPaperInkColors.current
     val mod = if (filled) {
-        Modifier.background(colors.inverseBg, PaperInkShapes.chip)
+        Modifier.background(colors.inverseBg, PaperInkShapes.pill)
     } else {
-        Modifier.border(1.dp, colors.hairline, PaperInkShapes.chip)
+        Modifier.border(1.dp, colors.hairline, PaperInkShapes.pill)
     }
     Box(
         modifier = Modifier
-            .heightIn(min = 38.dp)
-            .padding(horizontal = 3.dp)
+            .heightIn(min = 40.dp)
+            .clip(PaperInkShapes.pill)
             .then(mod)
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(

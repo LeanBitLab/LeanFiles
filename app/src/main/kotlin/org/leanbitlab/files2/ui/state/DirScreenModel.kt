@@ -48,6 +48,9 @@ class DirScreenModel(
     val propertiesController = metaRepo?.let { PropertiesController(PropertiesRepository(bridge, it.fileHashes), scope) }
     val archiveController = archiveRepo?.let { ArchiveController(it, scope) }
     val imageViewerController = context?.let { ImageViewerController(it, scope) }
+    val textViewerController = TextViewerController(context?.contentResolver, scope)
+    val analyzerController = AnalyzerController(scope)
+    val grepController = GrepController(scope)
     val dialogCoordinator = DialogCoordinator(
         stateFlow = _state,
         fileMutationsController = fileMutationsController,
@@ -55,12 +58,39 @@ class DirScreenModel(
         propertiesController = propertiesController,
         archiveController = archiveController,
         imageViewerController = imageViewerController,
+        textViewerController = textViewerController,
+        analyzerController = analyzerController,
+        grepController = grepController,
         reloadCallback = ::reload,
         childPathBytes = ::childPathBytes,
     )
 
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
     private var currentPathBytes: ByteArray = rootPathBytes
+    val dualPane = DualPaneController(
+        bridge, scope, _state, { rootPathBytes },
+        sortFilterController::currentSortMode, sortFilterController::currentFilterFlags,
+    )
+    private val uiPrefs = context?.getSharedPreferences("lf_ui", android.content.Context.MODE_PRIVATE)
+
+    init {
+        val saved = uiPrefs?.getString(KEY_VIEW_MODE, null)
+        ViewMode.entries.firstOrNull { it.name == saved }?.let { _state.value = _state.value.copy(viewMode = it) }
+    }
+
+    fun cycleViewMode() = setViewMode(ViewMode.entries[(_state.value.viewMode.ordinal + 1) % ViewMode.entries.size])
+
+    /** Pinch step: [denser] moves toward DENSE, otherwise toward GRID; clamps at both ends. */
+    fun stepViewMode(denser: Boolean) {
+        val next = (_state.value.viewMode.ordinal + if (denser) 1 else -1).coerceIn(0, ViewMode.entries.lastIndex)
+        setViewMode(ViewMode.entries[next])
+    }
+
+    private fun setViewMode(mode: ViewMode) {
+        if (mode == _state.value.viewMode) return
+        _state.value = _state.value.copy(viewMode = mode)
+        uiPrefs?.edit()?.putString(KEY_VIEW_MODE, mode.name)?.apply()
+    }
 
     fun refreshAccessAndLoad(hasAllFiles: Boolean) {
         val extReadable = externalRootDir != null && externalRootDir.exists() && externalRootDir.canRead()
@@ -69,19 +99,14 @@ class DirScreenModel(
         val newRootBytes = chosenRoot.absolutePath.encodeToByteArray()
         val rootChanged = !newRootBytes.contentEquals(rootPathBytes)
         rootPathBytes = newRootBytes
-        if (_state.value.snapshot == null || rootChanged) currentPathBytes = newRootBytes
+        // A pending load (e.g. an open_path intent on cold start) keeps its target; only a failed one falls back to root.
+        val failed = _state.value.snapshot == null && !_state.value.isLoading
+        if (failed || rootChanged) currentPathBytes = newRootBytes
         _state.value = _state.value.copy(storageMode = mode, hasAllFilesAccess = hasAllFiles)
         loadPath(currentPathBytes)
     }
 
-    private fun childPathBytes(childRaw: ByteArray): ByteArray {
-        val sep = if (currentPathBytes.isNotEmpty() && currentPathBytes.last() == '/'.code.toByte()) ByteArray(0) else byteArrayOf('/'.code.toByte())
-        val next = ByteArray(currentPathBytes.size + sep.size + childRaw.size)
-        currentPathBytes.copyInto(next, 0)
-        sep.copyInto(next, currentPathBytes.size)
-        childRaw.copyInto(next, currentPathBytes.size + sep.size)
-        return next
-    }
+    private fun childPathBytes(childRaw: ByteArray): ByteArray = joinPath(currentPathBytes, childRaw)
 
     fun openDirectory(row: Int) {
         val snap = _state.value.snapshot ?: return
@@ -98,9 +123,20 @@ class DirScreenModel(
         return true
     }
 
-    fun reload() = loadPath(currentPathBytes)
+    fun reload() {
+        loadPath(currentPathBytes)
+        dualPane.reload()
+    }
+
+    fun setDualPane(on: Boolean) = dualPane.setEnabled(on, currentPathBytes)
+    fun focusOtherPane() { dualPane.swap(currentPathBytes)?.let(::loadPath) }
+
+    /** F5 (copy) / F6 (move) to the other pane; false when not in dual mode or nothing is selected. */
+    fun transferToOtherPane(isCut: Boolean): Boolean = dualPane.transferSelected(isCut, currentPathBytes, ::reload)
+
     fun toggleHidden() = sortFilterController.toggleHidden()
     fun cycleSort() = sortFilterController.cycleSort()
+    fun setSort(field: Int, desc: Boolean) = sortFilterController.setSort(field, desc)
 
     private fun loadPath(pathBytes: ByteArray) {
         currentPathBytes = pathBytes
@@ -192,5 +228,9 @@ class DirScreenModel(
         transferController?.close()
         dialogCoordinator.close()
         scope.cancel()
+    }
+
+    private companion object {
+        const val KEY_VIEW_MODE = "view_mode"
     }
 }

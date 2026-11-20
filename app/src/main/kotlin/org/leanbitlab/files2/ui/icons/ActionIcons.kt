@@ -1,0 +1,89 @@
+package org.leanbitlab.files2.ui.icons
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+// Monoline action icons on the same 24-unit grid and stroke as MonolineIcons.kt.
+
+private fun DrawScope.sx(x: Float): Float = (x / 24f) * size.width
+private fun DrawScope.sy(y: Float): Float = (y / 24f) * size.height
+
+/** Strokes a polyline given as x,y pairs on the 24-unit grid. */
+private fun DrawScope.poly(tint: Color, closed: Boolean, vararg pts: Float) {
+    val path = Path()
+    path.moveTo(sx(pts[0]), sy(pts[1]))
+    var i = 2
+    while (i + 1 < pts.size) {
+        path.lineTo(sx(pts[i]), sy(pts[i + 1]))
+        i += 2
+    }
+    if (closed) path.close()
+    val sw = (size.minDimension / 24f) * 1.5f
+    drawPath(path, tint, style = Stroke(width = sw, cap = StrokeCap.Square, join = StrokeJoin.Miter))
+}
+
+private fun DrawScope.line(tint: Color, x1: Float, y1: Float, x2: Float, y2: Float) {
+    val sw = (size.minDimension / 24f) * 1.5f
+    drawLine(tint, Offset(sx(x1), sy(y1)), Offset(sx(x2), sy(y2)), strokeWidth = sw, cap = StrokeCap.Square)
+}
+
+@Composable
+fun PlusIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        line(tint, 12f, 5f, 12f, 19f)
+        line(tint, 5f, 12f, 19f, 12f)
+    }
+}
+
+@Composable
+fun CopyIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        poly(tint, true, 4f, 8f, 16f, 8f, 16f, 20f, 4f, 20f)
+        poly(tint, false, 8f, 8f, 8f, 4f, 20f, 4f, 20f, 16f, 16f, 16f)
+    }
+}
+
+@Composable
+fun MoveIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        line(tint, 4f, 12f, 16f, 12f)
+        poly(tint, false, 12f, 8f, 16f, 12f, 12f, 16f)
+        line(tint, 20f, 5f, 20f, 19f)
+    }
+}
+
+@Composable
+fun RenameIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        poly(tint, true, 5f, 19f, 5f, 15f, 15f, 5f, 19f, 9f, 9f, 19f)
+        line(tint, 12.5f, 7.5f, 16.5f, 11.5f)
+    }
+}
+
+@Composable
+fun ArchiveIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        poly(tint, true, 3f, 4f, 21f, 4f, 21f, 9f, 3f, 9f)
+        poly(tint, false, 5f, 9f, 5f, 20f, 19f, 20f, 19f, 9f)
+        line(tint, 10f, 13f, 14f, 13f)
+    }
+}
+
+@Composable
+fun SelectAllIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        poly(tint, true, 4f, 4f, 20f, 4f, 20f, 20f, 4f, 20f)
+        poly(tint, false, 8f, 12f, 11f, 15f, 16f, 9f)
+    }
+}

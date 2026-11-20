@@ -1,8 +1,13 @@
 package org.leanbitlab.files2.ui.state
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.leanbitlab.files2.data.repo.RenamePlan
+import org.leanbitlab.files2.data.repo.RenameSource
+import org.leanbitlab.files2.data.repo.RenameStatus
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.generated.StorageMode
 import org.leanbitlab.files2.host.FileBridge
@@ -21,6 +26,17 @@ class FileMutationsController(
     fun showRenameDialog() {
         val snap = stateFlow.value.snapshot ?: return
         val sel = stateFlow.value.selectedIds
+        if (sel.size > 1) {
+            val sources = ArrayList<RenameSource>(sel.size)
+            val existing = HashSet<String>(snap.count * 2)
+            for (r in 0 until snap.count) {
+                val name = snap.displayName(r)
+                existing += name.lowercase()
+                if (sel.contains(snap.id(r))) sources += RenameSource(snap.id(r), name, (snap.entryFlags(r) and EntryFlag.IS_DIR) != 0)
+            }
+            stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.BatchRename(sources, existing))
+            return
+        }
         val row = (0 until snap.count).firstOrNull { sel.contains(snap.id(it)) } ?: return
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.Rename(snap.id(row), snap.displayName(row)))
     }
@@ -53,6 +69,35 @@ class FileMutationsController(
             val (st, _) = bridge.rename(oldBytes, newBytes, 0)
             stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
             if (st == Errors.OK) onReloadPath() else stateFlow.value = stateFlow.value.copy(errorMessage = "RENAME FAILED · ${Errors.nameOf(st)}")
+        }
+    }
+
+    /**
+     * Applies the OK rows of [plan] one by one. The native rename overwrites silently and the listing may
+     * hide dotfiles, so local targets are checked on disk first (case-only renames skip the check).
+     */
+    fun batchRename(childPathBytes: (ByteArray) -> ByteArray, plan: RenamePlan) {
+        if (!plan.canApply) return
+        dismissDialog()
+        val snap = stateFlow.value.snapshot ?: return
+        val rowById = (0 until snap.count).associateBy { snap.id(it) }
+        val isSaf = stateFlow.value.currentPathDisplay.startsWith("saf:")
+        val ops = plan.items.filter { it.status == RenameStatus.OK }.mapNotNull { p ->
+            rowById[p.id]?.let { row -> Triple(childPathBytes(snap.rawNameBytes(row)), childPathBytes(p.newName.encodeToByteArray()), p) }
+        }
+        stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
+        scope.launch {
+            var failed = 0
+            var lastError = "EXISTS"
+            for ((oldBytes, newBytes, p) in ops) {
+                val caseOnly = p.newName.equals(p.oldName, ignoreCase = true)
+                val clash = !isSaf && !caseOnly && withContext(Dispatchers.IO) { File(newBytes.decodeToString()).exists() }
+                if (clash) { failed++; lastError = "EXISTS"; continue }
+                val (st, _) = bridge.rename(oldBytes, newBytes, 0)
+                if (st != Errors.OK) { failed++; lastError = Errors.nameOf(st) }
+            }
+            if (failed == 0) onReloadPath()
+            else stateFlow.value = stateFlow.value.copy(errorMessage = "RENAME FAILED · $failed OF ${ops.size} · $lastError")
         }
     }
 

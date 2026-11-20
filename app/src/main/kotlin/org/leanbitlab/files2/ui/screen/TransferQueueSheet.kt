@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -65,7 +66,8 @@ fun TransferQueueSheet(
                 .clickable(enabled = false, onClick = {})
                 .clip(PaperInkShapes.sheetTop)
                 .background(colors.bg)
-                .border(1.dp, colors.hairline, PaperInkShapes.sheetTop),
+                .border(1.dp, colors.hairline, PaperInkShapes.sheetTop)
+                .navigationBarsPadding(),
         ) {
             // Header
             Row(

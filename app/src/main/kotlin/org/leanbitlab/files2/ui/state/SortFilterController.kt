@@ -45,7 +45,13 @@ class SortFilterController(
             cur.sortField == SortSpec.FIELD_MTIME -> SortSpec.FIELD_EXT to false
             else -> SortSpec.FIELD_NAME to false
         }
-        stateFlow.value = cur.copy(sortField = nextField, sortDesc = nextDesc)
+        setSort(nextField, nextDesc)
+    }
+
+    fun setSort(field: Int, desc: Boolean) {
+        val cur = stateFlow.value
+        if (cur.sortField == field && cur.sortDesc == desc) return
+        stateFlow.value = cur.copy(sortField = field, sortDesc = desc)
         persistCurrentPrefs()
         val snap = cur.snapshot
         if (snap != null) applyInPlaceSort(snap) else reloadPath()

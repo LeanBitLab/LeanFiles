@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -20,6 +21,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.leanbitlab.files2.generated.Capabilities
 import org.leanbitlab.files2.generated.StorageMode
+import org.leanbitlab.files2.host.AppShortcuts
 import org.leanbitlab.files2.host.BridgeClient
 import org.leanbitlab.files2.ui.screen.DirectoryScreen
 import org.leanbitlab.files2.ui.state.DirScreenModel
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         screenModel.refreshAccessAndLoad(hasStorageAccess())
+        AppShortcuts.publish(this, Environment.getExternalStorageDirectory().path)
         lifecycleScope.launch {
             val echoReply = bridgeClient.echo(byteArrayOf(1, 2, 3, 4))
             val statsReply = bridgeClient.stats()
@@ -115,6 +118,18 @@ class MainActivity : ComponentActivity() {
         val path = intent?.getStringExtra("open_image") ?: intent?.data?.path
         if (path != null) {
             screenModel.dialogCoordinator.showImageViewerDialog(path)
+        }
+        intent?.getStringExtra("open_text")?.let { screenModel.dialogCoordinator.showTextViewerDialog(it) }
+        intent?.getStringExtra("open_external")?.let { org.leanbitlab.files2.host.ExternalOpener.open(this, it) }
+        intent?.getStringExtra(AppShortcuts.EXTRA_PATH)?.let { target ->
+            when (intent.getStringExtra(AppShortcuts.EXTRA_TOOL)) {
+                AppShortcuts.TOOL_ANALYZE -> screenModel.dialogCoordinator.showAnalyzer(target)
+                AppShortcuts.TOOL_GREP -> screenModel.dialogCoordinator.showGrep(target)
+                else -> {
+                    screenModel.dialogCoordinator.dismissDialog()
+                    screenModel.navigateToPath(target)
+                }
+            }
         }
         when (intent?.getStringExtra("viewer_action")) {
             "next" -> screenModel.imageViewerController?.next()
@@ -161,6 +176,16 @@ class MainActivity : ComponentActivity() {
         if (current != null && current.isDirectory && current.canWrite()) return current
         val external = Environment.getExternalStorageDirectory()
         return if (external.canWrite()) external else filesDir
+    }
+
+    /** Hardware keyboard, dual pane only: F5 copies and F6 moves the selection to the other pane. */
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val handled = when (keyCode) {
+            KeyEvent.KEYCODE_F5 -> screenModel.transferToOtherPane(isCut = false)
+            KeyEvent.KEYCODE_F6 -> screenModel.transferToOtherPane(isCut = true)
+            else -> false
+        }
+        return handled || super.onKeyUp(keyCode, event)
     }
 
     override fun onResume() {

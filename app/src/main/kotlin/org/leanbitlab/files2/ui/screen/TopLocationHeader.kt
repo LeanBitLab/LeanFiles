@@ -12,14 +12,32 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.data.model.TabItem
 import org.leanbitlab.files2.generated.StorageMode
+import org.leanbitlab.files2.ui.icons.CloseIcon
+import org.leanbitlab.files2.ui.icons.MenuIcon
+import org.leanbitlab.files2.ui.icons.PlusIcon
+import org.leanbitlab.files2.ui.icons.SearchIcon
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
@@ -29,13 +47,15 @@ import org.leanbitlab.files2.ui.theme.PaperInkType
 fun TopLocationHeader(
     state: DirUiState,
     onRequestStorageAccess: () -> Unit,
-    onOpenTrash: () -> Unit = {},
     onOpenDrawer: () -> Unit = {},
-    tabs: List<org.leanbitlab.files2.data.model.TabItem> = emptyList(),
+    tabs: List<TabItem> = emptyList(),
     activeTabIndex: Int = 0,
     onSelectTab: (Int) -> Unit = {},
     onCloseTab: (Int) -> Unit = {},
-    onCycleSort: () -> Unit = {},
+    onNewTab: () -> Unit = {},
+    onOpenSearch: () -> Unit = {},
+    onSearchQueryChange: (String) -> Unit = {},
+    onCloseSearch: () -> Unit = {},
 ) {
     val colors = LocalPaperInkColors.current
     val modeLabel = when (state.storageMode) {
@@ -43,98 +63,57 @@ fun TopLocationHeader(
         StorageMode.SAF_TREE -> "SAF TREE"
         StorageMode.APP_SCOPED -> "APP SCOPED"
     }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.bg)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val titleText = if (state.isSearchActive) "SEARCH" else (state.breadcrumbs.lastOrNull()?.label ?: "LEANFILES2")
+    Column(modifier = Modifier.fillMaxWidth().background(colors.bg).padding(horizontal = 4.dp, vertical = 4.dp)) {
+        Row(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (state.isSearchActive) {
+                IconAction(label = "Close search", onClick = onCloseSearch) { CloseIcon(tint = it, size = 18.dp) }
+                HeaderSearchField(state.searchQuery, onSearchQueryChange, Modifier.weight(1f))
+                Spacer(modifier = Modifier.width(8.dp))
+            } else {
+                IconAction(label = "Menu", onClick = onOpenDrawer) { MenuIcon(tint = it) }
+                BasicText(
+                    state.breadcrumbs.lastOrNull()?.label ?: "LEANFILES2",
+                    style = PaperInkType.title.copy(color = colors.ink),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                )
+                IconAction(label = "Search", onClick = onOpenSearch) { SearchIcon(tint = it, size = 18.dp) }
+                IconAction(label = "New tab", onClick = onNewTab) { PlusIcon(tint = it) }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText(
-                titleText,
-                style = PaperInkType.title.copy(color = colors.ink),
+                "${state.snapshot?.count ?: 0} ITEMS · ${state.currentPathDisplay}",
+                style = PaperInkType.meta.copy(color = colors.inkMuted),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClick = onOpenDrawer)
+                modifier = Modifier.weight(1f),
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             BasicText(
                 modeLabel,
                 style = PaperInkType.label.copy(color = colors.inkMuted),
                 modifier = Modifier
-                    .border(1.dp, colors.hairline, PaperInkShapes.chip)
-                    .padding(horizontal = 6.dp, vertical = 3.dp)
+                    .border(1.dp, colors.hairline, PaperInkShapes.pill)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
-        Spacer(modifier = Modifier.height(4.dp))
-        BasicText(
-            "${state.snapshot?.count ?: 0} ITEMS · ${state.currentPathDisplay}",
-            style = PaperInkType.meta.copy(color = colors.inkMuted),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
         if (tabs.size > 1) {
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                androidx.compose.foundation.lazy.LazyRow(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    items(tabs.size) { idx ->
-                        val tab = tabs[idx]
-                        val isActive = idx == activeTabIndex
-                        val bg = if (isActive) colors.inverseBg else colors.surface
-                        val ink = if (isActive) colors.inverseInk else colors.ink
-                        Row(
-                            modifier = Modifier
-                                .border(1.dp, colors.hairline, PaperInkShapes.chip)
-                                .background(bg, PaperInkShapes.chip)
-                                .clickable { onSelectTab(idx) }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            BasicText(tab.displayName, style = PaperInkType.label.copy(color = ink))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            BasicText(
-                                "x",
-                                style = PaperInkType.meta.copy(color = ink),
-                                modifier = Modifier.clickable { onCloseTab(idx) }
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                BasicText(
-                    org.leanbitlab.files2.ui.state.SortSpec.labelFor(state.sortField, state.sortDesc),
-                    style = PaperInkType.label.copy(color = colors.ink),
-                    modifier = Modifier
-                        .border(1.dp, colors.hairline, PaperInkShapes.chip)
-                        .clickable(onClick = onCycleSort)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
+            TabStrip(tabs, activeTabIndex, onSelectTab, onCloseTab)
         }
         if (!state.hasAllFilesAccess) {
             Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier
+                    .padding(horizontal = 8.dp)
                     .fillMaxWidth()
                     .background(colors.surface, PaperInkShapes.dialog)
                     .border(1.dp, colors.hairline, PaperInkShapes.dialog)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     BasicText("LIMITED STORAGE SCOPE", style = PaperInkType.label.copy(color = colors.ink))
@@ -144,8 +123,77 @@ fun TopLocationHeader(
                 InkButton(label = "GRANT", filled = true, onClick = onRequestStorageAccess)
             }
         }
+        Spacer(modifier = Modifier.height(6.dp))
     }
     Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
+}
+
+@Composable
+private fun TabStrip(tabs: List<TabItem>, activeTabIndex: Int, onSelectTab: (Int) -> Unit, onCloseTab: (Int) -> Unit) {
+    val colors = LocalPaperInkColors.current
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(tabs.size) { idx ->
+            val isActive = idx == activeTabIndex
+            val ink = if (isActive) colors.inverseInk else colors.ink
+            Row(
+                modifier = Modifier
+                    .clip(PaperInkShapes.pill)
+                    .background(if (isActive) colors.inverseBg else colors.surface)
+                    .border(1.dp, colors.hairline, PaperInkShapes.pill)
+                    .clickable { onSelectTab(idx) }
+                    .padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(tabs[idx].displayName, style = PaperInkType.label.copy(color = ink))
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clickable { onCloseTab(idx) }
+                        .semantics { contentDescription = "Close tab" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CloseIcon(tint = ink, size = 12.dp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderSearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier) {
+    val colors = LocalPaperInkColors.current
+    val focusRequester = remember { FocusRequester() }
+    BasicTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = modifier.focusRequester(focusRequester),
+        textStyle = PaperInkType.body.copy(color = colors.ink),
+        cursorBrush = SolidColor(colors.ink),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+        decorationBox = { inner ->
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .background(colors.surface, PaperInkShapes.pill)
+                    .border(1.dp, colors.hairline, PaperInkShapes.pill)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SearchIcon(tint = colors.inkMuted, size = 16.dp)
+                Spacer(modifier = Modifier.width(10.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) BasicText("Search this folder", style = PaperInkType.body.copy(color = colors.inkFaint))
+                    inner()
+                }
+            }
+        },
+    )
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
 }
 
 @Composable
@@ -155,10 +203,11 @@ fun InkButton(label: String, filled: Boolean = true, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .heightIn(min = 48.dp)
+            .clip(PaperInkShapes.button)
             .then(mod)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         BasicText(label, style = PaperInkType.label.copy(color = if (filled) colors.inverseInk else colors.ink))
     }

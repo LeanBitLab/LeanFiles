@@ -5,15 +5,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.leanbitlab.files2.ui.dialogs.AnalyzerDialog
 import org.leanbitlab.files2.ui.dialogs.ArchiveCreateDialog
 import org.leanbitlab.files2.ui.dialogs.ArchiveExtractDialog
 import org.leanbitlab.files2.ui.dialogs.ArchiveViewerDialog
+import org.leanbitlab.files2.ui.dialogs.BatchRenameDialog
 import org.leanbitlab.files2.ui.dialogs.ConflictDialog
 import org.leanbitlab.files2.ui.dialogs.DeleteConfirmDialog
+import org.leanbitlab.files2.ui.dialogs.GrepDialog
 import org.leanbitlab.files2.ui.dialogs.ImageViewerDialog
 import org.leanbitlab.files2.ui.dialogs.NewFolderDialog
 import org.leanbitlab.files2.ui.dialogs.PropertiesDialog
 import org.leanbitlab.files2.ui.dialogs.RenameDialog
+import org.leanbitlab.files2.ui.dialogs.TextViewerDialog
 import org.leanbitlab.files2.ui.dialogs.TransferConflictDialog
 import org.leanbitlab.files2.ui.dialogs.TrashDialog
 import org.leanbitlab.files2.ui.state.ActiveDialog
@@ -45,6 +49,12 @@ fun DirectoryDialogHost(
             initialName = diag.currentName,
             onDismiss = dialogs::dismissDialog,
             onConfirm = dialogs::renameEntry,
+        )
+        is ActiveDialog.BatchRename -> BatchRenameDialog(
+            sources = diag.sources,
+            existingLower = diag.existingLower,
+            onDismiss = dialogs::dismissDialog,
+            onConfirm = dialogs::batchRename,
         )
         is ActiveDialog.Delete -> DeleteConfirmDialog(
             count = diag.count,
@@ -108,6 +118,34 @@ fun DirectoryDialogHost(
                 val imgState by c.state.collectAsState()
                 ImageViewerDialog(state = imgState, controller = c, onDismiss = dialogs::dismissDialog)
             }
+        }
+        is ActiveDialog.TextViewer -> {
+            val c = model.textViewerController
+            val textState by c.state.collectAsState()
+            TextViewerDialog(state = textState, controller = c, onDismiss = dialogs::dismissTextViewer)
+        }
+        ActiveDialog.Grep -> {
+            val c = model.grepController
+            val grepState by c.state.collectAsState()
+            GrepDialog(
+                state = grepState,
+                controller = c,
+                onOpenHit = { hit -> dialogs.openGrepHit(hit.path, hit.offset, hit.line) },
+                onDismiss = dialogs::dismissDialog,
+            )
+        }
+        ActiveDialog.Analyzer -> {
+            val c = model.analyzerController
+            val analyzerState by c.state.collectAsState()
+            AnalyzerDialog(
+                state = analyzerState,
+                controller = c,
+                onReveal = { path ->
+                    dialogs.dismissDialog()
+                    model.navigateToPath(path.substringBeforeLast('/').ifEmpty { "/" })
+                },
+                onDismiss = dialogs::dismissDialog,
+            )
         }
         null -> {}
     }

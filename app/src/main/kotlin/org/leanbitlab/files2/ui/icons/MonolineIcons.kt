@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -91,6 +92,22 @@ fun SortIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
         drawLine(tint, Offset(sx(4f), sy(7f)), Offset(sx(20f), sy(7f)), strokeWidth = sw)
         drawLine(tint, Offset(sx(4f), sy(12f)), Offset(sx(15f), sy(12f)), strokeWidth = sw)
         drawLine(tint, Offset(sx(4f), sy(17f)), Offset(sx(10f), sy(17f)), strokeWidth = sw)
+    }
+}
+
+/** View mode glyph: a 2x2 grid, or [lines] equal rows (3 list, 4 compact, 5 dense). */
+@Composable
+fun ViewModeIcon(tint: Color, grid: Boolean, lines: Int, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = strokeWidthPx()
+        if (grid) {
+            for (x in floatArrayOf(4f, 13f)) for (y in floatArrayOf(4f, 13f)) {
+                drawRect(tint, Offset(sx(x), sy(y)), Size(sx(7f), sy(7f)), style = Stroke(width = sw))
+            }
+        } else {
+            val step = 14f / (lines - 1).coerceAtLeast(1)
+            for (i in 0 until lines) drawLine(tint, Offset(sx(4f), sy(5f + i * step)), Offset(sx(20f), sy(5f + i * step)), strokeWidth = sw)
+        }
     }
 }
 

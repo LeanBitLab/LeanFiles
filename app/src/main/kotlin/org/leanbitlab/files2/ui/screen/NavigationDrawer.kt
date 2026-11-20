@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -32,10 +34,13 @@ import org.leanbitlab.files2.data.model.TabItem
 import org.leanbitlab.files2.ui.icons.BookmarkIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
+import org.leanbitlab.files2.ui.icons.SearchIcon
 import org.leanbitlab.files2.ui.icons.StorageIcon
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
+
+private val DrawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
 
 @Composable
 fun NavigationDrawer(
@@ -49,6 +54,8 @@ fun NavigationDrawer(
     onCloseTab: (Int) -> Unit,
     onNewTab: () -> Unit,
     onOpenTrash: () -> Unit,
+    onAnalyze: () -> Unit,
+    onFindInFiles: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -67,8 +74,9 @@ fun NavigationDrawer(
                 .fillMaxHeight()
                 .widthIn(max = 320.dp)
                 .fillMaxWidth(0.82f)
-                .background(colors.surface)
-                .border(1.dp, colors.hairline)
+                .background(colors.surface, DrawerShape)
+                .border(1.dp, colors.hairline, DrawerShape)
+                .safeDrawingPadding()
                 .verticalScroll(scrollState)
         ) {
             Row(
@@ -141,6 +149,22 @@ fun NavigationDrawer(
                 isSelected = false,
                 leading = { DeleteIcon(tint = colors.ink, size = 18.dp) },
                 onClick = { onOpenTrash(); onClose() }
+            )
+            DrawerItemRow(
+                label = "ANALYZE STORAGE",
+                subtext = "Sizes, types & duplicates here",
+                isSelected = false,
+                enabled = !currentPath.startsWith("saf:"),
+                leading = { StorageIcon(tint = colors.ink, size = 18.dp) },
+                onClick = { onAnalyze(); onClose() }
+            )
+            DrawerItemRow(
+                label = "FIND IN FILES",
+                subtext = "Search text inside files here",
+                isSelected = false,
+                enabled = !currentPath.startsWith("saf:"),
+                leading = { SearchIcon(tint = colors.ink, size = 18.dp) },
+                onClick = { onFindInFiles(); onClose() }
             )
             Spacer(modifier = Modifier.weight(1f))
             HairlineDivider()

@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -17,12 +17,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import org.leanbitlab.files2.data.model.ArchiveFormat
-import org.leanbitlab.files2.data.model.ImageFormats
 import org.leanbitlab.files2.ui.state.DirScreenModel
-import org.leanbitlab.files2.ui.state.EntryFlag
 import org.leanbitlab.files2.ui.state.TransferAccessibilityAnnouncer
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -40,7 +38,11 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
     val conflictPrompt by model.transferConflictPrompt.collectAsState()
     val colors = LocalPaperInkColors.current
     val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     val isSelecting = state.selectedIds.isNotEmpty()
+    // Two panes on tablets, foldables and phone landscape (PLAN: WindowSizeClass >= Medium or landscape).
+    val isDual = LocalConfiguration.current.screenWidthDp >= DUAL_PANE_MIN_WIDTH_DP
+    LaunchedEffect(isDual) { model.setDualPane(isDual) }
 
     if (transferProgress.isRunning || transferProgress.isPaused) {
         val view = LocalView.current
@@ -71,53 +73,31 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
             TopLocationHeader(
                 state = state,
                 onRequestStorageAccess = onRequestStorageAccess,
-                onOpenTrash = model.dialogCoordinator::openTrashInspector,
                 onOpenDrawer = model::openDrawer,
                 tabs = tabs,
                 activeTabIndex = activeTabIndex,
                 onSelectTab = model::selectTab,
                 onCloseTab = model::closeTab,
-                onCycleSort = model::cycleSort,
+                onNewTab = model::openNewTab,
+                onOpenSearch = model::openSearch,
+                onSearchQueryChange = model::updateSearchQuery,
+                onCloseSearch = model::closeSearch,
             )
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                val snap = state.snapshot
-                when {
-                    state.errorMessage != null -> ErrorPanel(message = state.errorMessage!!, onRetry = model::reload)
-                    snap != null && snap.count > 0 -> {
-                        val permRev = snap.permRev
-                        LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
-                            items(
-                                count = snap.count,
-                                key = { row -> snap.id(row) },
-                                contentType = { row -> if ((snap.entryFlags(row) and EntryFlag.IS_DIR) != 0) 0 else 1 },
-                            ) { row ->
-                                val item = model.rowFor(row, snap)
-                                DirectoryRow(
-                                    item = item,
-                                    permRev = permRev,
-                                    isSelected = state.selectedIds.contains(item.id),
-                                    onClick = {
-                                        if (isSelecting) model.toggleSelect(item.id)
-                                        else if (item.isDir) model.openDirectory(row)
-                                        else if (ArchiveFormat.fromPath(item.name) != null) {
-                                            val cur = state.currentPathDisplay
-                                            model.dialogCoordinator.showArchiveViewerDialog(if (cur == "/") "/${item.name}" else "$cur/${item.name}")
-                                        } else if (ImageFormats.isImageFilename(item.name)) {
-                                            val cur = state.currentPathDisplay
-                                            model.dialogCoordinator.showImageViewerDialog(if (cur == "/") "/${item.name}" else "$cur/${item.name}")
-                                        }
-                                    },
-                                    onLongClick = { model.toggleSelect(item.id) },
-                                )
-                            }
+                val body: @Composable () -> Unit = {
+                    val snap = state.snapshot
+                    val error = state.errorMessage
+                    when {
+                        error != null -> ErrorPanel(message = error, onRetry = model::reload)
+                        snap != null && snap.count > 0 -> DirectoryListing(model, state, snap, listState, gridState)
+                        !state.isLoading -> EmptyPanel(showHidden = state.showHidden, onShowHidden = model::toggleHidden)
+                        else -> Box(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+                            BasicText("READING DIRECTORY", style = PaperInkType.label.copy(color = colors.inkMuted))
                         }
                     }
-                    !state.isLoading -> EmptyPanel(showHidden = state.showHidden, onShowHidden = model::toggleHidden)
-                    else -> Box(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-                        BasicText("READING DIRECTORY", style = PaperInkType.label.copy(color = colors.inkMuted))
-                    }
                 }
+                if (isDual) DualPaneBody(model, state.breadcrumbs, body) else body()
             }
 
             undoState?.let { uState ->
@@ -138,26 +118,24 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 )
             }
 
+            val clip = state.clipboard
             when {
                 isSelecting -> SelectionActionBar(
                     selectedCount = state.selectedIds.size,
                     onClearSelection = model::clearSelection,
                     onSelectAll = model::selectAll,
                     onRename = model.dialogCoordinator::showRenameDialog,
-                    onCopy = model::copySelected,
-                    onMove = model::cutSelected,
+                    onCopy = { if (isDual) model.transferToOtherPane(isCut = false) else model.copySelected() },
+                    onMove = { if (isDual) model.transferToOtherPane(isCut = true) else model.cutSelected() },
+                    toOtherPane = isDual,
                     onDelete = model.dialogCoordinator::showDeleteDialog,
                     onInfo = model.dialogCoordinator::showPropertiesDialog,
                     onArchive = model.dialogCoordinator::showArchiveCreateDialog,
                 )
-                state.isSearchActive -> SearchActionBar(
-                    query = state.searchQuery,
-                    onQueryChange = model::updateSearchQuery,
-                    onClose = model::closeSearch,
-                )
-                state.clipboard != null -> ClipboardActionBar(
-                    itemCount = state.clipboard!!.items.size,
-                    isCut = state.clipboard!!.isCut,
+                state.isSearchActive -> Unit
+                clip != null -> ClipboardActionBar(
+                    itemCount = clip.items.size,
+                    isCut = clip.isCut,
                     onPaste = model::pasteClipboard,
                     onCancel = model::cancelClipboard,
                 )
@@ -166,9 +144,9 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                     onNavigateUp = { model.navigateUp() },
                     onSelectCrumb = model::navigateToCrumb,
                     onToggleHidden = model::toggleHidden,
-                    onCycleSort = model::cycleSort,
+                    onSetSort = model::setSort,
+                    onCycleViewMode = model::cycleViewMode,
                     onNewFolder = model.dialogCoordinator::showNewFolderDialog,
-                    onOpenSearch = model::openSearch,
                 )
             }
         }
@@ -191,8 +169,12 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 onCloseTab = model::closeTab,
                 onNewTab = model::openNewTab,
                 onOpenTrash = model.dialogCoordinator::openTrashInspector,
+                onAnalyze = { model.dialogCoordinator.showAnalyzer(state.currentPathDisplay) },
+                onFindInFiles = { model.dialogCoordinator.showGrep(state.currentPathDisplay) },
                 onClose = model::closeDrawer,
             )
         }
     }
 }
+
+private const val DUAL_PANE_MIN_WIDTH_DP = 600

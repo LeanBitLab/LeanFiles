@@ -175,6 +175,8 @@ class NavigationDrawerTest {
                     onCloseTab = onCloseTab,
                     onNewTab = onNewTab,
                     onOpenTrash = onOpenTrash,
+                    onAnalyze = {},
+                    onFindInFiles = {},
                     onClose = onClose,
                 )
             }

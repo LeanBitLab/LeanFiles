@@ -1,6 +1,7 @@
 package org.leanbitlab.files2.ui.state
 
 import androidx.compose.runtime.Immutable
+import org.leanbitlab.files2.data.repo.RenameSource
 import org.leanbitlab.files2.generated.StorageMode
 import org.leanbitlab.files2.host.DirSnapshot
 
@@ -29,6 +30,9 @@ object SortSpec {
     }
 }
 
+/** Ordered from largest to densest: pinch-in steps toward DENSE, pinch-out toward GRID. */
+enum class ViewMode { GRID, LIST, COMPACT, DENSE }
+
 @Immutable
 data class PathCrumb(
     val label: String,
@@ -54,6 +58,8 @@ data class DecodedRow(
 sealed interface ActiveDialog {
     data object NewFolder : ActiveDialog
     data class Rename(val id: Long, val currentName: String) : ActiveDialog
+    /** Plain class: identity equality keeps StateFlow from comparing large name sets. */
+    class BatchRename(val sources: List<RenameSource>, val existingLower: Set<String>) : ActiveDialog
     data class Delete(val count: Int) : ActiveDialog
     data object TrashInspector : ActiveDialog
     data object TransferQueue : ActiveDialog
@@ -62,6 +68,9 @@ sealed interface ActiveDialog {
     data object ArchiveExtract : ActiveDialog
     data object ArchiveViewer : ActiveDialog
     data class ImageViewer(val path: String) : ActiveDialog
+    data class TextViewer(val path: String) : ActiveDialog
+    data object Analyzer : ActiveDialog
+    data object Grep : ActiveDialog
     data class Conflict(
         val existingPath: String,
         val onReplace: () -> Unit,
@@ -87,6 +96,7 @@ data class DirUiState(
     val sortField: Int = SortSpec.FIELD_NAME,
     val sortDesc: Boolean = false,
     val dirsFirst: Boolean = true,
+    val viewMode: ViewMode = ViewMode.LIST,
     val isLoading: Boolean = true,
     val errorCode: Int? = null,
     val errorMessage: String? = null,

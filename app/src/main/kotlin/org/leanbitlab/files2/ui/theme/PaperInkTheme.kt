@@ -73,10 +73,12 @@ object PaperInkType {
 
 object PaperInkShapes {
     val row: Shape = RectangleShape
-    val chip: Shape = RoundedCornerShape(2.dp)
-    val button: Shape = RoundedCornerShape(4.dp)
-    val dialog: Shape = RoundedCornerShape(6.dp)
-    val sheetTop: Shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+    val chip: Shape = RoundedCornerShape(8.dp)
+    val button: Shape = RoundedCornerShape(12.dp)
+    val dialog: Shape = RoundedCornerShape(20.dp)
+    val sheetTop: Shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val pill: Shape = RoundedCornerShape(percent = 50)
+    val bar: Shape = RoundedCornerShape(18.dp)
 }
 
 val LocalPaperInkColors = staticCompositionLocalOf { LightPalette }
