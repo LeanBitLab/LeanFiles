@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import android.util.Log
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.cancel
@@ -23,12 +24,14 @@ import org.leanbitlab.files2.host.BridgeClient
 import org.leanbitlab.files2.ui.screen.DirectoryScreen
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.theme.PaperInkTheme
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val bridgeClient by lazy { BridgeClient(applicationContext.contentResolver) }
     private val dbHelper by lazy { org.leanbitlab.files2.data.db.LeanDatabaseHelper(applicationContext) }
     private val metadataRepo by lazy { org.leanbitlab.files2.data.repo.MetadataRepository(dbHelper) }
     private val archiveRepo by lazy { org.leanbitlab.files2.data.repo.ArchiveRepository(bridgeClient, applicationContext, applicationContext.contentResolver) }
+    private val shareImporter by lazy { org.leanbitlab.files2.data.repo.ShareImporter(applicationContext.contentResolver, packageName) }
     private val screenModel by lazy {
         DirScreenModel(
             bridge = bridgeClient,
@@ -94,15 +97,21 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        handleViewerIntent(intent)
+        handleViewerIntent(intent, fresh = savedInstanceState == null)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleViewerIntent(intent)
+        handleViewerIntent(intent, fresh = true)
     }
 
-    private fun handleViewerIntent(intent: Intent?) {
+    private fun handleViewerIntent(intent: Intent?, fresh: Boolean) {
+        if (intent != null && (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE)) {
+            // Rotation or a relaunch from recents redelivers the same intent: import only once.
+            val fromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+            if (fresh && !fromHistory) importShared(intent)
+            return
+        }
         val path = intent?.getStringExtra("open_image") ?: intent?.data?.path
         if (path != null) {
             screenModel.dialogCoordinator.showImageViewerDialog(path)
@@ -112,6 +121,46 @@ class MainActivity : ComponentActivity() {
             "prev" -> screenModel.imageViewerController?.previous()
             "close" -> screenModel.dialogCoordinator.dismissDialog()
         }
+    }
+
+    /** ACTION_SEND / SEND_MULTIPLE: saves shared streams, or plain text, into the folder on screen. */
+    private fun importShared(intent: Intent) {
+        val uris = sharedUris(intent)
+        val text = if (uris.isEmpty()) intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() else null
+        if (uris.isEmpty() && text == null) {
+            Log.w("LF_SHARE", "share intent has no stream or text")
+            return
+        }
+        val dir = shareTargetDir()
+        lifecycleScope.launch {
+            val saved = if (text != null) {
+                if (shareImporter.importText(text, dir)) 1 else 0
+            } else {
+                shareImporter.importStreams(uris, dir)
+            }
+            Log.i("LF_SHARE", "saved $saved of ${maxOf(uris.size, 1)} to ${dir.path}")
+            screenModel.reload()
+        }
+    }
+
+    private fun sharedUris(intent: Intent): List<Uri> {
+        val extras = if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+            IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        } else {
+            listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+        }
+        if (extras.isNotEmpty()) return extras
+        val clip = intent.clipData ?: return emptyList()
+        return (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+    }
+
+    /** The folder on screen when it is a writable filesystem path; SAF views fall back to storage roots. */
+    private fun shareTargetDir(): File {
+        val shown = screenModel.state.value.currentPathDisplay
+        val current = if (shown.isEmpty() || shown.startsWith("saf:") || shown.startsWith("content:")) null else File(shown)
+        if (current != null && current.isDirectory && current.canWrite()) return current
+        val external = Environment.getExternalStorageDirectory()
+        return if (external.canWrite()) external else filesDir
     }
 
     override fun onResume() {
