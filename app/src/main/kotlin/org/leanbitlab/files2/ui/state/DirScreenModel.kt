@@ -175,7 +175,7 @@ class DirScreenModel(
     fun navigateToPath(path: String) = loadPath(path.encodeToByteArray())
     fun selectTab(index: Int) { tabsController.switchTab(index)?.let { loadPath(it.path.encodeToByteArray()) } }
     fun openNewTab() = tabsController.openTab(_state.value.currentPathDisplay)
-    fun closeTab(index: Int) = tabsController.closeTab(index)
+    fun closeTab(index: Int) { tabsController.closeTab(index)?.let { loadPath(it.path.encodeToByteArray()) } }
 
     fun rowFor(row: Int, snap: DirSnapshot): DecodedRow {
         val id = snap.id(row)

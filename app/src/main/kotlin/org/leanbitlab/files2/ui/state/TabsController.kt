@@ -37,13 +37,9 @@ class TabsController(
         }
     }
 
+    /** Always appends a tab: the active tab tracks the current path, so deduping by path made "new tab" a no-op. */
     fun openTab(path: String) {
         val current = _tabs.value
-        val existingIdx = current.indexOfFirst { it.path == path }
-        if (existingIdx >= 0) {
-            _activeTabIndex.value = existingIdx
-            return
-        }
         val newIdx = current.size
         val newTab = TabItem(
             tabIndex = newIdx,
@@ -56,18 +52,23 @@ class TabsController(
         repo?.saveTab(newTab)
     }
 
-    fun closeTab(tabIndex: Int) {
+    /** Returns the tab whose path must be loaded when the active tab was closed, else null. */
+    fun closeTab(tabIndex: Int): TabItem? {
         val current = _tabs.value
-        if (current.size <= 1) return
-        val filtered = current.filter { it.tabIndex != tabIndex }
-        val reindexed = filtered.mapIndexed { idx, tab -> tab.copy(tabIndex = idx) }
+        if (current.size <= 1 || tabIndex !in current.indices) return null
+        val reindexed = current.filter { it.tabIndex != tabIndex }.mapIndexed { idx, tab -> tab.copy(tabIndex = idx) }
         _tabs.value = reindexed
         val active = _activeTabIndex.value
-        if (active >= reindexed.size) {
-            _activeTabIndex.value = reindexed.size - 1
+        val newActive = when {
+            tabIndex < active -> active - 1
+            tabIndex == active -> active.coerceAtMost(reindexed.lastIndex)
+            else -> active
         }
-        repo?.removeTab(tabIndex)
+        _activeTabIndex.value = newActive
+        // Rows are keyed by index: re-save the shifted tabs, then drop the now-unused last index.
+        repo?.removeTab(current.lastIndex)
         reindexed.forEach { repo?.saveTab(it) }
+        return if (tabIndex == active) reindexed[newActive] else null
     }
 
     fun switchTab(tabIndex: Int): TabItem? {
