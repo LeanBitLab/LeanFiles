@@ -124,7 +124,8 @@ private fun PaneHeader(crumbs: List<PathCrumb>, active: Boolean, onUp: () -> Uni
             ChevronLeftIcon(tint = if (crumbs.size > 1) ink else ink.copy(alpha = 0.3f), iconSize = 16.dp)
         }
         BasicText(
-            text = crumbs.lastOrNull()?.label.orEmpty(),
+            // Full path: the root crumb's label is only its last segment ("0" for /storage/emulated/0).
+            text = crumbs.lastOrNull()?.pathBytes?.decodeToString().orEmpty(),
             modifier = Modifier.weight(1f).padding(end = 10.dp),
             style = PaperInkType.label.copy(color = ink),
             maxLines = 1,
