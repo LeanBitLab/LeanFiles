@@ -32,6 +32,7 @@ class ImageViewerController(
     fun open(initialPath: String, items: List<ImageFileItem>) {
         val imageItems = items.filter { ImageFormats.isImageFilename(it.name) }
         val idx = imageItems.indexOfFirst { it.path == initialPath }.coerceAtLeast(0)
+        android.util.Log.i("LFViewer", "open initialPath=$initialPath idx=$idx total=${imageItems.size}")
         cache.clear()
 
         _state.value = ImageViewerState(
@@ -50,6 +51,7 @@ class ImageViewerController(
 
     fun next() {
         val s = _state.value
+        android.util.Log.i("LFViewer", "next requested: curIdx=${s.currentIndex} total=${s.items.size}")
         if (s.currentIndex < s.items.size - 1) {
             val nextIdx = s.currentIndex + 1
             _state.update {

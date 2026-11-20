@@ -48,8 +48,17 @@ object ImageLoaderHelper {
         val pixelCount = targetW.toLong() * targetH
         if (pixelCount > MAX_PIXEL_COUNT) {
             val scale = sqrt(MAX_PIXEL_COUNT.toDouble() / pixelCount)
-            targetW = (targetW * scale).roundToInt().coerceAtLeast(1)
-            targetH = (targetH * scale).roundToInt().coerceAtLeast(1)
+            targetW = (targetW * scale).toInt().coerceAtLeast(1)
+            targetH = (targetH * scale).toInt().coerceAtLeast(1)
+            while (targetW.toLong() * targetH > MAX_PIXEL_COUNT) {
+                if (targetW >= targetH && targetW > 1) {
+                    targetW--
+                } else if (targetH > 1) {
+                    targetH--
+                } else {
+                    break
+                }
+            }
         }
 
         return Pair(targetW, targetH)
@@ -61,11 +70,13 @@ object ImageLoaderHelper {
             val uri = if (isSaf) Uri.parse(path.removePrefix("saf:")) else null
             val isGif = path.substringAfterLast('.', "").equals("gif", ignoreCase = true)
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val res = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 loadModern(context, path, uri, isGif, viewportW, viewportH)
             } else {
                 loadLegacy(context, path, uri, viewportW, viewportH)
             }
+            android.util.Log.i("LFViewer", "load path=$path result=$res")
+            res
         } catch (e: Throwable) {
             ImageLoadResult.Error(e.message ?: "Failed to decode image")
         }
@@ -102,7 +113,7 @@ object ImageLoaderHelper {
             val srcSize = info.size
             val (targetW, targetH) = calculateTargetDimensions(srcSize.width, srcSize.height, viewportW, viewportH)
             decoder.setTargetSize(targetW, targetH)
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.allocator = ImageDecoder.ALLOCATOR_DEFAULT
         }
 
         return ImageLoadResult.Success.Still(
@@ -127,8 +138,9 @@ object ImageLoaderHelper {
         }
 
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        openStream()?.use { BitmapFactory.decodeStream(it, null, boundsOpts) }
-            ?: return ImageLoadResult.Error("Unable to open input stream")
+        (openStream() ?: return ImageLoadResult.Error("Unable to open input stream")).use {
+            BitmapFactory.decodeStream(it, null, boundsOpts)
+        }
 
         val srcW = boundsOpts.outWidth
         val srcH = boundsOpts.outHeight

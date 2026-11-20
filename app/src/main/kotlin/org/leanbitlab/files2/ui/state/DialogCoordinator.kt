@@ -2,6 +2,7 @@ package org.leanbitlab.files2.ui.state
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.leanbitlab.files2.data.model.ImageFileItem
+import org.leanbitlab.files2.data.model.ImageFormats
 import org.leanbitlab.files2.host.DirSnapshot
 import java.io.File
 
@@ -57,14 +58,32 @@ class DialogCoordinator(
     }
 
     fun showImageViewerDialog(path: String) {
-        val snap = stateFlow.value.snapshot ?: return
         val cur = stateFlow.value.currentPathDisplay
         val isSaf = cur.startsWith("saf:")
-        val items = (0 until snap.count).map { row ->
-            val name = snap.displayName(row)
-            val fullPath = if (isSaf) "$cur/$name" else if (cur == "/") "/$name" else "$cur/$name"
-            ImageFileItem(snap.id(row), name, fullPath, isSaf)
+        val snap = stateFlow.value.snapshot
+        val parentDir = File(path).parentFile
+        val items = if (snap != null && !isSaf && parentDir != null && parentDir.absolutePath == File(cur).absolutePath) {
+            (0 until snap.count).map { row ->
+                val name = snap.displayName(row)
+                val fullPath = if (cur == "/") "/$name" else "$cur/$name"
+                ImageFileItem(snap.id(row), name, fullPath, false)
+            }
+        } else if (parentDir != null && parentDir.exists() && parentDir.isDirectory) {
+            val files = parentDir.listFiles()?.filter { ImageFormats.isImageFilename(it.name) }?.sortedBy { it.name } ?: emptyList()
+            files.mapIndexed { idx, f ->
+                ImageFileItem(idx.toLong() + 1, f.name, f.absolutePath, false)
+            }
+        } else if (snap != null) {
+            (0 until snap.count).map { row ->
+                val name = snap.displayName(row)
+                val fullPath = if (isSaf) "$cur/$name" else if (cur == "/") "/$name" else "$cur/$name"
+                ImageFileItem(snap.id(row), name, fullPath, isSaf)
+            }
+        } else {
+            listOf(ImageFileItem(1L, File(path).name, path, false))
         }
+
+        android.util.Log.i("LFViewer", "showImageViewerDialog path=$path itemsCount=${items.size}")
         imageViewerController?.open(path, items)
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ImageViewer(path))
     }
