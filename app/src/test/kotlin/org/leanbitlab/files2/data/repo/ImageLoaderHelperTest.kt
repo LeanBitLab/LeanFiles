@@ -116,6 +116,29 @@ class ImageLoaderHelperTest {
     }
 
     @Test
+    fun testAlignToJpegScaleRoundsDownToDctScale() {
+        // Fixture: 4000x3000 targeted at 2160x1620 must align to the clean 1/2 scale, never up.
+        assertEquals(Pair(2000, 1500), ImageLoaderHelper.alignToJpegScale(4000, 3000, 2160, 1620))
+        // Source already within target: scale 1/1.
+        assertEquals(Pair(1000, 800), ImageLoaderHelper.alignToJpegScale(1000, 800, 2160, 1620))
+        // Odd dimensions round up per libjpeg (1/2 of 4001x3001 is 2001x1501).
+        assertEquals(Pair(2001, 1501), ImageLoaderHelper.alignToJpegScale(4001, 3001, 2160, 1620))
+        // Beyond 1/8 nothing fits: input target is returned unchanged.
+        assertEquals(Pair(100, 100), ImageLoaderHelper.alignToJpegScale(10000, 10000, 100, 100))
+
+        val rng = Random(4242)
+        for (i in 0 until 5000) {
+            val sw = rng.nextInt(25000) + 1
+            val sh = rng.nextInt(25000) + 1
+            val (tw, th) = ImageLoaderHelper.calculateTargetDimensions(sw, sh, 1080, 1920)
+            val (aw, ah) = ImageLoaderHelper.alignToJpegScale(sw, sh, tw, th)
+            assertTrue("Never round up: sw=$sw sh=$sh -> ${aw}x$ah vs ${tw}x$th", aw <= tw && ah <= th)
+            assertTrue("Dimension must be >= 1", aw >= 1 && ah >= 1)
+            assertTrue("Pixel ceiling", aw.toLong() * ah <= ImageLoaderHelper.MAX_PIXEL_COUNT)
+        }
+    }
+
+    @Test
     fun testImageFormatsDetection() {
         assertTrue(ImageFormats.isImageFilename("photo.jpg"))
         assertTrue(ImageFormats.isImageFilename("image.JPEG"))
