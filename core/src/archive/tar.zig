@@ -68,6 +68,14 @@ fn listTarGeneric(reader: anytype, opts: std.tar.IteratorOptions, format_id: u32
     return off;
 }
 
+fn ensureDir(path: []const u8) void {
+    var i: usize = 1;
+    while (i < path.len) : (i += 1) {
+        if (path[i] == '/') std.fs.makeDirAbsolute(path[0..i]) catch {};
+    }
+    std.fs.makeDirAbsolute(path) catch {};
+}
+
 pub fn extractTar(
     file: std.fs.File,
     dest_root: []const u8,
@@ -76,6 +84,7 @@ pub fn extractTar(
     cancel_flag: ?*const std.atomic.Value(bool),
     slab: ?[]u8,
 ) platform.CoreError!u64 {
+    ensureDir(dest_root);
     file.seekTo(0) catch return error.ERR_IO;
 
     var name_buf: [std.posix.PATH_MAX]u8 = undefined;
@@ -116,10 +125,7 @@ fn extractTarGeneric(
         const full_path = try security.validateAndResolvePath(dest_root, entry.name, &resolved_buf);
 
         if (entry.kind == .directory) {
-            std.fs.makeDirAbsolute(full_path) catch |e| switch (e) {
-                error.PathAlreadyExists => {},
-                else => return platform.mapOpenError(e),
-            };
+            ensureDir(full_path);
         } else if (entry.kind == .sym_link) {
             // Security check: inv:SEC-002 Symlink escape prevention
             try security.validateSymlinkTarget(dest_root, entry.link_name);
@@ -132,12 +138,7 @@ fn extractTarGeneric(
             _ = std.posix.symlinkatZ(tz, parent_res.parent.fd, bz) catch {};
             extracted_count += 1;
         } else {
-            if (std.fs.path.dirname(full_path)) |parent_dir| {
-                std.fs.makeDirAbsolute(parent_dir) catch |e| switch (e) {
-                    error.PathAlreadyExists => {},
-                    else => {},
-                };
-            }
+            if (std.fs.path.dirname(full_path)) |parent_dir| ensureDir(parent_dir);
             var dest_file = std.fs.createFileAbsolute(full_path, .{ .truncate = true }) catch |e| return platform.mapOpenError(e);
             defer dest_file.close();
 

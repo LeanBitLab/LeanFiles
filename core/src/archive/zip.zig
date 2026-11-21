@@ -56,12 +56,21 @@ pub fn listZip(file: std.fs.File, out_buf: []u8) platform.CoreError!usize {
     return off;
 }
 
+fn ensureDir(path: []const u8) void {
+    var i: usize = 1;
+    while (i < path.len) : (i += 1) {
+        if (path[i] == '/') std.fs.makeDirAbsolute(path[0..i]) catch {};
+    }
+    std.fs.makeDirAbsolute(path) catch {};
+}
+
 pub fn extractZip(
     file: std.fs.File,
     dest_root: []const u8,
     cancel_flag: ?*const std.atomic.Value(bool),
     slab: ?[]u8,
 ) platform.CoreError!u64 {
+    ensureDir(dest_root);
     var iter = std.zip.Iterator(@TypeOf(file.seekableStream())).init(file.seekableStream()) catch return error.ERR_INVALID_ARG;
 
     var name_buf: [std.posix.PATH_MAX]u8 = undefined;
@@ -82,18 +91,9 @@ pub fn extractZip(
 
         const is_dir = name.len > 0 and (name[name.len - 1] == '/' or name[name.len - 1] == '\\');
         if (is_dir) {
-            std.fs.makeDirAbsolute(full_path) catch |e| switch (e) {
-                error.PathAlreadyExists => {},
-                else => return platform.mapOpenError(e),
-            };
+            ensureDir(full_path);
         } else {
-            // Ensure parent directory exists
-            if (std.fs.path.dirname(full_path)) |parent_dir| {
-                std.fs.makeDirAbsolute(parent_dir) catch |e| switch (e) {
-                    error.PathAlreadyExists => {},
-                    else => {},
-                };
-            }
+            if (std.fs.path.dirname(full_path)) |parent_dir| ensureDir(parent_dir);
 
             var dest_file = std.fs.createFileAbsolute(full_path, .{ .truncate = true }) catch |e| return platform.mapOpenError(e);
             defer dest_file.close();

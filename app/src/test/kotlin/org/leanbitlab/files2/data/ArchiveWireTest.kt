@@ -20,27 +20,32 @@ class ArchiveWireTest {
         val p1Bytes = path1.toByteArray(Charsets.UTF_8)
         val p2Bytes = path2.toByteArray(Charsets.UTF_8)
 
-        val totalLen = 4 + (32 + p1Bytes.size) + (32 + p2Bytes.size)
+        // 24-byte header + entry 1 (2 + p1Len + 28) + entry 2 (2 + p2Len + 28)
+        val totalLen = 24 + (30 + p1Bytes.size) + (30 + p2Bytes.size)
         val buf = ByteBuffer.allocate(totalLen).order(ByteOrder.LITTLE_ENDIAN)
 
-        // Count = 2
-        buf.putInt(2)
+        // Header (24 bytes)
+        buf.putInt(ArchiveWireParser.MAGIC_ARCL) // 0x00 magic
+        buf.putInt(1) // 0x04 format = ZIP
+        buf.putInt(2) // 0x08 count = 2
+        buf.putInt(0) // 0x0C reserved = 0
+        buf.putLong(1024L) // 0x10 totalUncompressedBytes
 
         // Entry 1: file
-        buf.putLong(1024L) // size
-        buf.putLong(512L) // compSize
-        buf.putLong(1763300000L) // mtimeSec
-        buf.putInt(0) // isDir = false
-        buf.putInt(p1Bytes.size)
+        buf.putShort(p1Bytes.size.toShort())
         buf.put(p1Bytes)
+        buf.putLong(1024L) // uncomp size
+        buf.putLong(512L) // comp size
+        buf.putLong(1763300000L) // mtimeSec
+        buf.putInt(0) // flags (isDir = false)
 
         // Entry 2: directory
-        buf.putLong(0L) // size
-        buf.putLong(0L) // compSize
-        buf.putLong(1763300010L) // mtimeSec
-        buf.putInt(1) // isDir = true
-        buf.putInt(p2Bytes.size)
+        buf.putShort(p2Bytes.size.toShort())
         buf.put(p2Bytes)
+        buf.putLong(0L) // uncomp size
+        buf.putLong(0L) // comp size
+        buf.putLong(1763300010L) // mtimeSec
+        buf.putInt(1) // flags (isDir = true)
 
         val result = ArchiveWireParser.parseListResult(buf.array(), totalLen)
         assertEquals(2, result.entries.size)
@@ -65,11 +70,25 @@ class ArchiveWireTest {
     @Test
     fun parseListResult_truncatedBuffer_returnsPartialSafely() {
         val buf = ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN)
-        buf.putInt(5) // claim 5 entries but provide only 16 bytes
-        buf.putLong(100L)
-        buf.putLong(50L)
+        buf.putInt(ArchiveWireParser.MAGIC_ARCL)
+        buf.putInt(1)
+        buf.putInt(5)
 
         val result = ArchiveWireParser.parseListResult(buf.array(), 20)
+        assertTrue(result.entries.isEmpty())
+        assertEquals(0L, result.totalUncompressedBytes)
+    }
+
+    @Test
+    fun parseListResult_invalidMagic_returnsEmpty() {
+        val buf = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putInt(0x12345678) // invalid magic
+        buf.putInt(1)
+        buf.putInt(1)
+        buf.putInt(0)
+        buf.putLong(100L)
+
+        val result = ArchiveWireParser.parseListResult(buf.array(), 24)
         assertTrue(result.entries.isEmpty())
         assertEquals(0L, result.totalUncompressedBytes)
     }

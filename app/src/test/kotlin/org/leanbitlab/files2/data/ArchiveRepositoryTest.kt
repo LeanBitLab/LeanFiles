@@ -84,14 +84,18 @@ class ArchiveRepositoryTest {
     fun listArchive_posixSuccess_returnsParsedEntries() = runBlocking {
         val entryName = "file.txt"
         val nameBytes = entryName.toByteArray(Charsets.UTF_8)
-        val buf = ByteBuffer.allocate(4 + 32 + nameBytes.size).order(ByteOrder.LITTLE_ENDIAN)
+        val buf = ByteBuffer.allocate(24 + 30 + nameBytes.size).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putInt(org.leanbitlab.files2.data.model.ArchiveWireParser.MAGIC_ARCL)
+        buf.putInt(1) // format = ZIP
         buf.putInt(1) // count
+        buf.putInt(0) // reserved
+        buf.putLong(100L) // totalUncomp
+        buf.putShort(nameBytes.size.toShort())
+        buf.put(nameBytes)
         buf.putLong(100L) // size
         buf.putLong(50L) // compSize
         buf.putLong(1763300000L) // mtime
-        buf.putInt(0) // isDir
-        buf.putInt(nameBytes.size)
-        buf.put(nameBytes)
+        buf.putInt(0) // flags (isDir = false)
 
         fakeBridge.listPayload = buf.array()
         fakeBridge.listStatus = Errors.OK

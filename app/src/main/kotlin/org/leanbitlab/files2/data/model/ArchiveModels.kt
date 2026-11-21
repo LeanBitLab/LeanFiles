@@ -74,44 +74,53 @@ data class ArchiveProgress(
 )
 
 object ArchiveWireParser {
+    const val MAGIC_ARCL: Int = 0x4152434C
+
     fun parseListResult(buffer: ByteArray, length: Int): ArchiveListResult {
-        if (length < 4) return ArchiveListResult(emptyList(), 0L, 0L)
+        if (length < 24) return ArchiveListResult(emptyList(), 0L, 0L)
         val bb = ByteBuffer.wrap(buffer, 0, length).order(ByteOrder.LITTLE_ENDIAN)
+        val magic = bb.int
+        if (magic != MAGIC_ARCL) return ArchiveListResult(emptyList(), 0L, 0L)
+
+        val format = bb.int
         val count = bb.int
+        val reserved = bb.int
+        val totalUncompressedFromHeader = bb.long
         if (count < 0) return ArchiveListResult(emptyList(), 0L, 0L)
 
         val entries = ArrayList<ArchiveEntry>(count.coerceAtMost(1024))
-        var totalUncompressed = 0L
         var totalCompressed = 0L
 
         for (i in 0 until count) {
-            if (bb.remaining() < 32) break
-            val size = bb.long
-            val compSize = bb.long
-            val mtimeSec = bb.long
-            val isDir = bb.int != 0
-            val pathLen = bb.int
-            if (pathLen < 0 || bb.remaining() < pathLen) break
-            val pathBytes = ByteArray(pathLen)
+            if (bb.remaining() < 2) break
+            val nameLen = bb.short.toInt() and 0xFFFF
+            if (nameLen < 0 || bb.remaining() < nameLen + 28) break
+            val pathBytes = ByteArray(nameLen)
             bb.get(pathBytes)
             val entryPath = String(pathBytes, Charsets.UTF_8)
+
+            val uncompSize = bb.long
+            val compSize = bb.long
+            val mtimeSec = bb.long
+            val flags = bb.int
+            val isDir = (flags and 1) != 0 || entryPath.endsWith('/') || entryPath.endsWith('\\')
 
             entries.add(
                 ArchiveEntry(
                     path = entryPath,
-                    size = size,
+                    size = uncompSize,
                     compressedSize = compSize,
                     mtimeSec = mtimeSec,
                     isDirectory = isDir,
                 ),
             )
-            totalUncompressed += size
             totalCompressed += compSize
         }
 
+        val totalUncomp = if (totalUncompressedFromHeader > 0L) totalUncompressedFromHeader else entries.sumOf { it.size }
         return ArchiveListResult(
             entries = entries,
-            totalUncompressedBytes = totalUncompressed,
+            totalUncompressedBytes = totalUncomp,
             totalCompressedBytes = totalCompressed,
         )
     }

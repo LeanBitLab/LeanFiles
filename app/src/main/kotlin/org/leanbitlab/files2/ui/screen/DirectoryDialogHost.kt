@@ -99,13 +99,23 @@ fun DirectoryDialogHost(
             onNameChange = { model.archiveController?.updateCreateName(it) },
             onSelectFormat = { model.archiveController?.selectCreateFormat(it) },
             onSelectLevel = { model.archiveController?.selectCreateLevel(it) },
-            onConfirm = { model.archiveController?.confirmCreate(onSuccess = model::reload) },
+            onConfirm = {
+                model.archiveController?.confirmCreate(onSuccess = {
+                    dialogs.dismissDialog()
+                    model.reload()
+                })
+            },
             onCancel = dialogs::dismissDialog,
         )
         is ActiveDialog.ArchiveExtract -> ArchiveExtractDialog(
             state = archiveUiState,
             onDestChange = { model.archiveController?.updateExtractDest(it) },
-            onConfirm = { model.archiveController?.confirmExtract(onSuccess = model::reload) },
+            onConfirm = {
+                model.archiveController?.confirmExtract(onSuccess = {
+                    dialogs.dismissDialog()
+                    model.reload()
+                })
+            },
             onCancel = dialogs::dismissDialog,
         )
         is ActiveDialog.ArchiveViewer -> ArchiveViewerDialog(

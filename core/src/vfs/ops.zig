@@ -260,7 +260,7 @@ pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const 
                 else => archive.dispatchArchiveCreate(payload, cancel_flag, slab),
             };
             const val = res catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
-            if (slab.len >= 8) std.mem.writeInt(u64, slab[0..8], val, .little);
+            if (op != @intFromEnum(proto.OpCode.archive_list) and slab.len >= 8) std.mem.writeInt(u64, slab[0..8], val, .little);
             return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = if (op == @intFromEnum(proto.OpCode.archive_list)) @intCast(val) else 8 };
         },
         else => return .{ .status = @intFromEnum(proto.ErrorCode.ERR_UNSUPPORTED), .len = 0 },

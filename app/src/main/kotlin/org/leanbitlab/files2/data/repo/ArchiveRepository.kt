@@ -54,6 +54,7 @@ class ArchiveRepository(
         val destIsSaf = isSafPath(destDirPath)
 
         if (!archiveIsSaf && !destIsSaf) {
+            File(destDirPath).mkdirs()
             val (status, bytes) = fileBridge.archiveExtract(
                 archivePath.encodeToByteArray(),
                 destDirPath.encodeToByteArray(),
