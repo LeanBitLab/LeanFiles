@@ -26,8 +26,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.ui.icons.CloseIcon
-import org.leanbitlab.files2.ui.icons.PauseIcon
-import org.leanbitlab.files2.ui.icons.PlayIcon
 import org.leanbitlab.files2.ui.state.ActiveTransferProgress
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -35,7 +33,7 @@ import org.leanbitlab.files2.ui.theme.PaperInkType
 @Composable
 fun TransferStrip(
     progress: ActiveTransferProgress,
-    onPauseResume: () -> Unit,
+    onPauseResume: () -> Unit = {},
     onCancel: () -> Unit,
     onExpand: () -> Unit,
     modifier: Modifier = Modifier,
@@ -53,7 +51,9 @@ fun TransferStrip(
     }
     val speedText = TransferFormatters.formatSpeed(progress.speedBytesPerSec)
     val etaText = TransferFormatters.formatEta(progress.etaSeconds, progress.isPaused)
-    val telemetry = "$percent% · $bytesProgress · $speedText · $etaText"
+    val ratePart = if (progress.speedBytesPerSec > 0L) " · $speedText" else ""
+    val etaPart = if (progress.etaSeconds > 0L) " · $etaText" else if (progress.isPaused) " · Paused" else ""
+    val telemetry = "$percent% · $bytesProgress$ratePart$etaPart"
 
     Column(
         modifier = modifier
@@ -115,26 +115,6 @@ fun TransferStrip(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clickable(
-                        role = Role.Button,
-                        onClick = onPauseResume,
-                        onClickLabel = if (progress.isPaused) "Resume transfer" else "Pause transfer",
-                    )
-                    .semantics {
-                        contentDescription = if (progress.isPaused) "Resume transfer" else "Pause transfer"
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (progress.isPaused) {
-                    PlayIcon(tint = colors.ink, size = 18.dp)
-                } else {
-                    PauseIcon(tint = colors.ink, size = 18.dp)
-                }
             }
 
             Box(

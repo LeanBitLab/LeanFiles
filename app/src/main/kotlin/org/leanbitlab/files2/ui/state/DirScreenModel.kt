@@ -3,8 +3,10 @@ package org.leanbitlab.files2.ui.state
 import android.util.LruCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -226,6 +228,24 @@ class DirScreenModel(
     }
 
     fun setTestState(testState: DirUiState) { _state.value = testState }
+
+    private var noticeJob: Job? = null
+
+    fun showTransientNotice(message: String) {
+        noticeJob?.cancel()
+        _state.value = _state.value.copy(transientNotice = message)
+        noticeJob = scope.launch {
+            delay(2500)
+            if (_state.value.transientNotice == message) {
+                _state.value = _state.value.copy(transientNotice = null)
+            }
+        }
+    }
+
+    fun dismissTransientNotice() {
+        noticeJob?.cancel()
+        _state.value = _state.value.copy(transientNotice = null)
+    }
 
     override fun close() {
         rowCache.evictAll()

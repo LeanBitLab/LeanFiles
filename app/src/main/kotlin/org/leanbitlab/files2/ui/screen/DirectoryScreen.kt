@@ -2,10 +2,12 @@ package org.leanbitlab.files2.ui.screen
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -18,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -86,7 +89,35 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 onCloseSearch = model::closeSearch,
             )
 
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .pointerInput(tabs.size, activeTabIndex, isDual) {
+                        if (!isDual && tabs.size > 1) {
+                            var totalDragX = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { totalDragX = 0f },
+                                onDragEnd = {
+                                    val threshold = 100f
+                                    if (totalDragX < -threshold) {
+                                        if (activeTabIndex < tabs.lastIndex) {
+                                            model.selectTab(activeTabIndex + 1)
+                                        }
+                                    } else if (totalDragX > threshold) {
+                                        if (activeTabIndex > 0) {
+                                            model.selectTab(activeTabIndex - 1)
+                                        }
+                                    }
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    totalDragX += dragAmount
+                                },
+                            )
+                        }
+                    },
+            ) {
                 val body: @Composable () -> Unit = {
                     val snap = state.snapshot
                     val error = state.errorMessage
@@ -102,84 +133,94 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 if (isDual) DualPaneBody(model, state.breadcrumbs, body) else body()
             }
 
-            undoState?.let { uState ->
-                UndoSnackbar(undoState = uState, onUndo = model.dialogCoordinator::undoLastTrash)
-            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding(),
+            ) {
+                state.transientNotice?.let { notice ->
+                    NoticeSnackbar(message = notice, onDismiss = model::dismissTransientNotice)
+                }
 
-            if (transferProgress.isRunning || transferProgress.isPaused) {
-                TransferStrip(
-                    progress = transferProgress,
-                    onPauseResume = {
-                        if (transferProgress.isPaused) model.transferController?.resumeQueue()
-                        else model.transferController?.pauseQueue()
-                    },
-                    onCancel = {
-                        model.transferController?.cancelJob(transferProgress.jobId)
-                    },
-                    onExpand = model.dialogCoordinator::openTransferQueue,
-                )
-            }
+                undoState?.let { uState ->
+                    UndoSnackbar(undoState = uState, onUndo = model.dialogCoordinator::undoLastTrash)
+                }
 
-            val clip = state.clipboard
-            if (clip != null && !isSelecting) {
-                ClipboardActionBar(
-                    itemCount = clip.items.size,
-                    isCut = clip.isCut,
-                    onPaste = model::pasteClipboard,
-                    onCancel = model::cancelClipboard,
-                )
-            }
+                if (transferProgress.isRunning || transferProgress.isPaused) {
+                    TransferStrip(
+                        progress = transferProgress,
+                        onPauseResume = {
+                            if (transferProgress.isPaused) model.transferController?.resumeQueue()
+                            else model.transferController?.pauseQueue()
+                        },
+                        onCancel = {
+                            model.transferController?.cancelJob(transferProgress.jobId)
+                        },
+                        onExpand = model.dialogCoordinator::openTransferQueue,
+                    )
+                }
 
-            if (state.isSearchActive && !isSelecting) {
-                SearchStrip(
-                    query = state.searchQuery,
-                    onQueryChange = model::updateSearchQuery,
-                    onClose = model::closeSearch,
-                )
-            }
+                val clip = state.clipboard
+                if (clip != null && !isSelecting) {
+                    ClipboardActionBar(
+                        itemCount = clip.items.size,
+                        isCut = clip.isCut,
+                        onPaste = model::pasteClipboard,
+                        onCancel = model::cancelClipboard,
+                    )
+                }
 
-            if (isSelecting) {
-                SelectionActionBar(
-                    selectedCount = state.selectedIds.size,
-                    onClearSelection = model::clearSelection,
-                    onSelectAll = model::selectAll,
-                    onRename = model.dialogCoordinator::showRenameDialog,
-                    onCopy = { if (isDual) model.transferToOtherPane(isCut = false) else model.copySelected() },
-                    onMove = { if (isDual) model.transferToOtherPane(isCut = true) else model.cutSelected() },
-                    toOtherPane = isDual,
-                    onDelete = model.dialogCoordinator::showDeleteDialog,
-                    onInfo = model.dialogCoordinator::showPropertiesDialog,
-                    onArchive = model.dialogCoordinator::showArchiveCreateDialog,
-                )
-            } else {
-                BottomActionBar(
-                    state = state,
-                    onOpenDrawer = model::openDrawer,
-                    onNavigateUp = { model.navigateUp() },
-                    onNavigateDown = {
-                        val snap = state.snapshot
-                        val selected = state.selectedIds.firstOrNull()
-                        if (selected != null && snap != null && state.selectedIds.size == 1) {
-                            val row = (0 until snap.count).firstOrNull { snap.id(it) == selected }
-                            if (row != null && (snap.entryFlags(row) and org.leanbitlab.files2.ui.state.EntryFlag.IS_DIR) != 0) {
-                                model.openDirectory(row)
-                                return@BottomActionBar
+                if (state.isSearchActive && !isSelecting) {
+                    SearchStrip(
+                        query = state.searchQuery,
+                        onQueryChange = model::updateSearchQuery,
+                        onClose = model::closeSearch,
+                    )
+                }
+
+                if (isSelecting) {
+                    SelectionActionBar(
+                        selectedCount = state.selectedIds.size,
+                        onClearSelection = model::clearSelection,
+                        onSelectAll = model::selectAll,
+                        onRename = model.dialogCoordinator::showRenameDialog,
+                        onCopy = { if (isDual) model.transferToOtherPane(isCut = false) else model.copySelected() },
+                        onMove = { if (isDual) model.transferToOtherPane(isCut = true) else model.cutSelected() },
+                        toOtherPane = isDual,
+                        onDelete = model.dialogCoordinator::showDeleteDialog,
+                        onInfo = model.dialogCoordinator::showPropertiesDialog,
+                        onArchive = model.dialogCoordinator::showArchiveCreateDialog,
+                    )
+                } else {
+                    BottomActionBar(
+                        state = state,
+                        onOpenDrawer = model::openDrawer,
+                        onNavigateUp = { model.navigateUp() },
+                        onNavigateDown = {
+                            val snap = state.snapshot
+                            val selected = state.selectedIds.firstOrNull()
+                            if (selected != null && snap != null && state.selectedIds.size == 1) {
+                                val row = (0 until snap.count).firstOrNull { snap.id(it) == selected }
+                                if (row != null && (snap.entryFlags(row) and org.leanbitlab.files2.ui.state.EntryFlag.IS_DIR) != 0) {
+                                    model.openDirectory(row)
+                                    return@BottomActionBar
+                                }
                             }
-                        }
-                        val count = snap?.count ?: 0
-                        if (count > 0) {
-                            coroutineScope.launch {
-                                listState.animateScrollToItem(count - 1)
-                                gridState.animateScrollToItem(count - 1)
+                            val count = snap?.count ?: 0
+                            if (count > 0) {
+                                coroutineScope.launch {
+                                    listState.animateScrollToItem(count - 1)
+                                    gridState.animateScrollToItem(count - 1)
+                                }
                             }
-                        }
-                    },
-                    onToggleHidden = model::toggleHidden,
-                    onOpenSearch = model::openSearch,
-                    onSetSort = model::setSort,
-                    onSetViewMode = model::setViewMode,
-                    onNewFolder = model.dialogCoordinator::showNewFolderDialog,
-                )
+                        },
+                        onToggleHidden = model::toggleHidden,
+                        onOpenSearch = model::openSearch,
+                        onSetSort = model::setSort,
+                        onSetViewMode = model::setViewMode,
+                        onNewFolder = model.dialogCoordinator::showNewFolderDialog,
+                    )
+                }
             }
         }
 

@@ -63,9 +63,9 @@ fun SelectionActionBar(
             if (selectedCount == 1) IconAction(label = "Info", onClick = onInfo) { InfoIcon(tint = it) }
             IconAction(label = "Rename", onClick = onRename) { RenameIcon(tint = it) }
             IconAction(label = if (toOtherPane) "Copy to other pane" else "Copy", onClick = onCopy) { CopyIcon(tint = it) }
-            IconAction(label = if (toOtherPane) "Move to other pane" else "Move", onClick = onMove) { MoveIcon(tint = it) }
-            IconAction(label = "Compress", onClick = onArchive) { ArchiveIcon(tint = it) }
-            IconAction(label = "Delete", onClick = onDelete, filled = true) { DeleteIcon(tint = it) }
+            IconAction(label = if (toOtherPane) "Move to other pane" else "Cut", onClick = onMove) { MoveIcon(tint = it) }
+            IconAction(label = "Archive", onClick = onArchive) { ArchiveIcon(tint = it) }
+            IconAction(label = "Delete", onClick = onDelete) { DeleteIcon(tint = it) }
         }
     }
 }

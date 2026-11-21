@@ -63,7 +63,9 @@ fun TopLocationHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 12.dp, end = 6.dp),
             )
-            IconAction(label = "New tab", bordered = false, onClick = onNewTab) { PlusIcon(tint = it) }
+            if (tabs.size <= 1) {
+                IconAction(label = "New tab", bordered = false, onClick = onNewTab) { PlusIcon(tint = it) }
+            }
         }
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText(
@@ -86,7 +88,7 @@ fun TopLocationHeader(
         }
         if (tabs.size > 1) {
             Spacer(modifier = Modifier.height(8.dp))
-            TabStrip(tabs, activeTabIndex, onSelectTab, onCloseTab)
+            TabStrip(tabs, activeTabIndex, onSelectTab, onCloseTab, onNewTab)
         }
         if (!state.hasAllFilesAccess) {
             Spacer(modifier = Modifier.height(10.dp))
@@ -114,7 +116,13 @@ fun TopLocationHeader(
 }
 
 @Composable
-private fun TabStrip(tabs: List<TabItem>, activeTabIndex: Int, onSelectTab: (Int) -> Unit, onCloseTab: (Int) -> Unit) {
+private fun TabStrip(
+    tabs: List<TabItem>,
+    activeTabIndex: Int,
+    onSelectTab: (Int) -> Unit,
+    onCloseTab: (Int) -> Unit,
+    onNewTab: () -> Unit,
+) {
     val colors = LocalPaperInkColors.current
     LazyRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -155,6 +163,20 @@ private fun TabStrip(tabs: List<TabItem>, activeTabIndex: Int, onSelectTab: (Int
                 ) {
                     CloseIcon(tint = ink, size = 12.dp)
                 }
+            }
+        }
+        item {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(PaperInkShapes.pill)
+                    .background(colors.surface)
+                    .border(1.dp, colors.hairline, PaperInkShapes.pill)
+                    .clickable(onClick = onNewTab)
+                    .semantics { contentDescription = "New tab" },
+                contentAlignment = Alignment.Center,
+            ) {
+                PlusIcon(tint = colors.ink, size = 14.dp)
             }
         }
     }

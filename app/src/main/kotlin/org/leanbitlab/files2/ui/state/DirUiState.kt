@@ -108,4 +108,5 @@ data class DirUiState(
     val activeDialog: ActiveDialog? = null,
     val isSearchActive: Boolean = false,
     val searchQuery: String = "",
+    val transientNotice: String? = null,
 )

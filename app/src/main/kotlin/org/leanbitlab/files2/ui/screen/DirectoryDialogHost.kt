@@ -1,11 +1,9 @@
 package org.leanbitlab.files2.ui.screen
 
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.leanbitlab.files2.ui.dialogs.AnalyzerDialog
 import org.leanbitlab.files2.ui.dialogs.ArchiveCreateDialog
@@ -111,7 +109,6 @@ fun DirectoryDialogHost(
             onCancel = dialogs::dismissDialog,
         )
         is ActiveDialog.ArchiveExtract -> {
-            val context = LocalContext.current
             ArchiveExtractDialog(
                 state = archiveUiState,
                 onDestChange = { model.archiveController?.updateExtractDest(it) },
@@ -119,7 +116,7 @@ fun DirectoryDialogHost(
                     val destDir = archiveUiState.extractDestDir
                     model.archiveController?.confirmExtract(onSuccess = {
                         val folderName = File(destDir).name.ifEmpty { "folder" }
-                        Toast.makeText(context, "Extracted archive to $folderName", Toast.LENGTH_SHORT).show()
+                        model.showTransientNotice("Extracted archive to $folderName")
                         dialogs.dismissDialog()
                         model.reload()
                     })

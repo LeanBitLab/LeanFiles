@@ -111,7 +111,7 @@ fun NavigationDrawer(
                 DrawerItemRow(
                     label = bm.name,
                     subtext = bm.path,
-                    isSelected = currentPath == bm.path,
+                    isSelected = false,
                     leading = { BookmarkIcon(tint = Color(0xFFC8A367), size = 18.dp) },
                     onClick = { onNavigateToPath(bm.path); onClose() }
                 )
@@ -204,19 +204,16 @@ private fun DrawerItemRow(
 ) {
     val colors = LocalPaperInkColors.current
     val rowShape = RoundedCornerShape(10.dp)
-    val rowBg = if (isSelected) colors.inverseBg else Color.Transparent
-    val labelColor = when {
-        !enabled -> colors.inkMuted
-        isSelected -> colors.inverseInk
-        else -> colors.ink
-    }
-    val subColor = if (isSelected) colors.inverseInk.copy(alpha = 0.8f) else colors.inkMuted
+    val rowModifier = if (isSelected) {
+        Modifier.background(colors.surfaceRaised, rowShape).border(1.dp, colors.hairline, rowShape)
+    } else Modifier
+    val labelColor = if (!enabled) colors.inkMuted else colors.ink
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .heightIn(min = 48.dp)
-            .background(rowBg, rowShape)
+            .then(rowModifier)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -225,11 +222,7 @@ private fun DrawerItemRow(
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             BasicText(label, style = PaperInkType.body.copy(color = labelColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicText(subtext, style = PaperInkType.meta.copy(color = subColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (isSelected) {
-            Spacer(modifier = Modifier.width(8.dp))
-            BasicText("●", style = PaperInkType.meta.copy(color = labelColor))
+            BasicText(subtext, style = PaperInkType.meta.copy(color = colors.inkMuted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -244,28 +237,28 @@ private fun DrawerTabRow(
 ) {
     val colors = LocalPaperInkColors.current
     val rowShape = RoundedCornerShape(10.dp)
-    val rowBg = if (isActive) colors.inverseBg else Color.Transparent
-    val labelColor = if (isActive) colors.inverseInk else colors.ink
-    val subColor = if (isActive) colors.inverseInk.copy(alpha = 0.8f) else colors.inkMuted
+    val rowModifier = if (isActive) {
+        Modifier.background(colors.surfaceRaised, rowShape).border(1.dp, colors.hairline, rowShape)
+    } else Modifier
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .heightIn(min = 44.dp)
-            .background(rowBg, rowShape)
+            .then(rowModifier)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            BasicText("TAB ${tab.tabIndex + 1} · ${tab.displayName}", style = PaperInkType.body.copy(color = labelColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicText(tab.path, style = PaperInkType.meta.copy(color = subColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText("TAB ${tab.tabIndex + 1} · ${tab.displayName}", style = PaperInkType.body.copy(color = colors.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(tab.path, style = PaperInkType.meta.copy(color = colors.inkMuted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (canClose) {
             Spacer(modifier = Modifier.width(8.dp))
             Box(modifier = Modifier.size(28.dp).clickable(onClick = onCloseTab), contentAlignment = Alignment.Center) {
-                CloseIcon(tint = labelColor, size = 14.dp)
+                CloseIcon(tint = colors.ink, size = 14.dp)
             }
         }
     }

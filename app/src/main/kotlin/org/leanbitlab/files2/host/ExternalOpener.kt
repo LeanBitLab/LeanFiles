@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import android.webkit.MimeTypeMap
-import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 
@@ -23,7 +22,7 @@ object ExternalOpener {
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: FALLBACK_MIME
     }
 
-    /** Returns false (and shows a toast) when no app can open the file. */
+    /** Returns false when no app can open the file. */
     fun open(context: Context, path: String): Boolean {
         val (uri, mime) = resolve(context, path)
         val intent = Intent(Intent.ACTION_VIEW)
@@ -34,7 +33,6 @@ object ExternalOpener {
             true
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "no handler for $mime", e)
-            Toast.makeText(context, "No app can open this file", Toast.LENGTH_SHORT).show()
             false
         }
     }

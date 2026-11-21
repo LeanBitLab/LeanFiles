@@ -63,3 +63,29 @@ fun UndoSnackbar(
         }
     }
 }
+
+@Composable
+fun NoticeSnackbar(
+    message: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPaperInkColors.current
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .border(1.dp, colors.hairline)
+            .background(colors.inverseBg)
+            .clickable(role = Role.Button, onClick = onDismiss)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        BasicText(
+            text = message,
+            style = PaperInkType.body.copy(color = colors.inverseInk),
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 2,
+        )
+    }
+}

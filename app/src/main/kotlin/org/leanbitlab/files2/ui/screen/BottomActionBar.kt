@@ -98,6 +98,9 @@ fun SearchStrip(
 ) {
     val colors = LocalPaperInkColors.current
     val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()

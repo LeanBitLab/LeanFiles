@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -86,9 +89,11 @@ fun IconAction(
 private val BottomBarShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
 
 /** Grounded bottom bar with curved top corners; shared by browse, selection, and clipboard bars. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FloatingBar(content: @Composable RowScope.() -> Unit) {
     val colors = LocalPaperInkColors.current
+    val isImeVisible = WindowInsets.isImeVisible
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -96,7 +101,7 @@ fun FloatingBar(content: @Composable RowScope.() -> Unit) {
             .clip(BottomBarShape)
             .background(colors.surfaceRaised)
             .border(1.dp, colors.hairline, BottomBarShape)
-            .navigationBarsPadding(),
+            .then(if (!isImeVisible) Modifier.navigationBarsPadding() else Modifier),
     ) {
         Row(
             modifier = Modifier

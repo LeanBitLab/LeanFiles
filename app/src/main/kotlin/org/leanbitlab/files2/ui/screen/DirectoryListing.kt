@@ -107,7 +107,11 @@ private fun openRow(model: DirScreenModel, state: DirUiState, context: Context, 
                 ArchiveFormat.fromPath(item.name) != null -> model.dialogCoordinator.showArchiveViewerDialog(path)
                 ImageFormats.isImageFilename(item.name) -> model.dialogCoordinator.showImageViewerDialog(path)
                 TextFormats.isTextFilename(item.name) -> model.dialogCoordinator.showTextViewerDialog(path)
-                else -> ExternalOpener.open(context, path)
+                else -> {
+                    if (!ExternalOpener.open(context, path)) {
+                        model.showTransientNotice("No app can open this file")
+                    }
+                }
             }
         }
     }
