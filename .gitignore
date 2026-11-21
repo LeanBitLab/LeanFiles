@@ -14,6 +14,7 @@ artifacts/
 .cursor/
 .cursorrules
 .claude/
+CLAUDE.md
 .cline/
 .roo/
 .windsurf/
