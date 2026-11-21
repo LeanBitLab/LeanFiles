@@ -3,6 +3,7 @@ package org.leanbitlab.files2.ui.screen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -121,12 +122,7 @@ fun ViewModeMenuButton(viewMode: ViewMode, onSelect: (ViewMode) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconAction(label = "View mode", onClick = { open = true }) {
-            val lines = when (viewMode) {
-                ViewMode.GRID, ViewMode.LIST -> 3
-                ViewMode.COMPACT -> 4
-                ViewMode.DENSE -> 5
-            }
-            ViewModeIcon(tint = it, grid = viewMode == ViewMode.GRID, lines = lines, size = 20.dp)
+            ViewModeIcon(tint = it, grid = true, lines = 3, size = 20.dp)
         }
         if (open) {
             val lift = with(LocalDensity.current) { 52.dp.roundToPx() }
@@ -150,16 +146,16 @@ private fun ViewModeMenu(current: ViewMode, onSelect: (ViewMode) -> Unit) {
     val colors = LocalPaperInkColors.current
     Column(
         modifier = Modifier
-            .width(224.dp)
+            .width(192.dp)
             .shadow(12.dp, MenuShape)
             .background(colors.surfaceRaised, MenuShape)
             .border(1.dp, colors.hairline, MenuShape)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 4.dp),
     ) {
         BasicText(
             "VIEW AS",
             style = PaperInkType.label.copy(color = colors.inkMuted),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
         VIEW_MODES.forEach { (mode, name) ->
             val lines = when (mode) {
@@ -211,17 +207,36 @@ private fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit
     val colors = LocalPaperInkColors.current
     Column(
         modifier = Modifier
-            .width(224.dp)
+            .width(192.dp)
             .shadow(12.dp, MenuShape)
             .background(colors.surfaceRaised, MenuShape)
             .border(1.dp, colors.hairline, MenuShape)
-            .padding(vertical = 6.dp),
+            .padding(vertical = 4.dp),
     ) {
-        BasicText(
-            "SORT BY",
-            style = PaperInkType.label.copy(color = colors.inkMuted),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicText(
+                "SORT BY",
+                style = PaperInkType.label.copy(color = colors.inkMuted),
+            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .border(1.dp, colors.hairline, PaperInkShapes.chip)
+                    .clickable(role = Role.Button, onClick = { onSelect(field, !desc) })
+                    .semantics {
+                        contentDescription = if (desc) "Sort descending" else "Sort ascending"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (desc) DownIcon(tint = colors.ink, size = 16.dp) else UpIcon(tint = colors.ink, size = 16.dp)
+            }
+        }
         SORT_FIELDS.forEach { (f, name) ->
             MenuRow(
                 label = name,
@@ -236,9 +251,6 @@ private fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit
                 },
             ) { onSelect(f, desc) }
         }
-        Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(colors.hairline))
-        MenuRow("ASCENDING", checked = !desc, leading = { UpIcon(tint = it, size = 16.dp) }) { onSelect(field, false) }
-        MenuRow("DESCENDING", checked = desc, leading = { DownIcon(tint = it, size = 16.dp) }) { onSelect(field, true) }
     }
 }
 
@@ -254,20 +266,20 @@ private fun MenuRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 36.dp)
             .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
             leading(tint)
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
         }
         BasicText(
             label,
             style = (if (checked) PaperInkType.bodyStrong else PaperInkType.body).copy(color = colors.ink),
             modifier = Modifier.weight(1f),
         )
-        if (checked) CheckIcon(tint = colors.ink, size = 18.dp) else Spacer(Modifier.size(18.dp))
+        if (checked) CheckIcon(tint = colors.ink, size = 16.dp) else Spacer(Modifier.size(16.dp))
     }
 }

@@ -4,8 +4,6 @@ import android.widget.ImageView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,13 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,8 +57,6 @@ fun ImageViewerDialog(
             val viewportWPx = with(density) { maxWidth.toPx() }
             val viewportHPx = with(density) { maxHeight.toPx() }
 
-            var dragAccumulatorX by remember { mutableFloatStateOf(0f) }
-
             val contentW = when (val res = state.loadResult) {
                 is ImageLoadResult.Success.Still -> res.width.toFloat()
                 is ImageLoadResult.Success.Animated -> res.width.toFloat()
@@ -80,20 +73,16 @@ fun ImageViewerDialog(
                 modifier = Modifier
                     .fillMaxSize()
                     .clipToBounds()
-                    .pointerInput(state.currentIndex, state.zoomPan.scale, viewportWPx) {
-                        detectTapGestures(
-                            onTap = { offset ->
-                                if (state.zoomPan.scale <= 1.05f) {
-                                    val edgeThreshold = viewportWPx * 0.20f
-                                    when {
-                                        offset.x < edgeThreshold -> controller.previous()
-                                        offset.x > viewportWPx - edgeThreshold -> controller.next()
-                                        else -> controller.toggleChrome()
-                                    }
-                                } else {
-                                    controller.toggleChrome()
-                                }
-                            },
+                    .pointerInput(state.currentIndex, viewportWPx, viewportHPx, contentW, contentH) {
+                        detectLiveViewerGestures(
+                            getScale = { state.zoomPan.scale },
+                            getOffset = { Offset(state.zoomPan.offsetX, state.zoomPan.offsetY) },
+                            viewportW = viewportWPx,
+                            viewportH = viewportHPx,
+                            contentW = contentW,
+                            contentH = contentH,
+                            fitScale = fitScale,
+                            onZoomPan = { scale, offset -> controller.updateZoomPan(scale, offset) },
                             onDoubleTap = { tapOffset ->
                                 controller.toggleDoubleTapZoom(
                                     tapOffset = tapOffset,
@@ -104,39 +93,21 @@ fun ImageViewerDialog(
                                     fitScale = fitScale,
                                 )
                             },
-                        )
-                    }
-                    .pointerInput(state.currentIndex, state.zoomPan.scale, state.zoomPan.offsetX, state.zoomPan.offsetY) {
-                        detectTransformGestures { centroid, pan, zoom, _ ->
-                            val oldScale = state.zoomPan.scale
-                            val newScale = (oldScale * zoom).coerceIn(1.0f, 5.0f)
-
-                            if (oldScale <= 1.05f && newScale <= 1.05f) {
-                                dragAccumulatorX += pan.x
-                                if (dragAccumulatorX > 160f) {
-                                    dragAccumulatorX = 0f
-                                    controller.previous()
-                                } else if (dragAccumulatorX < -160f) {
-                                    dragAccumulatorX = 0f
-                                    controller.next()
+                            onSingleTap = { tapOffset ->
+                                if (state.zoomPan.scale <= 1.05f) {
+                                    val edgeThreshold = viewportWPx * 0.20f
+                                    when {
+                                        tapOffset.x < edgeThreshold -> controller.previous()
+                                        tapOffset.x > viewportWPx - edgeThreshold -> controller.next()
+                                        else -> controller.toggleChrome()
+                                    }
+                                } else {
+                                    controller.toggleChrome()
                                 }
-                            } else {
-                                dragAccumulatorX = 0f
-                                val clamped = ImageViewerGeometry.calculateFocalZoomPan(
-                                    oldScale = oldScale,
-                                    newScale = newScale,
-                                    pan = pan,
-                                    centroid = centroid,
-                                    currentOffset = androidx.compose.ui.geometry.Offset(state.zoomPan.offsetX, state.zoomPan.offsetY),
-                                    viewportW = viewportWPx,
-                                    viewportH = viewportHPx,
-                                    contentW = contentW,
-                                    contentH = contentH,
-                                    fitScale = fitScale,
-                                )
-                                controller.updateZoomPan(newScale, clamped)
-                            }
-                        }
+                            },
+                            onSwipeNext = { controller.next() },
+                            onSwipePrev = { controller.previous() },
+                        )
                     },
                 contentAlignment = Alignment.Center,
             ) {

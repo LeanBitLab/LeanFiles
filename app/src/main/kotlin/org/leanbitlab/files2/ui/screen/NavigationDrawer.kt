@@ -84,20 +84,13 @@ fun NavigationDrawer(
                 .verticalScroll(scrollState)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
                     BasicText("LEANFILES2", style = PaperInkType.title.copy(color = colors.ink))
                     Spacer(modifier = Modifier.height(2.dp))
                     BasicText("STORAGE & PLACES", style = PaperInkType.meta.copy(color = colors.inkMuted))
-                }
-                Box(
-                    modifier = Modifier.size(36.dp).border(1.dp, colors.hairline, PaperInkShapes.chip).clickable(onClick = onClose),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CloseIcon(tint = colors.ink, size = 16.dp)
                 }
             }
             HairlineDivider()

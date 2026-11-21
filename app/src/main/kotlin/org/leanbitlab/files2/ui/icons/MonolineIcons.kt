@@ -110,15 +110,15 @@ fun EyeIcon(tint: Color, visible: Boolean, modifier: Modifier = Modifier, size: 
     Canvas(modifier = modifier.size(size)) {
         val sw = strokeWidthPx()
         val p = Path().apply {
-            moveTo(sx(2.5f), sy(12f))
-            quadraticTo(sx(12f), sy(5f), sx(21.5f), sy(12f))
-            quadraticTo(sx(12f), sy(19f), sx(2.5f), sy(12f))
+            moveTo(sx(2f), sy(12f))
+            cubicTo(sx(5.5f), sy(4.5f), sx(18.5f), sy(4.5f), sx(22f), sy(12f))
+            cubicTo(sx(18.5f), sy(19.5f), sx(5.5f), sy(19.5f), sx(2f), sy(12f))
             close()
         }
-        drawPath(p, color = tint, style = Stroke(width = sw))
-        drawCircle(color = tint, radius = sx(2.3f), center = Offset(sx(12f), sy(12f)), style = Stroke(width = sw))
+        drawPath(p, color = tint, style = Stroke(width = sw, cap = StrokeCap.Square, join = StrokeJoin.Miter))
+        drawCircle(color = tint, radius = sx(2.8f), center = Offset(sx(12f), sy(12f)), style = Stroke(width = sw))
         if (!visible) {
-            drawLine(tint, Offset(sx(4f), sy(4f)), Offset(sx(20f), sy(20f)), strokeWidth = sw)
+            drawLine(tint, Offset(sx(3.5f), sy(3.5f)), Offset(sx(20.5f), sy(20.5f)), strokeWidth = sw, cap = StrokeCap.Square)
         }
     }
 }
