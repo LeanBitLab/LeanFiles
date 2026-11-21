@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.ui.icons.EyeIcon
 import org.leanbitlab.files2.ui.icons.NewFolderIcon
 import org.leanbitlab.files2.ui.icons.UpIcon
-import org.leanbitlab.files2.ui.icons.ViewModeIcon
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.state.PathCrumb
 import org.leanbitlab.files2.ui.state.ViewMode
@@ -28,7 +27,7 @@ fun BottomActionBar(
     onSelectCrumb: (PathCrumb) -> Unit,
     onToggleHidden: () -> Unit,
     onSetSort: (Int, Boolean) -> Unit,
-    onCycleViewMode: () -> Unit,
+    onSetViewMode: (ViewMode) -> Unit,
     onNewFolder: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
@@ -64,14 +63,7 @@ fun BottomActionBar(
         IconAction(label = if (state.showHidden) "Hide hidden files" else "Show hidden files", onClick = onToggleHidden) {
             EyeIcon(tint = if (state.showHidden) it else colors.inkMuted, visible = state.showHidden, size = 18.dp)
         }
-        IconAction(label = "View mode", onClick = onCycleViewMode) {
-            val lines = when (state.viewMode) {
-                ViewMode.GRID, ViewMode.LIST -> 3
-                ViewMode.COMPACT -> 4
-                ViewMode.DENSE -> 5
-            }
-            ViewModeIcon(tint = it, grid = state.viewMode == ViewMode.GRID, lines = lines, size = 18.dp)
-        }
+        ViewModeMenuButton(viewMode = state.viewMode, onSelect = onSetViewMode)
         SortMenuButton(field = state.sortField, desc = state.sortDesc, onSelect = onSetSort)
     }
 }

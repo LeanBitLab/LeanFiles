@@ -16,7 +16,11 @@ class BookmarkStore(
         val list = ArrayList<Bookmark>()
         val cursor = readableDb.query(
             LeanDatabaseHelper.TABLE_BOOKMARKS,
-            null, null, null, null, null,
+            null,
+            "path NOT LIKE '/dev/null%'",
+            null,
+            null,
+            null,
             "display_order ASC, id ASC"
         )
         cursor.use {
@@ -65,8 +69,13 @@ class BookmarkStore(
     }
 
     fun preseedStandardBookmarks(rootDir: File) {
-        val hasAny = readableDb.rawQuery("SELECT 1 FROM bookmarks LIMIT 1", null).use { it.moveToFirst() }
-        if (hasAny) return
+        purgeStalePreseededBookmarks()
+        if (rootDir.path == "/dev/null" || !rootDir.exists()) return
+        val hasAnyPreseeded = readableDb.rawQuery(
+            "SELECT 1 FROM bookmarks WHERE is_preseeded = 1 LIMIT 1",
+            null
+        ).use { it.moveToFirst() }
+        if (hasAnyPreseeded) return
         val standards = listOf(
             "Documents" to "Documents",
             "Downloads" to "Download",
@@ -96,5 +105,13 @@ class BookmarkStore(
         } finally {
             writableDb.endTransaction()
         }
+    }
+
+    fun purgeStalePreseededBookmarks(): Int {
+        return writableDb.delete(
+            LeanDatabaseHelper.TABLE_BOOKMARKS,
+            "path LIKE '/dev/null%' OR (is_preseeded = 1 AND path NOT LIKE '/%')",
+            null
+        )
     }
 }

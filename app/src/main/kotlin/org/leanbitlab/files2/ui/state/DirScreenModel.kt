@@ -86,7 +86,7 @@ class DirScreenModel(
         setViewMode(ViewMode.entries[next])
     }
 
-    private fun setViewMode(mode: ViewMode) {
+    fun setViewMode(mode: ViewMode) {
         if (mode == _state.value.viewMode) return
         _state.value = _state.value.copy(viewMode = mode)
         uiPrefs?.edit()?.putString(KEY_VIEW_MODE, mode.name)?.apply()

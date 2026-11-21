@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
@@ -63,12 +63,11 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colors.bg)
-                .safeDrawingPadding(),
+                .statusBarsPadding(),
         ) {
             TopLocationHeader(
                 state = state,
@@ -145,7 +144,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                     onSelectCrumb = model::navigateToCrumb,
                     onToggleHidden = model::toggleHidden,
                     onSetSort = model::setSort,
-                    onCycleViewMode = model::cycleViewMode,
+                    onSetViewMode = model::setViewMode,
                     onNewFolder = model.dialogCoordinator::showNewFolderDialog,
                 )
             }

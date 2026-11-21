@@ -57,6 +57,20 @@ class MetadataRepositoryTest {
     }
 
     @Test
+    fun staleDevNullBookmarksArePurgedOnPreseed() {
+        repo.addBookmark("StaleDocs", "/dev/null/Documents", isPreseeded = true, order = 1)
+        repo.addBookmark("StaleMusic", "/dev/null/Music", isPreseeded = true, order = 2)
+        val stale = repo.getBookmarks()
+        assertTrue(stale.none { it.path.startsWith("/dev/null") })
+
+        val validRoot = File("/tmp/valid_root").apply { mkdirs() }
+        repo.preseedStandardBookmarks(validRoot)
+        val bookmarks = repo.getBookmarks()
+        assertTrue(bookmarks.all { !it.path.startsWith("/dev/null") })
+        assertTrue(bookmarks.any { it.name == "Documents" && it.path == "/tmp/valid_root/Documents" })
+    }
+
+    @Test
     fun tabsPersistenceAndQuery() {
         val tab1 = TabItem(tabIndex = 0, path = "/sdcard/Downloads", displayName = "Downloads")
         val tab2 = TabItem(tabIndex = 1, path = "/sdcard/Documents", displayName = "Documents")

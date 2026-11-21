@@ -143,15 +143,27 @@ private fun TabStrip(tabs: List<TabItem>, activeTabIndex: Int, onSelectTab: (Int
                 modifier = Modifier
                     .clip(PaperInkShapes.pill)
                     .background(if (isActive) colors.inverseBg else colors.surface)
-                    .border(1.dp, colors.hairline, PaperInkShapes.pill)
-                    .clickable { onSelectTab(idx) }
-                    .padding(start = 12.dp, end = 4.dp),
+                    .border(1.dp, colors.hairline, PaperInkShapes.pill),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicText(tabs[idx].displayName, style = PaperInkType.label.copy(color = ink))
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .clickable { onSelectTab(idx) }
+                        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText(tabs[idx].displayName, style = PaperInkType.label.copy(color = ink))
+                }
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(14.dp)
+                        .background(if (isActive) ink.copy(alpha = 0.35f) else colors.hairline)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(PaperInkShapes.pill)
                         .clickable { onCloseTab(idx) }
                         .semantics { contentDescription = "Close tab" },
                     contentAlignment = Alignment.Center,

@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,7 +37,9 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import org.leanbitlab.files2.ui.icons.CheckIcon
 import org.leanbitlab.files2.ui.icons.SortIcon
+import org.leanbitlab.files2.ui.icons.ViewModeIcon
 import org.leanbitlab.files2.ui.state.SortSpec
+import org.leanbitlab.files2.ui.state.ViewMode
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -63,21 +67,88 @@ fun IconAction(
     }
 }
 
-/** Rounded bar floating above the bottom edge; shared by the browse, selection and clipboard bars. */
+private val BottomBarShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+
+/** Grounded bottom bar with curved top corners; shared by browse, selection, and clipboard bars. */
 @Composable
 fun FloatingBar(content: @Composable RowScope.() -> Unit) {
     val colors = LocalPaperInkColors.current
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-            .shadow(6.dp, PaperInkShapes.bar)
-            .background(colors.surfaceRaised, PaperInkShapes.bar)
-            .border(1.dp, colors.hairline, PaperInkShapes.bar)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
+            .shadow(6.dp, BottomBarShape)
+            .clip(BottomBarShape)
+            .background(colors.surfaceRaised)
+            .border(1.dp, colors.hairline, BottomBarShape)
+            .navigationBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+}
+
+private val VIEW_MODES = listOf(
+    ViewMode.GRID to "GRID",
+    ViewMode.LIST to "LIST",
+    ViewMode.COMPACT to "COMPACT",
+    ViewMode.DENSE to "DENSE",
+)
+
+/** View mode icon that opens a dropdown above it to pick a layout mode directly. */
+@Composable
+fun ViewModeMenuButton(viewMode: ViewMode, onSelect: (ViewMode) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconAction(label = "View mode", onClick = { open = true }) {
+            val lines = when (viewMode) {
+                ViewMode.GRID, ViewMode.LIST -> 3
+                ViewMode.COMPACT -> 4
+                ViewMode.DENSE -> 5
+            }
+            ViewModeIcon(tint = it, grid = viewMode == ViewMode.GRID, lines = lines, size = 18.dp)
+        }
+        if (open) {
+            val lift = with(LocalDensity.current) { 52.dp.roundToPx() }
+            Popup(
+                alignment = Alignment.BottomEnd,
+                offset = IntOffset(0, -lift),
+                onDismissRequest = { open = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                ViewModeMenu(viewMode) { mode ->
+                    open = false
+                    onSelect(mode)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ViewModeMenu(current: ViewMode, onSelect: (ViewMode) -> Unit) {
+    val colors = LocalPaperInkColors.current
+    Column(
+        modifier = Modifier
+            .width(208.dp)
+            .shadow(10.dp, PaperInkShapes.button)
+            .background(colors.surfaceRaised, PaperInkShapes.button)
+            .border(1.dp, colors.hairline, PaperInkShapes.button)
+            .padding(vertical = 6.dp),
+    ) {
+        BasicText(
+            "VIEW AS",
+            style = PaperInkType.label.copy(color = colors.inkMuted),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        VIEW_MODES.forEach { (mode, name) ->
+            MenuRow(name, checked = mode == current) { onSelect(mode) }
+        }
+    }
 }
 
 private val SORT_FIELDS = listOf(
