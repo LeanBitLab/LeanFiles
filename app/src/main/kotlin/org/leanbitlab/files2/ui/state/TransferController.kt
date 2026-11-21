@@ -116,8 +116,10 @@ class TransferController(
                 modeFlags = modeFlags,
                 onProgress = { cur, total, rate, eta ->
                     val jobTransferred = currentJob.transferredBytes + cur
+                    val effectiveTotal = if (currentJob.totalBytes > 0L) currentJob.totalBytes else total
                     _progress.value = _progress.value.copy(
                         transferredBytes = jobTransferred,
+                        totalBytes = effectiveTotal,
                         speedBytesPerSec = rate,
                         etaSeconds = if (eta == 0xFFFFFFFFL) -1L else eta,
                     )

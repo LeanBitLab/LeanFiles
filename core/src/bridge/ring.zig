@@ -12,7 +12,7 @@ pub const SMALL_SLOT_BYTES: usize = 8192;
 pub const SNAPSHOT_BASE: usize = HEADER_RESERVE_BYTES + RING_SLOTS * SMALL_SLOT_BYTES;
 
 pub const RingHeader = extern struct {
-    ring_head: u32, _pad0: [60]u8,
+    ring_head: u32, active_slot: u32 = 0xFFFFFFFF, active_req_id_lo: u32 = 0, active_req_id_hi: u32 = 0, _pad0: [48]u8 = [_]u8{0} ** 48,
     ring_tail: u32, _pad1: [60]u8,
     pending_wakeups: u32, _pad2: [60]u8,
 };
@@ -67,7 +67,6 @@ pub const BridgeState = struct {
     pub fn submit(self: *BridgeState, len: usize) i64 {
         // inv:BR-001 bounded 64 in-flight slots, zero allocations on hot submit path
         if (len < 16 or len > self.req_arena.len) return @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG);
-
         const slot = self.claimFreeSlot() orelse return @intFromEnum(proto.ErrorCode.ERR_RING_FULL);
         var gen = self.next_gen.fetchAdd(1, .monotonic);
         if (gen == 0) gen = self.next_gen.fetchAdd(1, .monotonic);
@@ -75,6 +74,7 @@ pub const BridgeState = struct {
         self.slot_gen[slot] = gen;
         self.slot_pushed[slot] = false;
         self.cancel_flags[slot].store(false, .release);
+        @atomicStore(u32, &self.header.active_slot, slot, .release); @atomicStore(u32, &self.header.active_req_id_lo, @truncate(req_id), .release); @atomicStore(u32, &self.header.active_req_id_hi, @truncate(req_id >> 32), .release);
 
         const op_raw = std.mem.readInt(u32, self.req_arena[0..4], .little);
         const payload = self.req_arena[16..len];
@@ -118,6 +118,7 @@ pub const BridgeState = struct {
     }
 
     pub fn finishOp(self: *BridgeState, slot: u6, req_id: u64, status: i32, off: u32, len: u32) i64 {
+        @atomicStore(u32, &self.header.active_slot, 0xFFFFFFFF, .release); @atomicStore(u32, &self.header.active_req_id_lo, 0, .release); @atomicStore(u32, &self.header.active_req_id_hi, 0, .release);
         const err = self.pushCompletion(slot, req_id, status, off, len, 0);
         if (err != 0) {
             self.freeSnapGap(slot);

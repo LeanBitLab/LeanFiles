@@ -2,6 +2,7 @@ package org.leanbitlab.files2.ui.state
 
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -37,14 +38,14 @@ class TransferControllerTest {
     private val testDispatcher = StandardTestDispatcher()
     private val testScope = TestScope(testDispatcher)
 
-    private class FakeFileBridge : FileBridge {
+    private open class FakeFileBridge : FileBridge {
         var lastSrc: String = ""
         var lastDst: String = ""
         var lastMode: Int = 0
         var returnStatus: Int = Errors.OK
         var returnBytes: Long = 100L
 
-        override suspend fun transfer(
+        open override suspend fun transfer(
             srcBytes: ByteArray,
             dstBytes: ByteArray,
             modeFlags: Int,
@@ -204,6 +205,35 @@ class TransferControllerTest {
 
         assertTrue(completedCalled)
         assertEquals(0, store.getActiveJobs().size)
+        controller.close()
+    }
+
+    @Test
+    fun onProgress_updatesEffectiveTotalWhenStagedWithZeroBytes() = testScope.runTest {
+        lateinit var controller: TransferController
+        var capturedProgress: ActiveTransferProgress? = null
+        val fakeBridge = object : FakeFileBridge() {
+            override suspend fun transfer(
+                srcBytes: ByteArray,
+                dstBytes: ByteArray,
+                modeFlags: Int,
+                onProgress: ((Long, Long, Long, Long) -> Unit)?,
+            ): Pair<Int, Long> {
+                onProgress?.invoke(250L, 1000L, 5000L, 2L)
+                capturedProgress = controller.progress.value
+                return Errors.OK to 1000L
+            }
+        }
+        controller = TransferController(fakeBridge, store, this, testDispatcher)
+        val items = listOf("/src/zero_size.txt" to "/dst/zero_size.txt")
+        val sizes = listOf(0L)
+        controller.enqueueTransfer(JobOpType.COPY, items, sizes)
+        advanceUntilIdle()
+        assertNotNull(capturedProgress)
+        assertEquals(1000L, capturedProgress?.totalBytes)
+        assertEquals(250L, capturedProgress?.transferredBytes)
+        assertEquals(5000L, capturedProgress?.speedBytesPerSec)
+        assertEquals(2L, capturedProgress?.etaSeconds)
         controller.close()
     }
 }

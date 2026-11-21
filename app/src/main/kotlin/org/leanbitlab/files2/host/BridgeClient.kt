@@ -101,10 +101,11 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
 
     @Volatile private var activeOpReqId: Long = 0L
 
-    fun readProgress(reqId: Long): LongArray? {
-        if (reqId <= 0) return null
-        val slot = (reqId and 63L).toInt()
-        val slabOff = 4096 + slot * 64
+    fun readProgress(reqId: Long = 0L): LongArray? {
+        val activeId = if (reqId > 0L) reqId else respRegion.getLong(8)
+        val slot = if (activeId > 0L) (activeId and 63L).toInt() else respRegion.getInt(4)
+        if (slot < 0 || slot >= BridgeConstants.RING_SLOTS) return null
+        val slabOff = 4096 + slot * 8192
         val cur = respRegion.getLong(slabOff)
         val total = respRegion.getLong(slabOff + 8)
         val rate = respRegion.getLong(slabOff + 16)
@@ -156,11 +157,8 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
             Thread({
                 while (running) {
                     try { Thread.sleep(50) } catch (_: InterruptedException) { break }
-                    val rId = activeOpReqId
-                    if (rId > 0) {
-                        val p = readProgress(rId)
-                        if (p != null && (p[1] > 0 || p[0] > 0)) onProgress(p[0], p[1], p[2], p[3], p[5].toInt())
-                    }
+                    val p = readProgress(activeOpReqId)
+                    if (p != null && (p[1] > 0 || p[0] > 0)) onProgress(p[0], p[1], p[2], p[3], p[5].toInt())
                 }
             }, "lf-op-poll").apply { isDaemon = true; start() }
         } else null

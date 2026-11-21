@@ -42,6 +42,8 @@ test "bridge module and proto contracts compile" {
     try std.testing.expectEqual(@as(usize, 32), @sizeOf(proto.CompletionEntry));
     try std.testing.expectEqual(@as(usize, proto.SNAPSHOT_HEADER_BYTES), @sizeOf(proto.SnapshotHeader));
     try std.testing.expectEqual(@as(usize, 192), @sizeOf(ring.RingHeader));
+    try std.testing.expectEqual(@as(usize, 4), @offsetOf(ring.RingHeader, "active_slot"));
+    try std.testing.expectEqual(@as(usize, 8), @offsetOf(ring.RingHeader, "active_req_id_lo"));
 }
 
 test "inv:BR-001 multi-producer MPSC ring, echo < 20 us, and list_dir bridge round-trip" {
