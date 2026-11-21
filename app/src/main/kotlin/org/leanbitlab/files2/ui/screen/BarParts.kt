@@ -119,7 +119,7 @@ private val VIEW_MODES = listOf(
     ViewMode.COMPACT to "COMPACT",
     ViewMode.DENSE to "DENSE",
 )
-private val MenuShape = RoundedCornerShape(16.dp)
+private val MenuShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
 
 /** View mode icon that opens a dropdown above it to pick layout mode and toggle hidden files. */
 @Composable
@@ -159,7 +159,6 @@ private fun ViewModeMenu(
     Column(
         modifier = Modifier
             .width(192.dp)
-            .shadow(12.dp, MenuShape)
             .background(colors.surfaceRaised, MenuShape)
             .border(1.dp, colors.hairline, MenuShape)
             .padding(vertical = 4.dp),
@@ -224,7 +223,6 @@ private fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit
     Column(
         modifier = Modifier
             .width(192.dp)
-            .shadow(12.dp, MenuShape)
             .background(colors.surfaceRaised, MenuShape)
             .border(1.dp, colors.hairline, MenuShape)
             .padding(vertical = 4.dp),

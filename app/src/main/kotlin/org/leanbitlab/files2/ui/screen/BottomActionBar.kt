@@ -30,11 +30,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.ui.icons.CloseIcon
-import org.leanbitlab.files2.ui.icons.DownIcon
+import org.leanbitlab.files2.ui.icons.LeftIcon
 import org.leanbitlab.files2.ui.icons.MenuIcon
 import org.leanbitlab.files2.ui.icons.NewFolderIcon
+import org.leanbitlab.files2.ui.icons.RightIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
-import org.leanbitlab.files2.ui.icons.UpIcon
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.state.ViewMode
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
@@ -60,12 +60,12 @@ fun BottomActionBar(
             MenuIcon(tint = it, size = 20.dp)
         }
         Spacer(modifier = Modifier.width(4.dp))
-        IconAction(label = "Up", enabled = canUp, onClick = onNavigateUp) {
-            UpIcon(tint = it, size = 20.dp)
+        IconAction(label = "Back", enabled = canUp, onClick = onNavigateUp) {
+            LeftIcon(tint = it, size = 20.dp)
         }
         Spacer(modifier = Modifier.width(4.dp))
-        IconAction(label = "Down", enabled = canDown, onClick = onNavigateDown) {
-            DownIcon(tint = it, size = 20.dp)
+        IconAction(label = "Forward", enabled = canDown, onClick = onNavigateDown) {
+            RightIcon(tint = it, size = 20.dp)
         }
         Spacer(modifier = Modifier.weight(1f))
         IconAction(label = "New folder", onClick = onNewFolder) {

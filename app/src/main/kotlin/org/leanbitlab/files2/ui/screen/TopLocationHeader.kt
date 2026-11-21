@@ -54,19 +54,9 @@ fun TopLocationHeader(
         StorageMode.SAF_TREE -> "SAF TREE"
         StorageMode.APP_SCOPED -> "APP SCOPED"
     }
-    Column(modifier = Modifier.fillMaxWidth().background(colors.bg).padding(horizontal = 4.dp, vertical = 4.dp)) {
-        Row(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-            BasicText(
-                state.breadcrumbs.lastOrNull()?.label ?: "LEANFILES2",
-                style = PaperInkType.title.copy(color = colors.ink),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 12.dp, end = 6.dp),
-            )
-            if (tabs.size <= 1) {
-                IconAction(label = "New tab", bordered = false, onClick = onNewTab) { PlusIcon(tint = it) }
-            }
-        }
+    Column(modifier = Modifier.fillMaxWidth().background(colors.bg).padding(top = 6.dp, bottom = 4.dp)) {
+        TabStrip(tabs, activeTabIndex, onSelectTab, onCloseTab, onNewTab)
+        Spacer(modifier = Modifier.height(4.dp))
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText(
                 "${state.snapshot?.count ?: 0} ITEMS · ${state.currentPathDisplay}",
@@ -85,10 +75,6 @@ fun TopLocationHeader(
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
-        }
-        if (tabs.size > 1) {
-            Spacer(modifier = Modifier.height(8.dp))
-            TabStrip(tabs, activeTabIndex, onSelectTab, onCloseTab, onNewTab)
         }
         if (!state.hasAllFilesAccess) {
             Spacer(modifier = Modifier.height(10.dp))
@@ -142,26 +128,28 @@ private fun TabStrip(
                 Box(
                     modifier = Modifier
                         .clickable { onSelectTab(idx) }
-                        .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText(tabs[idx].displayName, style = PaperInkType.label.copy(color = ink))
                 }
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(14.dp)
-                        .background(if (isActive) ink.copy(alpha = 0.35f) else colors.hairline)
-                )
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(PaperInkShapes.pill)
-                        .clickable { onCloseTab(idx) }
-                        .semantics { contentDescription = "Close tab" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CloseIcon(tint = ink, size = 12.dp)
+                if (tabs.size > 1) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(14.dp)
+                            .background(if (isActive) ink.copy(alpha = 0.35f) else colors.hairline)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(PaperInkShapes.pill)
+                            .clickable { onCloseTab(idx) }
+                            .semantics { contentDescription = "Close tab" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CloseIcon(tint = ink, size = 12.dp)
+                    }
                 }
             }
         }

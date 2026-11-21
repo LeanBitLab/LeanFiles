@@ -93,20 +93,26 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .pointerInput(tabs.size, activeTabIndex, isDual) {
-                        if (!isDual && tabs.size > 1) {
+                    .pointerInput(tabs.size, activeTabIndex, isDual, isDrawerOpen) {
+                        if (!isDual) {
                             var totalDragX = 0f
                             detectHorizontalDragGestures(
                                 onDragStart = { totalDragX = 0f },
                                 onDragEnd = {
                                     val threshold = 100f
                                     if (totalDragX < -threshold) {
-                                        if (activeTabIndex < tabs.lastIndex) {
+                                        if (isDrawerOpen) {
+                                            model.closeDrawer()
+                                        } else if (activeTabIndex < tabs.lastIndex) {
                                             model.selectTab(activeTabIndex + 1)
+                                        } else if (activeTabIndex == tabs.lastIndex) {
+                                            model.openNewTab()
                                         }
                                     } else if (totalDragX > threshold) {
                                         if (activeTabIndex > 0) {
                                             model.selectTab(activeTabIndex - 1)
+                                        } else if (activeTabIndex == 0 && !isDrawerOpen) {
+                                            model.openDrawer()
                                         }
                                     }
                                 },
