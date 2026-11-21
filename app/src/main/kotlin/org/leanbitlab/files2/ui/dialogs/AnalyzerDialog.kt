@@ -35,6 +35,7 @@ import org.leanbitlab.files2.ui.screen.TransferFormatters
 import org.leanbitlab.files2.ui.state.AnalyzerController
 import org.leanbitlab.files2.ui.state.AnalyzerState
 import org.leanbitlab.files2.ui.state.AnalyzerTab
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -139,8 +140,11 @@ private fun TypesList(result: ScanResult) {
     val total = result.totalBytes.coerceAtLeast(1L)
     LazyColumn(Modifier.fillMaxSize()) {
         items(result.categories, key = { it.category.name }) { c: CategoryTotal ->
+            val palette = FileCategoryColors.paletteFor(c.category, colors.isDark)
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).background(palette.border, PaperInkShapes.pill))
+                    Spacer(Modifier.width(8.dp))
                     BasicText(c.category.label, Modifier.weight(1f), style = PaperInkType.bodyStrong.copy(color = colors.ink))
                     BasicText(
                         "${c.count} · ${TransferFormatters.formatBytes(c.bytes)}",
@@ -149,7 +153,7 @@ private fun TypesList(result: ScanResult) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Box(Modifier.fillMaxWidth().height(4.dp).background(colors.hairline)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(c.bytes.toFloat() / total).background(colors.ink))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(c.bytes.toFloat() / total).background(palette.border))
                 }
             }
         }

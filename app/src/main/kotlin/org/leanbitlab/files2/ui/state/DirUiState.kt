@@ -1,6 +1,7 @@
 package org.leanbitlab.files2.ui.state
 
 import androidx.compose.runtime.Immutable
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.data.repo.RenameSource
 import org.leanbitlab.files2.generated.StorageMode
 import org.leanbitlab.files2.host.DirSnapshot
@@ -53,6 +54,7 @@ data class DecodedRow(
     val isDir: Boolean,
     val isSymlink: Boolean,
     val isHidden: Boolean,
+    val category: FileCategory = FileCategory.OTHER,
 )
 
 sealed interface ActiveDialog {

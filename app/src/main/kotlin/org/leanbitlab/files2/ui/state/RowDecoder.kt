@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.state
 
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.host.DirSnapshot
 
 object RowDecoder {
@@ -16,6 +17,7 @@ object RowDecoder {
             isDir = isDir,
             isSymlink = (flags and EntryFlag.IS_SYMLINK) != 0,
             isHidden = (flags and EntryFlag.IS_HIDDEN) != 0,
+            category = if (isDir) FileCategory.OTHER else FileCategory.of(name),
         )
     }
 

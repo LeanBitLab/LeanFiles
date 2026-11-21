@@ -21,20 +21,19 @@ enum class FileCategory(val label: String) {
     ARCHIVES("ARCHIVES"), APPS("APPS"), CODE("CODE & TEXT"), OTHER("OTHER");
 
     companion object {
-        private val byExt: Map<String, FileCategory> = buildMap {
-            listOf("jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "svg", "dng", "raw", "avif").forEach { put(it, IMAGES) }
-            listOf("mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v", "ts", "flv", "wmv").forEach { put(it, VIDEO) }
-            listOf("mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "amr", "wma", "mid").forEach { put(it, AUDIO) }
-            listOf("pdf", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "epub", "rtf").forEach { put(it, DOCUMENTS) }
-            listOf("zip", "tar", "gz", "tgz", "xz", "7z", "rar", "zst", "bz2").forEach { put(it, ARCHIVES) }
-            listOf("apk", "apks", "xapk", "aab", "obb").forEach { put(it, APPS) }
-            listOf("txt", "md", "json", "xml", "csv", "log", "kt", "java", "py", "js", "ts", "html", "css", "c", "h", "zig", "sh", "yaml", "yml", "toml", "ini").forEach { putIfAbsent(it, CODE) }
-        }
-
         fun of(name: String): FileCategory {
             val dot = name.lastIndexOf('.')
             if (dot <= 0 || dot == name.length - 1) return OTHER
-            return byExt[name.substring(dot + 1).lowercase()] ?: OTHER
+            return when (name.substring(dot + 1).lowercase()) {
+                "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "svg", "dng", "raw", "avif" -> IMAGES
+                "mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v", "ts", "flv", "wmv" -> VIDEO
+                "mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "amr", "wma", "mid" -> AUDIO
+                "pdf", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "epub", "rtf" -> DOCUMENTS
+                "zip", "tar", "gz", "tgz", "xz", "7z", "rar", "zst", "bz2" -> ARCHIVES
+                "apk", "apks", "xapk", "aab", "obb" -> APPS
+                "txt", "md", "json", "xml", "csv", "log", "kt", "java", "py", "js", "ts", "html", "css", "c", "h", "zig", "sh", "yaml", "yml", "toml", "ini" -> CODE
+                else -> OTHER
+            }
         }
     }
 }

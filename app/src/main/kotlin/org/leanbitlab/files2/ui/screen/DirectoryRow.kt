@@ -28,6 +28,7 @@ import org.leanbitlab.files2.ui.icons.FileSheetIcon
 import org.leanbitlab.files2.ui.icons.FolderIcon
 import org.leanbitlab.files2.ui.state.DecodedRow
 import org.leanbitlab.files2.ui.state.ViewMode
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -140,10 +141,22 @@ fun DirectoryTile(
 
 @Composable
 private fun EntryIcon(item: DecodedRow, isSelected: Boolean, textTint: Color, metaTint: Color, size: Dp) {
+    val isDark = LocalPaperInkColors.current.isDark
+    val palette = if (item.isDir) {
+        FileCategoryColors.folderPalette(isDark)
+    } else {
+        FileCategoryColors.paletteFor(item.category, isDark)
+    }
     when {
         isSelected -> CheckIcon(tint = textTint, size = size - 2.dp)
-        item.isDir -> FolderIcon(tint = textTint, size = size)
+        item.isDir -> FolderIcon(tint = textTint, fill = palette.bg, size = size)
         // The 6.5sp extension tag does not fit the sheet below 20dp.
-        else -> FileSheetIcon(tint = metaTint, extTag = if (size >= 20.dp) item.extTag else "", size = size)
+        else -> FileSheetIcon(
+            tint = palette.border,
+            extTag = if (size >= 20.dp) item.extTag else "",
+            size = size,
+            fill = palette.bg,
+            extColor = palette.text,
+        )
     }
 }

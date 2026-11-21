@@ -27,48 +27,42 @@ private fun DrawScope.sx(x: Float): Float = (x / 24f) * size.width
 private fun DrawScope.sy(y: Float): Float = (y / 24f) * size.height
 
 @Composable
-fun FolderIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+fun FolderIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 24.dp, fill: Color = Color.Transparent) {
     Canvas(modifier = modifier.size(size)) {
         val sw = strokeWidthPx()
         val p = Path().apply {
-            moveTo(sx(3f), sy(6f))
-            lineTo(sx(9.5f), sy(6f))
-            lineTo(sx(11.5f), sy(8.5f))
-            lineTo(sx(21f), sy(8.5f))
-            lineTo(sx(21f), sy(19f))
-            lineTo(sx(3f), sy(19f))
-            close()
+            moveTo(sx(3f), sy(6f)); lineTo(sx(9.5f), sy(6f)); lineTo(sx(11.5f), sy(8.5f))
+            lineTo(sx(21f), sy(8.5f)); lineTo(sx(21f), sy(19f)); lineTo(sx(3f), sy(19f)); close()
         }
+        if (fill != Color.Transparent) drawPath(p, color = fill)
         drawPath(p, color = tint, style = Stroke(width = sw, cap = StrokeCap.Square, join = StrokeJoin.Miter))
     }
 }
 
 @Composable
-fun FileSheetIcon(tint: Color, extTag: String, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+fun FileSheetIcon(
+    tint: Color, extTag: String, modifier: Modifier = Modifier, size: Dp = 24.dp,
+    fill: Color = Color.Transparent, extColor: Color = tint,
+) {
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.size(size)) {
             val sw = strokeWidthPx()
             val sheet = Path().apply {
-                moveTo(sx(5f), sy(3f))
-                lineTo(sx(15f), sy(3f))
-                lineTo(sx(19f), sy(7f))
-                lineTo(sx(19f), sy(21f))
-                lineTo(sx(5f), sy(21f))
-                close()
+                moveTo(sx(5f), sy(3f)); lineTo(sx(15f), sy(3f)); lineTo(sx(19f), sy(7f))
+                lineTo(sx(19f), sy(21f)); lineTo(sx(5f), sy(21f)); close()
             }
             val fold = Path().apply {
-                moveTo(sx(15f), sy(3f))
-                lineTo(sx(15f), sy(7f))
-                lineTo(sx(19f), sy(7f))
+                moveTo(sx(15f), sy(3f)); lineTo(sx(15f), sy(7f)); lineTo(sx(19f), sy(7f))
             }
             val st = Stroke(width = sw, cap = StrokeCap.Square, join = StrokeJoin.Miter)
+            if (fill != Color.Transparent) drawPath(sheet, color = fill)
             drawPath(sheet, color = tint, style = st)
             drawPath(fold, color = tint, style = st)
         }
         if (extTag.isNotEmpty()) {
             BasicText(
                 text = extTag,
-                style = TextStyle(color = tint, fontSize = 6.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.04.sp),
+                style = TextStyle(color = extColor, fontSize = 6.5.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.04.sp),
                 maxLines = 1,
             )
         }

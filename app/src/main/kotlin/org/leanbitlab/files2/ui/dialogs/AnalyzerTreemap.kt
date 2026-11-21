@@ -30,6 +30,7 @@ import org.leanbitlab.files2.data.model.DirNode
 import org.leanbitlab.files2.data.repo.Squarify
 import org.leanbitlab.files2.data.repo.Tile
 import org.leanbitlab.files2.ui.screen.TransferFormatters
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -89,13 +90,20 @@ fun AnalyzerTreemap(node: DirNode, onOpen: (DirNode) -> Unit, onUp: () -> Unit) 
             val max = items.first().bytes.toFloat()
             val labelStyle = PaperInkType.meta.copy(color = colors.ink)
             val gap = 2.dp.toPx()
+            val folderPal = FileCategoryColors.folderPalette(colors.isDark)
             tiles.forEachIndexed { i, t ->
                 val item = items[i]
-                val alpha = 0.06f + 0.24f * (item.bytes / max)
+                val ratio = (item.bytes / max).coerceIn(0f, 1f)
                 val topLeft = Offset(t.x + gap / 2, t.y + gap / 2)
                 val sz = Size((t.w - gap).coerceAtLeast(0f), (t.h - gap).coerceAtLeast(0f))
-                drawRect(colors.ink.copy(alpha = if (item.dir == null) alpha * 0.5f else alpha), topLeft, sz)
-                drawRect(colors.hairline, topLeft, sz, style = Stroke(1f))
+                val tileBg = if (item.dir != null) {
+                    folderPal.bg.copy(alpha = 0.35f + 0.45f * ratio)
+                } else {
+                    colors.surfaceRaised
+                }
+                val tileBorder = if (item.dir != null) folderPal.border.copy(alpha = 0.6f) else colors.hairline
+                drawRect(tileBg, topLeft, sz)
+                drawRect(tileBorder, topLeft, sz, style = Stroke(1f))
                 val pad = 6.dp.toPx()
                 if (sz.width > 48.dp.toPx() && sz.height > 28.dp.toPx()) {
                     val text = "${item.label}\n${TransferFormatters.formatBytes(item.bytes)}"
