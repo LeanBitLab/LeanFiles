@@ -66,11 +66,11 @@ fun TopLocationHeader(
     Column(modifier = Modifier.fillMaxWidth().background(colors.bg).padding(horizontal = 4.dp, vertical = 4.dp)) {
         Row(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             if (state.isSearchActive) {
-                IconAction(label = "Close search", onClick = onCloseSearch) { CloseIcon(tint = it, size = 18.dp) }
+                IconAction(label = "Close search", bordered = false, onClick = onCloseSearch) { CloseIcon(tint = it, size = 18.dp) }
                 HeaderSearchField(state.searchQuery, onSearchQueryChange, Modifier.weight(1f))
                 Spacer(modifier = Modifier.width(8.dp))
             } else {
-                IconAction(label = "Menu", onClick = onOpenDrawer) { MenuIcon(tint = it) }
+                IconAction(label = "Menu", bordered = false, onClick = onOpenDrawer) { MenuIcon(tint = it) }
                 BasicText(
                     state.breadcrumbs.lastOrNull()?.label ?: "LEANFILES2",
                     style = PaperInkType.title.copy(color = colors.ink),
@@ -78,8 +78,8 @@ fun TopLocationHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
                 )
-                IconAction(label = "Search", onClick = onOpenSearch) { SearchIcon(tint = it, size = 18.dp) }
-                IconAction(label = "New tab", onClick = onNewTab) { PlusIcon(tint = it) }
+                IconAction(label = "Search", bordered = false, onClick = onOpenSearch) { SearchIcon(tint = it, size = 20.dp) }
+                IconAction(label = "New tab", bordered = false, onClick = onNewTab) { PlusIcon(tint = it) }
             }
         }
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -90,14 +90,16 @@ fun TopLocationHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            BasicText(
-                modeLabel,
-                style = PaperInkType.label.copy(color = colors.inkMuted),
-                modifier = Modifier
-                    .border(1.dp, colors.hairline, PaperInkShapes.pill)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            )
+            if (state.storageMode != StorageMode.ALL_FILES) {
+                Spacer(modifier = Modifier.width(8.dp))
+                BasicText(
+                    modeLabel,
+                    style = PaperInkType.label.copy(color = colors.inkMuted),
+                    modifier = Modifier
+                        .border(1.dp, colors.hairline, PaperInkShapes.pill)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
         }
         if (tabs.size > 1) {
             Spacer(modifier = Modifier.height(8.dp))

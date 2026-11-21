@@ -154,6 +154,14 @@ class NavigationDrawerTest {
         assertTrue(drawerClosed)
     }
 
+    @Test
+    fun bottomCloseClick_invokesOnClose() {
+        var drawerClosed = false
+        renderDrawer(onClose = { drawerClosed = true })
+        composeTestRule.onNodeWithText("CLOSE").performScrollTo().performClick()
+        assertTrue(drawerClosed)
+    }
+
     private fun renderDrawer(
         onNavigateToPath: (String) -> Unit = {},
         onSelectTab: (Int) -> Unit = {},

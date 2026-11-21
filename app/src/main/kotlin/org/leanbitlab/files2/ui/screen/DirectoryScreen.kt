@@ -16,10 +16,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.TransferAccessibilityAnnouncer
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
@@ -37,6 +39,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
     val transferProgress by model.transferProgress.collectAsState()
     val conflictPrompt by model.transferConflictPrompt.collectAsState()
     val colors = LocalPaperInkColors.current
+    val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
     val isSelecting = state.selectedIds.isNotEmpty()
@@ -140,8 +143,26 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 )
                 else -> BottomActionBar(
                     state = state,
+                    onOpenDrawer = model::openDrawer,
                     onNavigateUp = { model.navigateUp() },
-                    onSelectCrumb = model::navigateToCrumb,
+                    onNavigateDown = {
+                        val snap = state.snapshot
+                        val selected = state.selectedIds.firstOrNull()
+                        if (selected != null && snap != null && state.selectedIds.size == 1) {
+                            val row = (0 until snap.count).firstOrNull { snap.id(it) == selected }
+                            if (row != null && (snap.entryFlags(row) and org.leanbitlab.files2.ui.state.EntryFlag.IS_DIR) != 0) {
+                                model.openDirectory(row)
+                                return@BottomActionBar
+                            }
+                        }
+                        val count = snap?.count ?: 0
+                        if (count > 0) {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(count - 1)
+                                gridState.animateScrollToItem(count - 1)
+                            }
+                        }
+                    },
                     onToggleHidden = model::toggleHidden,
                     onSetSort = model::setSort,
                     onSetViewMode = model::setViewMode,

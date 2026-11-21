@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -54,20 +55,26 @@ fun IconAction(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     filled: Boolean = false,
+    bordered: Boolean = true,
     icon: @Composable (Color) -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
     val shape = RoundedCornerShape(12.dp)
+    val alpha = if (enabled) 1f else 0.35f
+    val containerMod = when {
+        filled -> Modifier.background(colors.inverseBg, shape)
+        bordered -> Modifier.background(colors.surface, shape).border(1.dp, colors.hairline, shape)
+        else -> Modifier
+    }
     Box(
         modifier = modifier
             .size(44.dp)
             .clip(shape)
-            .then(
-                if (filled) Modifier.background(colors.inverseBg, shape)
-                else Modifier.background(colors.surface, shape).border(1.dp, colors.hairline, shape)
-            )
-            .clickable(role = Role.Button, onClick = onClick)
+            .alpha(alpha)
+            .then(containerMod)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

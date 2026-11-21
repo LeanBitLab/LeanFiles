@@ -26,6 +26,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.Bookmark
@@ -168,8 +172,29 @@ fun NavigationDrawer(
             )
             Spacer(modifier = Modifier.weight(1f))
             HairlineDivider()
-            Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterStart) {
-                BasicText("PAPER & INK · MONOCHROME", style = PaperInkType.meta.copy(color = colors.inkMuted))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText("PAPER & INK", style = PaperInkType.meta.copy(color = colors.inkMuted))
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .border(1.dp, colors.hairline, PaperInkShapes.button)
+                        .background(colors.surfaceRaised, PaperInkShapes.button)
+                        .clickable(role = Role.Button, onClick = onClose)
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "Close drawer"
+                        }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BasicText("CLOSE", style = PaperInkType.label.copy(color = colors.ink))
+                }
             }
         }
     }
