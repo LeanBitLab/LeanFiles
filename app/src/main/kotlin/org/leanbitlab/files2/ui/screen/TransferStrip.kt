@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -43,9 +45,15 @@ fun TransferStrip(
         (progress.transferredBytes.toFloat() / progress.totalBytes.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
+    val percent = (fraction * 100).toInt()
+    val bytesProgress = if (progress.totalBytes > 0L) {
+        "${TransferFormatters.formatBytes(progress.transferredBytes)} / ${TransferFormatters.formatBytes(progress.totalBytes)}"
+    } else {
+        TransferFormatters.formatBytes(progress.transferredBytes)
+    }
     val speedText = TransferFormatters.formatSpeed(progress.speedBytesPerSec)
     val etaText = TransferFormatters.formatEta(progress.etaSeconds, progress.isPaused)
-    val telemetry = "$speedText  $etaText"
+    val telemetry = "$percent% · $bytesProgress · $speedText · $etaText"
 
     Column(
         modifier = modifier
@@ -58,21 +66,22 @@ fun TransferStrip(
             )
             .semantics { contentDescription = "Active transfer progress. Tap to expand queue." },
     ) {
-        // 2px monochrome hairline progress indicator
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(2.dp)
+                .padding(start = 12.dp, top = 6.dp, end = 12.dp, bottom = 4.dp)
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
                 .background(colors.hairline),
         ) {
-            if (fraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(fraction)
-                        .background(colors.ink),
-                )
-            }
+            val fill = if (fraction > 0f) fraction else 0.02f
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fill)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(colors.ink),
+            )
         }
 
         Row(

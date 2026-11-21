@@ -155,7 +155,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
         val pollThread = if (onProgress != null) {
             Thread({
                 while (running) {
-                    try { Thread.sleep(250) } catch (_: InterruptedException) { break }
+                    try { Thread.sleep(50) } catch (_: InterruptedException) { break }
                     val rId = activeOpReqId
                     if (rId > 0) {
                         val p = readProgress(rId)

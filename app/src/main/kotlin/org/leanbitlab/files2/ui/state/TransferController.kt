@@ -147,9 +147,18 @@ class TransferController(
         }
 
         val hasMore = store.getNextPendingItem() != null
-        _progress.value = _progress.value.copy(isRunning = hasMore && !isQueuePaused)
         if (!hasMore && !isQueuePaused) {
+            val total = _progress.value.totalBytes
+            _progress.value = _progress.value.copy(
+                transferredBytes = total,
+                isRunning = true,
+                etaSeconds = 0L,
+            )
+            delay(350)
+            _progress.value = _progress.value.copy(isRunning = false)
             onQueueCompleted?.invoke()
+        } else {
+            _progress.value = _progress.value.copy(isRunning = hasMore && !isQueuePaused)
         }
     }
 
