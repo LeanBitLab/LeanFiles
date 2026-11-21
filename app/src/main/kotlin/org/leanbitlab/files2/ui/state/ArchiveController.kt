@@ -160,11 +160,31 @@ class ArchiveController(
         val targetSubdir = archiveFile.nameWithoutExtension.ifEmpty { "extracted" }
         val finalDest = if (defaultDestDir.endsWith('/')) "$defaultDestDir$targetSubdir" else "$defaultDestDir/$targetSubdir"
 
-        _uiState.value = ArchiveUiState(
-            dialogType = ArchiveDialogType.EXTRACT,
-            extractArchivePath = archivePath,
-            extractDestDir = finalDest,
-        )
+        val currentViewer = _uiState.value.viewerResult
+        val preservedViewer = if (_uiState.value.viewerArchivePath == archivePath) currentViewer else null
+
+        _uiState.update { current ->
+            current.copy(
+                dialogType = ArchiveDialogType.EXTRACT,
+                extractArchivePath = archivePath,
+                extractDestDir = finalDest,
+                errorMessage = null,
+                viewerResult = preservedViewer,
+            )
+        }
+
+        if (preservedViewer == null) {
+            activeJob = scope.launch(ioDispatcher) {
+                val result = repository.listArchive(archivePath)
+                result.onSuccess { listResult ->
+                    _uiState.update { s ->
+                        if (s.extractArchivePath == archivePath) {
+                            s.copy(viewerResult = listResult)
+                        } else s
+                    }
+                }
+            }
+        }
     }
 
     fun updateExtractDest(destDir: String) {
@@ -180,13 +200,15 @@ class ArchiveController(
             return
         }
 
+        val totalExpected = state.viewerResult?.totalUncompressedBytes ?: 0L
+
         cancelActiveJob()
         _uiState.update {
             it.copy(
                 isOperating = true,
                 operationTitle = "EXTRACTING ARCHIVE",
                 errorMessage = null,
-                progress = ArchiveProgress(0L, 0L, 0L, 0L, 2, 0, ""),
+                progress = ArchiveProgress(0L, totalExpected, 0L, 0L, 2, 0, ""),
             )
         }
 
@@ -195,11 +217,12 @@ class ArchiveController(
                 archivePath = archivePath,
                 destDirPath = destDir,
                 onProgress = { cur, total, rate, eta, proc ->
+                    val effectiveTotal = if (total > 0L) total else totalExpected
                     _uiState.update { s ->
                         s.copy(
                             progress = ArchiveProgress(
                                 transferredBytes = cur,
-                                totalBytes = total,
+                                totalBytes = effectiveTotal,
                                 holtRate = rate,
                                 holtEta = eta,
                                 status = 2,

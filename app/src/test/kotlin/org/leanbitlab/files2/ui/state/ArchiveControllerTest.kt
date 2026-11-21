@@ -138,6 +138,26 @@ class ArchiveControllerTest {
     }
 
     @Test
+    fun openExtract_retainsViewerResultWhenOpeningSameArchive() {
+        val dummyEntries = listOf(ArchiveEntry("file.txt", 4096L, 2048L, 0L, false))
+        val sampleList = ArchiveListResult(dummyEntries, 4096L, 2048L)
+        controller.openViewer("/storage/archive.zip")
+        // Simulate viewer loaded
+        controller.updateExtractDest("/storage/other")
+        val field = ArchiveController::class.java.getDeclaredField("_uiState")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(controller) as kotlinx.coroutines.flow.MutableStateFlow<ArchiveUiState>
+        flow.value = flow.value.copy(viewerResult = sampleList)
+
+        controller.openExtract("/storage/archive.zip", "/storage")
+        val state = controller.uiState.value
+        assertEquals(ArchiveDialogType.EXTRACT, state.dialogType)
+        assertNotNull(state.viewerResult)
+        assertEquals(4096L, state.viewerResult?.totalUncompressedBytes)
+    }
+
+    @Test
     fun confirmExtract_invokesRepositoryAndCloses() = testScope.runTest {
         controller.openExtract("/storage/archive.zip", "/storage")
         var successCalled = false
@@ -149,6 +169,27 @@ class ArchiveControllerTest {
         assertEquals(ArchiveDialogType.NONE, controller.uiState.value.dialogType)
         assertEquals("/storage/archive.zip", fakeBridge.extractArchive)
         assertEquals("/storage/archive", fakeBridge.extractDest)
+    }
+
+    @Test
+    fun confirmExtract_suppliesTotalUncompressedBytesToProgress() = testScope.runTest {
+        val dummyEntries = listOf(ArchiveEntry("doc.pdf", 8192L, 4096L, 0L, false))
+        val sampleList = ArchiveListResult(dummyEntries, 8192L, 4096L)
+        controller.openViewer("/storage/archive.zip")
+        val field = ArchiveController::class.java.getDeclaredField("_uiState")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(controller) as kotlinx.coroutines.flow.MutableStateFlow<ArchiveUiState>
+        flow.value = flow.value.copy(viewerResult = sampleList)
+
+        controller.openExtract("/storage/archive.zip", "/storage")
+        var progressReportedTotal = 0L
+        controller.confirmExtract()
+        // Progress immediately initialized with totalUncompressedBytes
+        assertEquals(8192L, controller.uiState.value.progress.totalBytes)
+
+        advanceUntilIdle()
+        assertEquals(ArchiveDialogType.NONE, controller.uiState.value.dialogType)
     }
 
     @Test
