@@ -121,8 +121,25 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
             }
 
             val clip = state.clipboard
-            when {
-                isSelecting -> SelectionActionBar(
+            if (clip != null && !isSelecting) {
+                ClipboardActionBar(
+                    itemCount = clip.items.size,
+                    isCut = clip.isCut,
+                    onPaste = model::pasteClipboard,
+                    onCancel = model::cancelClipboard,
+                )
+            }
+
+            if (state.isSearchActive && !isSelecting) {
+                SearchStrip(
+                    query = state.searchQuery,
+                    onQueryChange = model::updateSearchQuery,
+                    onClose = model::closeSearch,
+                )
+            }
+
+            if (isSelecting) {
+                SelectionActionBar(
                     selectedCount = state.selectedIds.size,
                     onClearSelection = model::clearSelection,
                     onSelectAll = model::selectAll,
@@ -134,14 +151,8 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                     onInfo = model.dialogCoordinator::showPropertiesDialog,
                     onArchive = model.dialogCoordinator::showArchiveCreateDialog,
                 )
-                state.isSearchActive -> Unit
-                clip != null -> ClipboardActionBar(
-                    itemCount = clip.items.size,
-                    isCut = clip.isCut,
-                    onPaste = model::pasteClipboard,
-                    onCancel = model::cancelClipboard,
-                )
-                else -> BottomActionBar(
+            } else {
+                BottomActionBar(
                     state = state,
                     onOpenDrawer = model::openDrawer,
                     onNavigateUp = { model.navigateUp() },
@@ -164,6 +175,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                         }
                     },
                     onToggleHidden = model::toggleHidden,
+                    onOpenSearch = model::openSearch,
                     onSetSort = model::setSort,
                     onSetViewMode = model::setViewMode,
                     onNewFolder = model.dialogCoordinator::showNewFolderDialog,

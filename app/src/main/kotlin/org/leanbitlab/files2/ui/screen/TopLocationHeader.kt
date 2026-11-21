@@ -16,20 +16,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.TabItem
@@ -64,21 +57,15 @@ fun TopLocationHeader(
     }
     Column(modifier = Modifier.fillMaxWidth().background(colors.bg).padding(horizontal = 4.dp, vertical = 4.dp)) {
         Row(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (state.isSearchActive) {
-                IconAction(label = "Close search", bordered = false, onClick = onCloseSearch) { CloseIcon(tint = it, size = 18.dp) }
-                HeaderSearchField(state.searchQuery, onSearchQueryChange, Modifier.weight(1f))
-                Spacer(modifier = Modifier.width(8.dp))
-            } else {
-                BasicText(
-                    state.breadcrumbs.lastOrNull()?.label ?: "LEANFILES2",
-                    style = PaperInkType.title.copy(color = colors.ink),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 12.dp, end = 6.dp),
-                )
-                IconAction(label = "Search", bordered = false, onClick = onOpenSearch) { SearchIcon(tint = it, size = 20.dp) }
-                IconAction(label = "New tab", bordered = false, onClick = onNewTab) { PlusIcon(tint = it) }
-            }
+            BasicText(
+                state.breadcrumbs.lastOrNull()?.label ?: "LEANFILES2",
+                style = PaperInkType.title.copy(color = colors.ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 12.dp, end = 6.dp),
+            )
+            IconAction(label = "Search", bordered = false, onClick = onOpenSearch) { SearchIcon(tint = it, size = 20.dp) }
+            IconAction(label = "New tab", bordered = false, onClick = onNewTab) { PlusIcon(tint = it) }
         }
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText(
@@ -173,39 +160,6 @@ private fun TabStrip(tabs: List<TabItem>, activeTabIndex: Int, onSelectTab: (Int
             }
         }
     }
-}
-
-@Composable
-private fun HeaderSearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier) {
-    val colors = LocalPaperInkColors.current
-    val focusRequester = remember { FocusRequester() }
-    BasicTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = modifier.focusRequester(focusRequester),
-        textStyle = PaperInkType.body.copy(color = colors.ink),
-        cursorBrush = SolidColor(colors.ink),
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
-        decorationBox = { inner ->
-            Row(
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .background(colors.surface, PaperInkShapes.pill)
-                    .border(1.dp, colors.hairline, PaperInkShapes.pill)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                SearchIcon(tint = colors.inkMuted, size = 16.dp)
-                Spacer(modifier = Modifier.width(10.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) BasicText("Search this folder", style = PaperInkType.body.copy(color = colors.inkFaint))
-                    inner()
-                }
-            }
-        },
-    )
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
 }
 
 @Composable

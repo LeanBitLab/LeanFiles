@@ -140,53 +140,39 @@ fun NavigationDrawer(
             }
             HairlineDivider()
             DrawerSectionHeader("SYSTEM")
-            DrawerItemRow(
-                label = "TRASH INSPECTOR",
-                subtext = "View deleted items & history",
-                isSelected = false,
-                leading = { DeleteIcon(tint = Color(0xFFD68A82), size = 18.dp) },
-                onClick = { onOpenTrash(); onClose() }
-            )
-            DrawerItemRow(
-                label = "ANALYZE STORAGE",
-                subtext = "Sizes, types & duplicates here",
-                isSelected = false,
-                enabled = !currentPath.startsWith("saf:"),
-                leading = { StorageIcon(tint = Color(0xFFA38EC4), size = 18.dp) },
-                onClick = { onAnalyze(); onClose() }
-            )
-            DrawerItemRow(
-                label = "FIND IN FILES",
-                subtext = "Search text inside files here",
-                isSelected = false,
-                enabled = !currentPath.startsWith("saf:"),
-                leading = { SearchIcon(tint = Color(0xFF6FAFA6), size = 18.dp) },
-                onClick = { onFindInFiles(); onClose() }
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconAction(
+                    label = "Trash inspector",
+                    onClick = { onOpenTrash(); onClose() },
+                ) { DeleteIcon(tint = Color(0xFFD68A82), size = 20.dp) }
+                IconAction(
+                    label = "Analyze storage",
+                    enabled = !currentPath.startsWith("saf:"),
+                    onClick = { onAnalyze(); onClose() },
+                ) { StorageIcon(tint = Color(0xFFA38EC4), size = 20.dp) }
+                IconAction(
+                    label = "Find in files",
+                    enabled = !currentPath.startsWith("saf:"),
+                    onClick = { onFindInFiles(); onClose() },
+                ) { SearchIcon(tint = Color(0xFF6FAFA6), size = 20.dp) }
+            }
             Spacer(modifier = Modifier.weight(1f))
             HairlineDivider()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BasicText("PAPER & INK", style = PaperInkType.meta.copy(color = colors.inkMuted))
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 44.dp)
-                        .border(1.dp, colors.hairline, PaperInkShapes.button)
-                        .background(colors.surfaceRaised, PaperInkShapes.button)
-                        .clickable(role = Role.Button, onClick = onClose)
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "Close drawer"
-                        }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText("CLOSE", style = PaperInkType.label.copy(color = colors.ink))
+                IconAction(label = "Close drawer", onClick = onClose) {
+                    CloseIcon(tint = it, size = 20.dp)
                 }
             }
         }

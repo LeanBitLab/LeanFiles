@@ -1,6 +1,7 @@
 package org.leanbitlab.files2.ui.screen
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -149,8 +150,34 @@ class NavigationDrawerTest {
             onOpenTrash = { trashClicked = true },
             onClose = { drawerClosed = true },
         )
-        composeTestRule.onNodeWithText("TRASH INSPECTOR").performScrollTo().performClick()
+        composeTestRule.onNodeWithContentDescription("Trash inspector").performScrollTo().performClick()
         assertTrue(trashClicked)
+        assertTrue(drawerClosed)
+    }
+
+    @Test
+    fun analyzeStorageClick_invokesAnalyzeAndClosesDrawer() {
+        var analyzeClicked = false
+        var drawerClosed = false
+        renderDrawer(
+            onAnalyze = { analyzeClicked = true },
+            onClose = { drawerClosed = true },
+        )
+        composeTestRule.onNodeWithContentDescription("Analyze storage").performScrollTo().performClick()
+        assertTrue(analyzeClicked)
+        assertTrue(drawerClosed)
+    }
+
+    @Test
+    fun findInFilesClick_invokesFindInFilesAndClosesDrawer() {
+        var findClicked = false
+        var drawerClosed = false
+        renderDrawer(
+            onFindInFiles = { findClicked = true },
+            onClose = { drawerClosed = true },
+        )
+        composeTestRule.onNodeWithContentDescription("Find in files").performScrollTo().performClick()
+        assertTrue(findClicked)
         assertTrue(drawerClosed)
     }
 
@@ -158,7 +185,7 @@ class NavigationDrawerTest {
     fun bottomCloseClick_invokesOnClose() {
         var drawerClosed = false
         renderDrawer(onClose = { drawerClosed = true })
-        composeTestRule.onNodeWithText("CLOSE").performScrollTo().performClick()
+        composeTestRule.onNodeWithContentDescription("Close drawer").performScrollTo().performClick()
         assertTrue(drawerClosed)
     }
 
@@ -168,6 +195,8 @@ class NavigationDrawerTest {
         onCloseTab: (Int) -> Unit = {},
         onNewTab: () -> Unit = {},
         onOpenTrash: () -> Unit = {},
+        onAnalyze: () -> Unit = {},
+        onFindInFiles: () -> Unit = {},
         onClose: () -> Unit = {},
     ) {
         composeTestRule.setContent {
@@ -183,8 +212,8 @@ class NavigationDrawerTest {
                     onCloseTab = onCloseTab,
                     onNewTab = onNewTab,
                     onOpenTrash = onOpenTrash,
-                    onAnalyze = {},
-                    onFindInFiles = {},
+                    onAnalyze = onAnalyze,
+                    onFindInFiles = onFindInFiles,
                     onClose = onClose,
                 )
             }

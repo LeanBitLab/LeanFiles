@@ -39,6 +39,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import org.leanbitlab.files2.ui.icons.CheckIcon
 import org.leanbitlab.files2.ui.icons.DownIcon
+import org.leanbitlab.files2.ui.icons.EyeIcon
 import org.leanbitlab.files2.ui.icons.FileSheetIcon
 import org.leanbitlab.files2.ui.icons.SortIcon
 import org.leanbitlab.files2.ui.icons.StorageIcon
@@ -63,7 +64,6 @@ fun IconAction(
 ) {
     val colors = LocalPaperInkColors.current
     val shape = RoundedCornerShape(12.dp)
-    val alpha = if (enabled) 1f else 0.35f
     val containerMod = when {
         filled -> Modifier.background(colors.inverseBg, shape)
         bordered -> Modifier.background(colors.surface, shape).border(1.dp, colors.hairline, shape)
@@ -73,7 +73,7 @@ fun IconAction(
         modifier = modifier
             .size(44.dp)
             .clip(shape)
-            .alpha(alpha)
+            .alpha(if (enabled) 1f else 0.35f)
             .then(containerMod)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
@@ -101,7 +101,7 @@ fun FloatingBar(content: @Composable RowScope.() -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
@@ -116,9 +116,14 @@ private val VIEW_MODES = listOf(
 )
 private val MenuShape = RoundedCornerShape(16.dp)
 
-/** View mode icon that opens a dropdown above it to pick a layout mode directly. */
+/** View mode icon that opens a dropdown above it to pick layout mode and toggle hidden files. */
 @Composable
-fun ViewModeMenuButton(viewMode: ViewMode, onSelect: (ViewMode) -> Unit) {
+fun ViewModeMenuButton(
+    viewMode: ViewMode,
+    showHidden: Boolean = false,
+    onToggleHidden: () -> Unit = {},
+    onSelect: (ViewMode) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconAction(label = "View mode", onClick = { open = true }) {
@@ -132,17 +137,19 @@ fun ViewModeMenuButton(viewMode: ViewMode, onSelect: (ViewMode) -> Unit) {
                 onDismissRequest = { open = false },
                 properties = PopupProperties(focusable = true),
             ) {
-                ViewModeMenu(viewMode) { mode ->
-                    open = false
-                    onSelect(mode)
-                }
+                ViewModeMenu(viewMode, showHidden, { open = false; onToggleHidden() }, { open = false; onSelect(it) })
             }
         }
     }
 }
 
 @Composable
-private fun ViewModeMenu(current: ViewMode, onSelect: (ViewMode) -> Unit) {
+private fun ViewModeMenu(
+    current: ViewMode,
+    showHidden: Boolean,
+    onToggleHidden: () -> Unit,
+    onSelect: (ViewMode) -> Unit,
+) {
     val colors = LocalPaperInkColors.current
     Column(
         modifier = Modifier
@@ -161,7 +168,7 @@ private fun ViewModeMenu(current: ViewMode, onSelect: (ViewMode) -> Unit) {
             val lines = when (mode) {
                 ViewMode.GRID, ViewMode.LIST -> 3
                 ViewMode.COMPACT -> 4
-                ViewMode.DENSE -> 5
+                else -> 5
             }
             MenuRow(
                 label = name,
@@ -169,6 +176,13 @@ private fun ViewModeMenu(current: ViewMode, onSelect: (ViewMode) -> Unit) {
                 leading = { tint -> ViewModeIcon(tint = tint, grid = mode == ViewMode.GRID, lines = lines, size = 18.dp) },
             ) { onSelect(mode) }
         }
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
+        MenuRow(
+            label = "HIDDEN FILES",
+            checked = showHidden,
+            leading = { tint -> EyeIcon(tint = tint, visible = showHidden, size = 18.dp) },
+            onClick = onToggleHidden,
+        )
     }
 }
 
@@ -193,10 +207,7 @@ fun SortMenuButton(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit) 
                 onDismissRequest = { open = false },
                 properties = PopupProperties(focusable = true),
             ) {
-                SortMenu(field, desc) { f, d ->
-                    open = false
-                    onSelect(f, d)
-                }
+                SortMenu(field, desc) { f, d -> open = false; onSelect(f, d) }
             }
         }
     }
@@ -220,18 +231,13 @@ private fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BasicText(
-                "SORT BY",
-                style = PaperInkType.label.copy(color = colors.inkMuted),
-            )
+            BasicText("SORT BY", style = PaperInkType.label.copy(color = colors.inkMuted))
             Box(
                 modifier = Modifier
                     .size(28.dp)
                     .border(1.dp, colors.hairline, PaperInkShapes.chip)
                     .clickable(role = Role.Button, onClick = { onSelect(field, !desc) })
-                    .semantics {
-                        contentDescription = if (desc) "Sort descending" else "Sort ascending"
-                    },
+                    .semantics { contentDescription = if (desc) "Sort descending" else "Sort ascending" },
                 contentAlignment = Alignment.Center,
             ) {
                 if (desc) DownIcon(tint = colors.ink, size = 16.dp) else UpIcon(tint = colors.ink, size = 16.dp)
