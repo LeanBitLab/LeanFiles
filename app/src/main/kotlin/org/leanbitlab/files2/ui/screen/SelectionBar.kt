@@ -45,6 +45,11 @@ fun SelectionActionBar(
     onInfo: () -> Unit = {},
     onArchive: () -> Unit = {},
     toOtherPane: Boolean = false,
+    isTrash: Boolean = false,
+    isArchive: Boolean = false,
+    onRestoreSelected: () -> Unit = {},
+    onPurgeSelected: () -> Unit = {},
+    onExtractSelected: () -> Unit = {},
 ) {
     val colors = LocalPaperInkColors.current
     FloatingBar {
@@ -60,12 +65,23 @@ fun SelectionActionBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconAction(label = "Select all", onClick = onSelectAll) { SelectAllIcon(tint = it) }
-            if (selectedCount == 1) IconAction(label = "Info", onClick = onInfo) { InfoIcon(tint = it) }
-            IconAction(label = "Rename", onClick = onRename) { RenameIcon(tint = it) }
-            IconAction(label = if (toOtherPane) "Copy to other pane" else "Copy", onClick = onCopy) { CopyIcon(tint = it) }
-            IconAction(label = if (toOtherPane) "Move to other pane" else "Cut", onClick = onMove) { MoveIcon(tint = it) }
-            IconAction(label = "Archive", onClick = onArchive) { ArchiveIcon(tint = it) }
-            IconAction(label = "Delete", onClick = onDelete) { DeleteIcon(tint = it) }
+            when {
+                isTrash -> {
+                    PillButton(label = "RESTORE", filled = true, onClick = onRestoreSelected)
+                    PillButton(label = "PURGE", onClick = onPurgeSelected)
+                }
+                isArchive -> {
+                    PillButton(label = "EXTRACT", filled = true, onClick = onExtractSelected)
+                }
+                else -> {
+                    if (selectedCount == 1) IconAction(label = "Info", onClick = onInfo) { InfoIcon(tint = it) }
+                    IconAction(label = "Rename", onClick = onRename) { RenameIcon(tint = it) }
+                    IconAction(label = if (toOtherPane) "Copy to other pane" else "Copy", onClick = onCopy) { CopyIcon(tint = it) }
+                    IconAction(label = if (toOtherPane) "Move to other pane" else "Cut", onClick = onMove) { MoveIcon(tint = it) }
+                    IconAction(label = "Archive", onClick = onArchive) { ArchiveIcon(tint = it) }
+                    IconAction(label = "Delete", onClick = onDelete) { DeleteIcon(tint = it) }
+                }
+            }
         }
     }
 }

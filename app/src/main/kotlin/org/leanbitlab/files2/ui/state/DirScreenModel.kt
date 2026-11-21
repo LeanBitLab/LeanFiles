@@ -27,7 +27,7 @@ class DirScreenModel(
     private val externalRootDir: File?,
     metaRepo: MetadataRepository? = null,
     volumeProvider: (() -> List<StorageVolume>)? = null,
-    archiveRepo: ArchiveRepository? = null,
+    private val archiveRepo: ArchiveRepository? = null,
     context: android.content.Context? = null,
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -45,7 +45,7 @@ class DirScreenModel(
     val transferConflictPrompt: StateFlow<ConflictPrompt?> = transferController?.conflictPrompt ?: MutableStateFlow(null)
     val clipboardController = ClipboardController(bridge, scope, _state, ::loadPath, transferController)
     val searchController = SearchController(bridge, scope, _state, ::reload, { rowCache.evictAll() })
-    val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload)
+    val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload, externalRootDir)
     val navigationController = NavigationController(metaRepo, appFilesDir, externalRootDir, volumeProvider)
     val propertiesController = metaRepo?.let { PropertiesController(PropertiesRepository(bridge, it.fileHashes), scope) }
     val archiveController = archiveRepo?.let { ArchiveController(it, scope) }
@@ -112,7 +112,14 @@ class DirScreenModel(
         loadPath(currentPathBytes)
     }
 
-    private fun childPathBytes(childRaw: ByteArray): ByteArray = joinPath(currentPathBytes, childRaw)
+    private fun childPathBytes(childRaw: ByteArray): ByteArray {
+        val cur = currentPathBytes.decodeToString()
+        if (cur.startsWith("zip:") || cur.startsWith("archive:")) {
+            val child = childRaw.decodeToString()
+            return (if (!cur.contains('!')) "$cur!$child" else "$cur/$child").encodeToByteArray()
+        }
+        return joinPath(currentPathBytes, childRaw)
+    }
 
     fun openDirectory(row: Int) {
         val snap = _state.value.snapshot ?: return
@@ -124,9 +131,24 @@ class DirScreenModel(
 
     fun navigateUp(): Boolean {
         val crumbs = _state.value.breadcrumbs
-        if (crumbs.size <= 1) return false
-        loadPath(crumbs[crumbs.size - 2].pathBytes)
-        return true
+        if (crumbs.size > 1) {
+            loadPath(crumbs[crumbs.size - 2].pathBytes)
+            return true
+        }
+        val display = _state.value.currentPathDisplay
+        if (display.startsWith("zip:") || display.startsWith("archive:")) {
+            val prefix = if (display.startsWith("zip:")) "zip:" else "archive:"
+            val archiveFilePath = display.removePrefix(prefix).substringBefore('!')
+            File(archiveFilePath).parent?.let {
+                loadPath(it.encodeToByteArray())
+                return true
+            }
+        }
+        if (display.startsWith("trash:")) {
+            loadPath(rootPathBytes)
+            return true
+        }
+        return false
     }
 
     fun reload() {
@@ -177,19 +199,24 @@ class DirScreenModel(
         val parentId = pathBytes.contentHashCode().toLong()
         val sortMode = sortFilterController.currentSortMode()
         val filterFlags = sortFilterController.currentFilterFlags()
+        val virtualDirs = listOfNotNull(externalRootDir?.let { File(it, ".leanfiles_trash") }, File(appFilesDir, ".leanfiles_trash"))
         scope.launch {
-            val (status, snap) = bridge.listDir(pathBytes, parentId, sortMode, filterFlags)
+            val vRes = VirtualDirectoryHandler.loadVirtualSnapshot(display, virtualDirs, trashController, archiveRepo)
+            val (status, snap, errStr) = if (vRes != null) {
+                vRes.fold(
+                    onSuccess = { Triple(Errors.OK, it, null) },
+                    onFailure = { Triple(Errors.ERR_IO, null, it.message ?: "Virtual load failed") }
+                )
+            } else {
+                val (st, s) = bridge.listDir(pathBytes, parentId, sortMode, filterFlags)
+                Triple(st, s, if (st != Errors.OK) "${Errors.nameOf(st)} · $display" else null)
+            }
             if (!currentPathBytes.contentEquals(pathBytes)) return@launch
             if (status == Errors.OK && snap != null) {
                 rowCache.evictAll()
                 _state.value = _state.value.copy(snapshot = snap, isLoading = false, errorCode = null, errorMessage = null)
             } else {
-                _state.value = _state.value.copy(
-                    snapshot = null,
-                    isLoading = false,
-                    errorCode = status,
-                    errorMessage = "${Errors.nameOf(status)} · $display",
-                )
+                _state.value = _state.value.copy(snapshot = null, isLoading = false, errorCode = status, errorMessage = errStr)
             }
         }
     }
@@ -200,8 +227,8 @@ class DirScreenModel(
     }
 
     fun selectAll() {
-        val snap = _state.value.snapshot ?: return
-        _state.value = _state.value.copy(selectedIds = (0 until snap.count).map { snap.id(it) }.toSet())
+        val s = _state.value.snapshot ?: return
+        _state.value = _state.value.copy(selectedIds = (0 until s.count).map { s.id(it) }.toSet())
     }
 
     fun clearSelection() { _state.value = _state.value.copy(selectedIds = emptySet()) }
@@ -218,6 +245,12 @@ class DirScreenModel(
     fun selectTab(index: Int) { tabsController.switchTab(index)?.let { loadPath(it.path.encodeToByteArray()) } }
     fun openNewTab() = tabsController.openTab(_state.value.currentPathDisplay)
     fun closeTab(index: Int) { tabsController.closeTab(index)?.let { loadPath(it.path.encodeToByteArray()) } }
+    fun openArchiveTab(path: String) { tabsController.openTab("zip:$path", File(path).name); loadPath("zip:$path".encodeToByteArray()) }
+    fun openTrashTab() { tabsController.openTab("trash:/", "Trash"); loadPath("trash:/".encodeToByteArray()) }
+    fun restoreSelectedTrash() = dialogCoordinator.restoreSelectedTrash()
+    fun purgeSelectedTrash() = dialogCoordinator.purgeSelectedTrash()
+    fun emptyTrash() = dialogCoordinator.emptyTrash()
+    fun extractCurrentArchive() = dialogCoordinator.extractArchive(_state.value.currentPathDisplay)
 
     fun rowFor(row: Int, snap: DirSnapshot): DecodedRow {
         val id = snap.id(row)
@@ -231,15 +264,10 @@ class DirScreenModel(
 
     private var noticeJob: Job? = null
 
-    fun showTransientNotice(message: String) {
+    fun showTransientNotice(msg: String) {
         noticeJob?.cancel()
-        _state.value = _state.value.copy(transientNotice = message)
-        noticeJob = scope.launch {
-            delay(2500)
-            if (_state.value.transientNotice == message) {
-                _state.value = _state.value.copy(transientNotice = null)
-            }
-        }
+        _state.value = _state.value.copy(transientNotice = msg)
+        noticeJob = scope.launch { delay(2500); if (_state.value.transientNotice == msg) _state.value = _state.value.copy(transientNotice = null) }
     }
 
     fun dismissTransientNotice() {

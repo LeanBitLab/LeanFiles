@@ -29,7 +29,7 @@ class TabsController(
             val defaultTab = TabItem(
                 tabIndex = 0,
                 path = fallbackPath,
-                displayName = fallbackPath.substringAfterLast('/').ifEmpty { "ROOT" }
+                displayName = computeDisplayName(fallbackPath)
             )
             _tabs.value = listOf(defaultTab)
             _activeTabIndex.value = 0
@@ -37,14 +37,19 @@ class TabsController(
         }
     }
 
-    /** Always appends a tab: the active tab tracks the current path, so deduping by path made "new tab" a no-op. */
-    fun openTab(path: String) {
+    /** Appends or switches to an existing tab for the given path. */
+    fun openTab(path: String, title: String? = null) {
         val current = _tabs.value
+        val existingIdx = current.indexOfFirst { it.path == path }
+        if (existingIdx >= 0) {
+            _activeTabIndex.value = existingIdx
+            return
+        }
         val newIdx = current.size
         val newTab = TabItem(
             tabIndex = newIdx,
             path = path,
-            displayName = path.substringAfterLast('/').ifEmpty { "ROOT" }
+            displayName = title ?: computeDisplayName(path)
         )
         val updated = current + newTab
         _tabs.value = updated
@@ -86,12 +91,27 @@ class TabsController(
         if (active in current.indices) {
             val updatedTab = current[active].copy(
                 path = path,
-                displayName = path.substringAfterLast('/').ifEmpty { "ROOT" }
+                displayName = computeDisplayName(path),
             )
             val updatedList = current.toMutableList()
             updatedList[active] = updatedTab
             _tabs.value = updatedList
             repo?.saveTab(updatedTab)
+        }
+    }
+
+    private fun computeDisplayName(path: String): String {
+        return when {
+            path == "trash:" || path.startsWith("trash:/") -> "Trash"
+            path.startsWith("zip:") || path.startsWith("archive:") -> {
+                val raw = path.removePrefix("zip:").removePrefix("archive:")
+                if (raw.contains('!')) {
+                    raw.substringAfterLast('/').ifEmpty { "ARCHIVE" }
+                } else {
+                    raw.substringAfterLast('/').ifEmpty { "ARCHIVE" }
+                }
+            }
+            else -> path.substringAfterLast('/').ifEmpty { "ROOT" }
         }
     }
 }

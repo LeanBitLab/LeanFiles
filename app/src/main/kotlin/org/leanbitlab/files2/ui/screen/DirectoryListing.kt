@@ -100,11 +100,12 @@ private fun openRow(model: DirScreenModel, state: DirUiState, context: Context, 
     when {
         state.selectedIds.isNotEmpty() -> model.toggleSelect(item.id)
         item.isDir -> model.openDirectory(row)
+        state.isArchive || state.isTrash -> model.toggleSelect(item.id)
         else -> {
             val cur = state.currentPathDisplay
             val path = if (cur == "/") "/${item.name}" else "$cur/${item.name}"
             when {
-                ArchiveFormat.fromPath(item.name) != null -> model.dialogCoordinator.showArchiveViewerDialog(path)
+                ArchiveFormat.fromPath(item.name) != null -> model.openArchiveTab(path)
                 ImageFormats.isImageFilename(item.name) -> model.dialogCoordinator.showImageViewerDialog(path)
                 TextFormats.isTextFilename(item.name) -> model.dialogCoordinator.showTextViewerDialog(path)
                 else -> {

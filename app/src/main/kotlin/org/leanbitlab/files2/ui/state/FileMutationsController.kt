@@ -20,6 +20,7 @@ class FileMutationsController(
     private val appFilesDir: File,
     private val trashController: TrashController,
     private val onReloadPath: () -> Unit,
+    private val externalRootDir: File? = null,
 ) {
     fun showNewFolderDialog() { stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.NewFolder) }
 
@@ -102,11 +103,13 @@ class FileMutationsController(
     }
 
     fun resolveCurrentTrashDir(currentPathDisplay: String): File? {
-        return if (currentPathDisplay.startsWith("/storage/emulated/0") || currentPathDisplay.startsWith("/sdcard")) {
-            File("/storage/emulated/0/.leanfiles_trash")
-        } else {
-            File(appFilesDir, ".leanfiles_trash")
+        if (currentPathDisplay.startsWith("/storage/emulated/0") || currentPathDisplay.startsWith("/sdcard")) {
+            return File("/storage/emulated/0/.leanfiles_trash")
         }
+        if (currentPathDisplay.startsWith("trash:") && externalRootDir != null && externalRootDir.exists()) {
+            return File(externalRootDir, ".leanfiles_trash")
+        }
+        return File(appFilesDir, ".leanfiles_trash")
     }
 
     fun deleteSelected(childPathBytes: (ByteArray) -> ByteArray) {

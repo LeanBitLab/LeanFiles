@@ -29,7 +29,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.ui.icons.ArchiveIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
+import org.leanbitlab.files2.ui.icons.DeleteIcon
 import org.leanbitlab.files2.ui.icons.LeftIcon
 import org.leanbitlab.files2.ui.icons.MenuIcon
 import org.leanbitlab.files2.ui.icons.NewFolderIcon
@@ -52,6 +54,8 @@ fun BottomActionBar(
     onSetSort: (Int, Boolean) -> Unit,
     onSetViewMode: (ViewMode) -> Unit,
     onNewFolder: () -> Unit,
+    onExtractArchive: () -> Unit = {},
+    onEmptyTrash: () -> Unit = {},
 ) {
     val canUp = state.breadcrumbs.size > 1
     val canDown = (state.snapshot?.count ?: 0) > 0
@@ -68,8 +72,22 @@ fun BottomActionBar(
             RightIcon(tint = it, size = 20.dp)
         }
         Spacer(modifier = Modifier.weight(1f))
-        IconAction(label = "New folder", onClick = onNewFolder) {
-            NewFolderIcon(tint = it, size = 20.dp)
+        when {
+            state.isTrash -> {
+                IconAction(label = "Empty trash", onClick = onEmptyTrash) {
+                    DeleteIcon(tint = it, size = 20.dp)
+                }
+            }
+            state.isArchive -> {
+                IconAction(label = "Extract archive", onClick = onExtractArchive) {
+                    ArchiveIcon(tint = it, size = 20.dp)
+                }
+            }
+            else -> {
+                IconAction(label = "New folder", onClick = onNewFolder) {
+                    NewFolderIcon(tint = it, size = 20.dp)
+                }
+            }
         }
         Spacer(modifier = Modifier.width(4.dp))
         IconAction(label = "Search", onClick = onOpenSearch) {

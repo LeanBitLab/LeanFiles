@@ -196,6 +196,11 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                         onDelete = model.dialogCoordinator::showDeleteDialog,
                         onInfo = model.dialogCoordinator::showPropertiesDialog,
                         onArchive = model.dialogCoordinator::showArchiveCreateDialog,
+                        isTrash = state.isTrash,
+                        isArchive = state.isArchive,
+                        onRestoreSelected = model::restoreSelectedTrash,
+                        onPurgeSelected = model::purgeSelectedTrash,
+                        onExtractSelected = model::extractCurrentArchive,
                     )
                 } else {
                     BottomActionBar(
@@ -225,6 +230,8 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                         onSetSort = model::setSort,
                         onSetViewMode = model::setViewMode,
                         onNewFolder = model.dialogCoordinator::showNewFolderDialog,
+                        onExtractArchive = model::extractCurrentArchive,
+                        onEmptyTrash = model::emptyTrash,
                     )
                 }
             }
@@ -247,7 +254,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 onSelectTab = model::selectTab,
                 onCloseTab = model::closeTab,
                 onNewTab = model::openNewTab,
-                onOpenTrash = model.dialogCoordinator::openTrashInspector,
+                onOpenTrash = { model.openTrashTab(); model.closeDrawer() },
                 onAnalyze = { model.dialogCoordinator.showAnalyzer(state.currentPathDisplay) },
                 onFindInFiles = { model.dialogCoordinator.showGrep(state.currentPathDisplay) },
                 onClose = model::closeDrawer,

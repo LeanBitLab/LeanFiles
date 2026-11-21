@@ -109,4 +109,8 @@ data class DirUiState(
     val isSearchActive: Boolean = false,
     val searchQuery: String = "",
     val transientNotice: String? = null,
-)
+) {
+    val isArchive: Boolean get() = currentPathDisplay.startsWith("zip:") || currentPathDisplay.startsWith("archive:")
+    val isTrash: Boolean get() = currentPathDisplay == "trash:" || currentPathDisplay.startsWith("trash:/")
+    val isVirtual: Boolean get() = isArchive || isTrash
+}

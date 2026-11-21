@@ -158,8 +158,26 @@ class DialogCoordinator(
         trashController.undoLastTrash(trashDir = it, onConflict = ::showConflictDialog, onRestored = reloadCallback)
     }
 
-    fun purgeTrashItem(id: Long) = resolveCurrentTrashDir()?.let { trashController.purgeItem(id, it) }
-    fun emptyTrash() = resolveCurrentTrashDir()?.let { trashController.emptyTrash(it) }
+    fun purgeTrashItem(id: Long) = resolveCurrentTrashDir()?.let { trashController.purgeItem(id, it, onPurged = reloadCallback) }
+    fun emptyTrash() = resolveCurrentTrashDir()?.let { trashController.emptyTrash(it, onEmptied = reloadCallback) }
+
+    fun restoreSelectedTrash() {
+        val ids = stateFlow.value.selectedIds.toList()
+        stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
+        ids.forEach { restoreTrashItem(it) }
+    }
+
+    fun purgeSelectedTrash() {
+        val ids = stateFlow.value.selectedIds.toList()
+        stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
+        ids.forEach { purgeTrashItem(it) }
+    }
+
+    fun extractArchive(displayPath: String) {
+        val prefix = if (displayPath.startsWith("zip:")) "zip:" else "archive:"
+        val archiveFilePath = displayPath.removePrefix(prefix).substringBefore('!')
+        showArchiveExtractDialog(archiveFilePath)
+    }
 
     fun close() {
         propertiesController?.dismiss()

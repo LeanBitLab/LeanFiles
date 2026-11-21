@@ -2,6 +2,36 @@ package org.leanbitlab.files2.ui.state
 
 object PathCrumbBuilder {
     fun buildCrumbs(pathBytes: ByteArray, rootPathBytes: ByteArray): List<PathCrumb> {
+        val pathStr = pathBytes.decodeToString()
+        if (pathStr == "trash:" || pathStr.startsWith("trash:/")) {
+            return listOf(PathCrumb("Trash", pathBytes))
+        }
+        if (pathStr.startsWith("zip:") || pathStr.startsWith("archive:")) {
+            val prefix = if (pathStr.startsWith("zip:")) "zip:" else "archive:"
+            val raw = pathStr.removePrefix(prefix)
+            val archiveFilePath = raw.substringBefore('!')
+            val archiveName = archiveFilePath.substringAfterLast('/').ifEmpty { "ARCHIVE" }
+            val rootCrumb = PathCrumb(archiveName, "$prefix$archiveFilePath".encodeToByteArray())
+            if (!raw.contains('!')) {
+                return listOf(rootCrumb)
+            }
+            val inner = raw.substringAfter('!').trim('/')
+            if (inner.isEmpty()) {
+                return listOf(rootCrumb)
+            }
+            val out = ArrayList<PathCrumb>()
+            out.add(rootCrumb)
+            val segments = inner.split('/')
+            var acc = ""
+            for (seg in segments) {
+                if (seg.isEmpty()) continue
+                acc = if (acc.isEmpty()) seg else "$acc/$seg"
+                val subPath = "$prefix$archiveFilePath!$acc"
+                out.add(PathCrumb(seg, subPath.encodeToByteArray()))
+            }
+            return out
+        }
+
         val rootLen = rootPathBytes.size
         if (pathBytes.size >= rootLen && pathBytes.sliceArray(0 until rootLen).contentEquals(rootPathBytes)) {
             val out = ArrayList<PathCrumb>()
@@ -25,3 +55,4 @@ object PathCrumbBuilder {
         return listOf(PathCrumb(pathBytes.decodeToString(), pathBytes))
     }
 }
+
