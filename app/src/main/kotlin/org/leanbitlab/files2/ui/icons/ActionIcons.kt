@@ -87,3 +87,12 @@ fun SelectAllIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) 
         poly(tint, false, 8f, 12f, 11f, 15f, 16f, 9f)
     }
 }
+
+@Composable
+fun DownIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        line(tint, 12f, 5f, 12f, 19f)
+        line(tint, 6f, 13f, 12f, 19f)
+        line(tint, 18f, 13f, 12f, 19f)
+    }
+}

@@ -104,7 +104,7 @@ fun NavigationDrawer(
                     subtext = if (vol.isAvailable) vol.path else "NOT MOUNTED",
                     isSelected = currentPath.startsWith(vol.path),
                     enabled = vol.isAvailable,
-                    leading = { StorageIcon(tint = if (vol.isAvailable) colors.ink else colors.inkMuted, size = 18.dp) },
+                    leading = { StorageIcon(tint = if (vol.isAvailable) Color(0xFF7D9BC4) else colors.inkMuted, size = 18.dp) },
                     onClick = { if (vol.isAvailable) { onNavigateToPath(vol.path); onClose() } }
                 )
             }
@@ -115,7 +115,7 @@ fun NavigationDrawer(
                     label = bm.name,
                     subtext = bm.path,
                     isSelected = currentPath == bm.path,
-                    leading = { BookmarkIcon(tint = colors.ink, size = 18.dp) },
+                    leading = { BookmarkIcon(tint = Color(0xFFC8A367), size = 18.dp) },
                     onClick = { onNavigateToPath(bm.path); onClose() }
                 )
             }
@@ -147,7 +147,7 @@ fun NavigationDrawer(
                 label = "TRASH INSPECTOR",
                 subtext = "View deleted items & history",
                 isSelected = false,
-                leading = { DeleteIcon(tint = colors.ink, size = 18.dp) },
+                leading = { DeleteIcon(tint = Color(0xFFD68A82), size = 18.dp) },
                 onClick = { onOpenTrash(); onClose() }
             )
             DrawerItemRow(
@@ -155,7 +155,7 @@ fun NavigationDrawer(
                 subtext = "Sizes, types & duplicates here",
                 isSelected = false,
                 enabled = !currentPath.startsWith("saf:"),
-                leading = { StorageIcon(tint = colors.ink, size = 18.dp) },
+                leading = { StorageIcon(tint = Color(0xFFA38EC4), size = 18.dp) },
                 onClick = { onAnalyze(); onClose() }
             )
             DrawerItemRow(
@@ -163,7 +163,7 @@ fun NavigationDrawer(
                 subtext = "Search text inside files here",
                 isSelected = false,
                 enabled = !currentPath.startsWith("saf:"),
-                leading = { SearchIcon(tint = colors.ink, size = 18.dp) },
+                leading = { SearchIcon(tint = Color(0xFF6FAFA6), size = 18.dp) },
                 onClick = { onFindInFiles(); onClose() }
             )
             Spacer(modifier = Modifier.weight(1f))
@@ -199,7 +199,8 @@ private fun DrawerItemRow(
     onClick: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
-    val rowBg = if (isSelected) colors.inverseBg else colors.surface
+    val rowShape = RoundedCornerShape(10.dp)
+    val rowBg = if (isSelected) colors.inverseBg else Color.Transparent
     val labelColor = when {
         !enabled -> colors.inkMuted
         isSelected -> colors.inverseInk
@@ -207,7 +208,13 @@ private fun DrawerItemRow(
     }
     val subColor = if (isSelected) colors.inverseInk.copy(alpha = 0.8f) else colors.inkMuted
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).background(rowBg).clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .heightIn(min = 48.dp)
+            .background(rowBg, rowShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         leading()
@@ -232,11 +239,18 @@ private fun DrawerTabRow(
     onCloseTab: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
-    val rowBg = if (isActive) colors.inverseBg else colors.surface
+    val rowShape = RoundedCornerShape(10.dp)
+    val rowBg = if (isActive) colors.inverseBg else Color.Transparent
     val labelColor = if (isActive) colors.inverseInk else colors.ink
     val subColor = if (isActive) colors.inverseInk.copy(alpha = 0.8f) else colors.inkMuted
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).background(rowBg).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .heightIn(min = 44.dp)
+            .background(rowBg, rowShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

@@ -45,15 +45,15 @@ fun SelectionActionBar(
 ) {
     val colors = LocalPaperInkColors.current
     FloatingBar {
-        IconAction(label = "Clear selection", onClick = onClearSelection) { CloseIcon(tint = it, size = 18.dp) }
+        IconAction(label = "Clear selection", onClick = onClearSelection) { CloseIcon(tint = it, size = 20.dp) }
         BasicText(
             text = "$selectedCount",
             style = PaperInkType.bodyStrong.copy(color = colors.ink),
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = 6.dp),
         )
         Row(
             modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconAction(label = "Select all", onClick = onSelectAll) { SelectAllIcon(tint = it) }

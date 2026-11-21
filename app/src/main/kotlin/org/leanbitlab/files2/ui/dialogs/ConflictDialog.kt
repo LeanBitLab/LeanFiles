@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.ui.icons.WarningIcon
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
 @Composable
@@ -37,8 +38,8 @@ fun ConflictDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.hairline)
-                .background(colors.bg)
+                .border(1.dp, colors.hairline, PaperInkShapes.dialog)
+                .background(colors.surface, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
             Row(
@@ -70,8 +71,8 @@ fun ConflictDialog(
                 Box(
                     modifier = Modifier
                         .clickable(role = Role.Button, onClick = onCancel)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .heightIn(min = 36.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .heightIn(min = 38.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText("CANCEL", style = PaperInkType.label.copy(color = colors.inkMuted))
@@ -79,10 +80,11 @@ fun ConflictDialog(
                 Spacer(modifier = Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .border(1.dp, colors.hairline)
+                        .border(1.dp, colors.hairline, PaperInkShapes.button)
+                        .background(colors.bg, PaperInkShapes.button)
                         .clickable(role = Role.Button, onClick = onKeepBoth)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .heightIn(min = 36.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .heightIn(min = 38.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText("KEEP BOTH", style = PaperInkType.label.copy(color = colors.ink))
@@ -90,11 +92,11 @@ fun ConflictDialog(
                 Spacer(modifier = Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .background(colors.inverseBg)
-                        .border(1.dp, colors.ink)
+                        .background(colors.inverseBg, PaperInkShapes.button)
+                        .border(1.dp, colors.ink, PaperInkShapes.button)
                         .clickable(role = Role.Button, onClick = onReplace)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .heightIn(min = 36.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .heightIn(min = 38.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText("REPLACE", style = PaperInkType.label.copy(color = colors.inverseInk))

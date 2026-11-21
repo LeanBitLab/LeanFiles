@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.TrashProjectionEntry
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
 @Composable
@@ -39,8 +40,8 @@ fun TrashDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.hairline)
-                .background(colors.bg)
+                .border(1.dp, colors.hairline, PaperInkShapes.dialog)
+                .background(colors.surface, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
             Row(
@@ -55,10 +56,11 @@ fun TrashDialog(
                 if (items.isNotEmpty()) {
                     Box(
                         modifier = Modifier
-                            .border(1.dp, colors.hairline)
+                            .border(1.dp, colors.hairline, PaperInkShapes.button)
+                            .background(colors.bg, PaperInkShapes.button)
                             .clickable(role = Role.Button, onClick = onEmptyAll)
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .heightIn(min = 28.dp),
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .heightIn(min = 32.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         BasicText("EMPTY ALL", style = PaperInkType.label.copy(color = colors.ink))
@@ -100,10 +102,11 @@ fun TrashDialog(
             ) {
                 Box(
                     modifier = Modifier
-                        .border(1.dp, colors.hairline)
+                        .border(1.dp, colors.hairline, PaperInkShapes.button)
+                        .background(colors.bg, PaperInkShapes.button)
                         .clickable(role = Role.Button, onClick = onDismiss)
                         .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .heightIn(min = 36.dp),
+                        .heightIn(min = 38.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText("CLOSE", style = PaperInkType.label.copy(color = colors.ink))
@@ -125,7 +128,8 @@ private fun TrashRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, colors.hairline)
+            .border(1.dp, colors.hairline, PaperInkShapes.chip)
+            .background(colors.bg, PaperInkShapes.chip)
             .padding(12.dp),
     ) {
         BasicText(
@@ -148,7 +152,7 @@ private fun TrashRow(
             Box(
                 modifier = Modifier
                     .clickable(role = Role.Button, onClick = onPurge)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText("PURGE", style = PaperInkType.label.copy(color = colors.inkMuted))
@@ -156,9 +160,11 @@ private fun TrashRow(
             Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
-                    .border(1.dp, colors.hairline)
+                    .border(1.dp, colors.hairline, PaperInkShapes.button)
+                    .background(colors.surfaceRaised, PaperInkShapes.button)
                     .clickable(role = Role.Button, onClick = onRestore)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .heightIn(min = 32.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText("RESTORE", style = PaperInkType.label.copy(color = colors.ink))

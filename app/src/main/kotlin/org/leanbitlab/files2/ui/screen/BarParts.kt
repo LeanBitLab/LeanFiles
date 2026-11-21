@@ -36,7 +36,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import org.leanbitlab.files2.ui.icons.CheckIcon
+import org.leanbitlab.files2.ui.icons.DownIcon
+import org.leanbitlab.files2.ui.icons.FileSheetIcon
 import org.leanbitlab.files2.ui.icons.SortIcon
+import org.leanbitlab.files2.ui.icons.StorageIcon
+import org.leanbitlab.files2.ui.icons.UpIcon
 import org.leanbitlab.files2.ui.icons.ViewModeIcon
 import org.leanbitlab.files2.ui.state.SortSpec
 import org.leanbitlab.files2.ui.state.ViewMode
@@ -44,7 +48,7 @@ import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
-/** Round icon-only button; [label] is the accessibility name. [icon] receives the tint to draw with. */
+/** Tactile rounded icon button; [label] is the accessibility name. [icon] receives the tint to draw with. */
 @Composable
 fun IconAction(
     label: String,
@@ -54,11 +58,15 @@ fun IconAction(
     icon: @Composable (Color) -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .size(44.dp)
-            .clip(PaperInkShapes.pill)
-            .then(if (filled) Modifier.background(colors.inverseBg) else Modifier)
+            .clip(shape)
+            .then(
+                if (filled) Modifier.background(colors.inverseBg, shape)
+                else Modifier.background(colors.surface, shape).border(1.dp, colors.hairline, shape)
+            )
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -76,7 +84,7 @@ fun FloatingBar(content: @Composable RowScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(6.dp, BottomBarShape)
+            .shadow(8.dp, BottomBarShape)
             .clip(BottomBarShape)
             .background(colors.surfaceRaised)
             .border(1.dp, colors.hairline, BottomBarShape)
@@ -85,7 +93,7 @@ fun FloatingBar(content: @Composable RowScope.() -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
@@ -98,6 +106,7 @@ private val VIEW_MODES = listOf(
     ViewMode.COMPACT to "COMPACT",
     ViewMode.DENSE to "DENSE",
 )
+private val MenuShape = RoundedCornerShape(16.dp)
 
 /** View mode icon that opens a dropdown above it to pick a layout mode directly. */
 @Composable
@@ -110,7 +119,7 @@ fun ViewModeMenuButton(viewMode: ViewMode, onSelect: (ViewMode) -> Unit) {
                 ViewMode.COMPACT -> 4
                 ViewMode.DENSE -> 5
             }
-            ViewModeIcon(tint = it, grid = viewMode == ViewMode.GRID, lines = lines, size = 18.dp)
+            ViewModeIcon(tint = it, grid = viewMode == ViewMode.GRID, lines = lines, size = 20.dp)
         }
         if (open) {
             val lift = with(LocalDensity.current) { 52.dp.roundToPx() }
@@ -134,10 +143,10 @@ private fun ViewModeMenu(current: ViewMode, onSelect: (ViewMode) -> Unit) {
     val colors = LocalPaperInkColors.current
     Column(
         modifier = Modifier
-            .width(208.dp)
-            .shadow(10.dp, PaperInkShapes.button)
-            .background(colors.surfaceRaised, PaperInkShapes.button)
-            .border(1.dp, colors.hairline, PaperInkShapes.button)
+            .width(224.dp)
+            .shadow(12.dp, MenuShape)
+            .background(colors.surfaceRaised, MenuShape)
+            .border(1.dp, colors.hairline, MenuShape)
             .padding(vertical = 6.dp),
     ) {
         BasicText(
@@ -146,7 +155,16 @@ private fun ViewModeMenu(current: ViewMode, onSelect: (ViewMode) -> Unit) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
         VIEW_MODES.forEach { (mode, name) ->
-            MenuRow(name, checked = mode == current) { onSelect(mode) }
+            val lines = when (mode) {
+                ViewMode.GRID, ViewMode.LIST -> 3
+                ViewMode.COMPACT -> 4
+                ViewMode.DENSE -> 5
+            }
+            MenuRow(
+                label = name,
+                checked = mode == current,
+                leading = { tint -> ViewModeIcon(tint = tint, grid = mode == ViewMode.GRID, lines = lines, size = 18.dp) },
+            ) { onSelect(mode) }
         }
     }
 }
@@ -163,7 +181,7 @@ private val SORT_FIELDS = listOf(
 fun SortMenuButton(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconAction(label = "Sort", onClick = { open = true }) { SortIcon(tint = it, size = 18.dp) }
+        IconAction(label = "Sort", onClick = { open = true }) { SortIcon(tint = it, size = 20.dp) }
         if (open) {
             val lift = with(LocalDensity.current) { 52.dp.roundToPx() }
             Popup(
@@ -186,10 +204,10 @@ private fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit
     val colors = LocalPaperInkColors.current
     Column(
         modifier = Modifier
-            .width(208.dp)
-            .shadow(10.dp, PaperInkShapes.button)
-            .background(colors.surfaceRaised, PaperInkShapes.button)
-            .border(1.dp, colors.hairline, PaperInkShapes.button)
+            .width(224.dp)
+            .shadow(12.dp, MenuShape)
+            .background(colors.surfaceRaised, MenuShape)
+            .border(1.dp, colors.hairline, MenuShape)
             .padding(vertical = 6.dp),
     ) {
         BasicText(
@@ -197,24 +215,47 @@ private fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit
             style = PaperInkType.label.copy(color = colors.inkMuted),
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        SORT_FIELDS.forEach { (f, name) -> MenuRow(name, checked = f == field) { onSelect(f, desc) } }
+        SORT_FIELDS.forEach { (f, name) ->
+            MenuRow(
+                label = name,
+                checked = f == field,
+                leading = { tint ->
+                    when (f) {
+                        SortSpec.FIELD_NAME -> SortIcon(tint = tint, size = 18.dp)
+                        SortSpec.FIELD_SIZE -> StorageIcon(tint = tint, size = 18.dp)
+                        SortSpec.FIELD_MTIME -> ViewModeIcon(tint = tint, grid = false, lines = 3, size = 18.dp)
+                        else -> FileSheetIcon(tint = tint, extTag = "", size = 18.dp)
+                    }
+                },
+            ) { onSelect(f, desc) }
+        }
         Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(colors.hairline))
-        MenuRow("ASCENDING", checked = !desc) { onSelect(field, false) }
-        MenuRow("DESCENDING", checked = desc) { onSelect(field, true) }
+        MenuRow("ASCENDING", checked = !desc, leading = { UpIcon(tint = it, size = 16.dp) }) { onSelect(field, false) }
+        MenuRow("DESCENDING", checked = desc, leading = { DownIcon(tint = it, size = 16.dp) }) { onSelect(field, true) }
     }
 }
 
 @Composable
-private fun MenuRow(label: String, checked: Boolean, onClick: () -> Unit) {
+private fun MenuRow(
+    label: String,
+    checked: Boolean,
+    leading: (@Composable (Color) -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val colors = LocalPaperInkColors.current
+    val tint = if (checked) colors.ink else colors.inkMuted
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leading != null) {
+            leading(tint)
+            Spacer(Modifier.width(10.dp))
+        }
         BasicText(
             label,
             style = (if (checked) PaperInkType.bodyStrong else PaperInkType.body).copy(color = colors.ink),
