@@ -104,4 +104,54 @@ class ImageViewerGeometryTest {
             }
         }
     }
+
+    @Test
+    fun testFocalZoomPanCentering() {
+        // Centered focal zoom: centroid at center of 1080x1920
+        val center = androidx.compose.ui.geometry.Offset(540f, 960f)
+        val offset = ImageViewerGeometry.calculateFocalZoomPan(
+            oldScale = 1.0f,
+            newScale = 2.0f,
+            pan = androidx.compose.ui.geometry.Offset.Zero,
+            centroid = center,
+            currentOffset = androidx.compose.ui.geometry.Offset.Zero,
+            viewportW = 1080f,
+            viewportH = 1920f,
+            contentW = 1080f,
+            contentH = 1920f,
+            fitScale = 1.0f,
+        )
+        assertEquals(0.0f, offset.x, 0.001f)
+        assertEquals(0.0f, offset.y, 0.001f)
+    }
+
+    @Test
+    fun testDoubleTapOffsetCentering() {
+        val tapCenter = androidx.compose.ui.geometry.Offset(540f, 960f)
+        val offset = ImageViewerGeometry.calculateDoubleTapOffset(
+            targetScale = 2.5f,
+            tapOffset = tapCenter,
+            viewportW = 1080f,
+            viewportH = 1920f,
+            contentW = 1080f,
+            contentH = 1920f,
+            fitScale = 1.0f,
+        )
+        assertEquals(0.0f, offset.x, 0.001f)
+        assertEquals(0.0f, offset.y, 0.001f)
+
+        // Off-center tap: tap rightwards at x = 800
+        val tapRight = androidx.compose.ui.geometry.Offset(800f, 960f)
+        val offsetRight = ImageViewerGeometry.calculateDoubleTapOffset(
+            targetScale = 2.5f,
+            tapOffset = tapRight,
+            viewportW = 1080f,
+            viewportH = 1920f,
+            contentW = 1080f,
+            contentH = 1920f,
+            fitScale = 1.0f,
+        )
+        // Shifting content to the left (negative x)
+        assertTrue(offsetRight.x < 0f)
+    }
 }

@@ -64,33 +64,54 @@ fun ImageViewerDialog(
 
             var dragAccumulatorX by remember { mutableFloatStateOf(0f) }
 
+            val contentW = when (val res = state.loadResult) {
+                is ImageLoadResult.Success.Still -> res.width.toFloat()
+                is ImageLoadResult.Success.Animated -> res.width.toFloat()
+                else -> viewportWPx
+            }
+            val contentH = when (val res = state.loadResult) {
+                is ImageLoadResult.Success.Still -> res.height.toFloat()
+                is ImageLoadResult.Success.Animated -> res.height.toFloat()
+                else -> viewportHPx
+            }
+            val fitScale = ImageViewerGeometry.calculateFitScale(viewportWPx, viewportHPx, contentW, contentH)
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .clipToBounds()
-                    .pointerInput(state.currentIndex, state.zoomPan.scale) {
+                    .pointerInput(state.currentIndex, state.zoomPan.scale, viewportWPx) {
                         detectTapGestures(
-                            onTap = { controller.toggleChrome() },
-                            onDoubleTap = { tapOffset -> controller.toggleDoubleTapZoom(tapOffset) },
+                            onTap = { offset ->
+                                if (state.zoomPan.scale <= 1.05f) {
+                                    val edgeThreshold = viewportWPx * 0.20f
+                                    when {
+                                        offset.x < edgeThreshold -> controller.previous()
+                                        offset.x > viewportWPx - edgeThreshold -> controller.next()
+                                        else -> controller.toggleChrome()
+                                    }
+                                } else {
+                                    controller.toggleChrome()
+                                }
+                            },
+                            onDoubleTap = { tapOffset ->
+                                controller.toggleDoubleTapZoom(
+                                    tapOffset = tapOffset,
+                                    viewportW = viewportWPx,
+                                    viewportH = viewportHPx,
+                                    contentW = contentW,
+                                    contentH = contentH,
+                                    fitScale = fitScale,
+                                )
+                            },
                         )
                     }
                     .pointerInput(state.currentIndex, state.zoomPan.scale, state.zoomPan.offsetX, state.zoomPan.offsetY) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val contentW = when (val res = state.loadResult) {
-                                is ImageLoadResult.Success.Still -> res.width.toFloat()
-                                is ImageLoadResult.Success.Animated -> res.width.toFloat()
-                                else -> viewportWPx
-                            }
-                            val contentH = when (val res = state.loadResult) {
-                                is ImageLoadResult.Success.Still -> res.height.toFloat()
-                                is ImageLoadResult.Success.Animated -> res.height.toFloat()
-                                else -> viewportHPx
-                            }
+                        detectTransformGestures { centroid, pan, zoom, _ ->
+                            val oldScale = state.zoomPan.scale
+                            val newScale = (oldScale * zoom).coerceIn(1.0f, 5.0f)
 
-                            val fitScale = ImageViewerGeometry.calculateFitScale(viewportWPx, viewportHPx, contentW, contentH)
-                            val newScale = (state.zoomPan.scale * zoom).coerceIn(1.0f, 5.0f)
-
-                            if (state.zoomPan.scale <= 1.05f && newScale <= 1.05f) {
+                            if (oldScale <= 1.05f && newScale <= 1.05f) {
                                 dragAccumulatorX += pan.x
                                 if (dragAccumulatorX > 160f) {
                                     dragAccumulatorX = 0f
@@ -101,16 +122,17 @@ fun ImageViewerDialog(
                                 }
                             } else {
                                 dragAccumulatorX = 0f
-                                val rawX = state.zoomPan.offsetX + pan.x
-                                val rawY = state.zoomPan.offsetY + pan.y
-                                val clamped = ImageViewerGeometry.clampPan(
+                                val clamped = ImageViewerGeometry.calculateFocalZoomPan(
+                                    oldScale = oldScale,
+                                    newScale = newScale,
+                                    pan = pan,
+                                    centroid = centroid,
+                                    currentOffset = androidx.compose.ui.geometry.Offset(state.zoomPan.offsetX, state.zoomPan.offsetY),
                                     viewportW = viewportWPx,
                                     viewportH = viewportHPx,
                                     contentW = contentW,
                                     contentH = contentH,
-                                    scale = fitScale * newScale,
-                                    rawOffsetX = rawX,
-                                    rawOffsetY = rawY,
+                                    fitScale = fitScale,
                                 )
                                 controller.updateZoomPan(newScale, clamped)
                             }
@@ -176,14 +198,10 @@ fun ImageViewerDialog(
             }
 
             if (state.showChrome) {
-                ImageViewerTopBar(
-                    state = state,
-                    onDismiss = onDismiss,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
                 ImageViewerBottomBar(
                     state = state,
                     controller = controller,
+                    onDismiss = onDismiss,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }

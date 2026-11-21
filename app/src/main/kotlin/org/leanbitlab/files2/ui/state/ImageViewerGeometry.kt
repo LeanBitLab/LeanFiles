@@ -49,6 +49,61 @@ object ImageViewerGeometry {
         return Offset(clampedX, clampedY)
     }
 
+    fun calculateFocalZoomPan(
+        oldScale: Float,
+        newScale: Float,
+        pan: Offset,
+        centroid: Offset,
+        currentOffset: Offset,
+        viewportW: Float,
+        viewportH: Float,
+        contentW: Float,
+        contentH: Float,
+        fitScale: Float,
+    ): Offset {
+        val scaleFactor = if (oldScale > 0.0001f) newScale / oldScale else 1.0f
+        val focusX = centroid.x - viewportW / 2.0f
+        val focusY = centroid.y - viewportH / 2.0f
+
+        val rawX = focusX - (focusX - currentOffset.x) * scaleFactor + pan.x
+        val rawY = focusY - (focusY - currentOffset.y) * scaleFactor + pan.y
+
+        return clampPan(
+            viewportW = viewportW,
+            viewportH = viewportH,
+            contentW = contentW,
+            contentH = contentH,
+            scale = fitScale * newScale,
+            rawOffsetX = rawX,
+            rawOffsetY = rawY,
+        )
+    }
+
+    fun calculateDoubleTapOffset(
+        targetScale: Float,
+        tapOffset: Offset,
+        viewportW: Float,
+        viewportH: Float,
+        contentW: Float,
+        contentH: Float,
+        fitScale: Float,
+    ): Offset {
+        val focusX = tapOffset.x - viewportW / 2.0f
+        val focusY = tapOffset.y - viewportH / 2.0f
+        val rawX = -focusX * (targetScale - 1.0f)
+        val rawY = -focusY * (targetScale - 1.0f)
+
+        return clampPan(
+            viewportW = viewportW,
+            viewportH = viewportH,
+            contentW = contentW,
+            contentH = contentH,
+            scale = fitScale * targetScale,
+            rawOffsetX = rawX,
+            rawOffsetY = rawY,
+        )
+    }
+
     fun calculateContentBounds(
         viewportW: Float,
         viewportH: Float,

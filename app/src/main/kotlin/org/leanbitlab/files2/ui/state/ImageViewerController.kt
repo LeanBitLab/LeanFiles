@@ -107,14 +107,34 @@ class ImageViewerController(
         }
     }
 
-    fun toggleDoubleTapZoom(tapOffset: Offset) {
+    fun toggleDoubleTapZoom(
+        tapOffset: Offset,
+        viewportW: Float = 0f,
+        viewportH: Float = 0f,
+        contentW: Float = 0f,
+        contentH: Float = 0f,
+        fitScale: Float = 1.0f,
+    ) {
         val currentScale = _state.value.zoomPan.scale
         if (currentScale > 1.05f) {
             resetZoom()
         } else {
-            // Zoom to 2.5x centered on tap
+            val targetScale = 2.5f
+            val targetOffset = if (viewportW > 0f && viewportH > 0f && contentW > 0f && contentH > 0f) {
+                ImageViewerGeometry.calculateDoubleTapOffset(
+                    targetScale = targetScale,
+                    tapOffset = tapOffset,
+                    viewportW = viewportW,
+                    viewportH = viewportH,
+                    contentW = contentW,
+                    contentH = contentH,
+                    fitScale = fitScale,
+                )
+            } else {
+                Offset(-tapOffset.x * 0.5f, -tapOffset.y * 0.5f)
+            }
             _state.update {
-                it.copy(zoomPan = ZoomPanState(scale = 2.5f, offsetX = -tapOffset.x * 0.5f, offsetY = -tapOffset.y * 0.5f))
+                it.copy(zoomPan = ZoomPanState(scale = targetScale, offsetX = targetOffset.x, offsetY = targetOffset.y))
             }
         }
     }
