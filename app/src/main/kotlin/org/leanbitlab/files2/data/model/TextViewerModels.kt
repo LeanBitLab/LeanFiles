@@ -20,15 +20,19 @@ data class TextViewerState(
     val firstLine: Int = 1,
     val nextFirstLine: Int = 1,
     val hexMode: Boolean = false,
+    val isEditing: Boolean = false,
+    val editorText: String = "",
+    val isModified: Boolean = false,
     val lines: List<TextLine> = emptyList(),
     val hexBytes: TextPageBytes? = null,
     val anchorEnd: Boolean = false,
     val loading: Boolean = false,
     val error: String? = null,
 ) {
-    val hasPrev: Boolean get() = pageOffset > 0L
-    val hasNext: Boolean get() = pageOffset + pageLength < totalBytes
-    val isPaged: Boolean get() = hasPrev || hasNext
+    val canEdit: Boolean get() = !hexMode && totalBytes <= 2 * 1024 * 1024L && error == null
+    val hasPrev: Boolean get() = !isEditing && pageOffset > 0L
+    val hasNext: Boolean get() = !isEditing && pageOffset + pageLength < totalBytes
+    val isPaged: Boolean get() = !isEditing && (hasPrev || hasNext)
 }
 
 object TextFormats {

@@ -2,6 +2,9 @@ package org.leanbitlab.files2.ui.dialogs
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -10,17 +13,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,6 +42,7 @@ import org.leanbitlab.files2.data.model.TextViewerState
 import org.leanbitlab.files2.data.repo.TextPager
 import org.leanbitlab.files2.ui.state.TextViewerController
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
 @Composable
@@ -37,31 +52,144 @@ fun TextViewerDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
-    BackHandler(onBack = onDismiss)
+    var showDiscardDialog by remember { mutableStateOf(false) }
+    val tryDismiss = {
+        if (state.isEditing && state.isModified) {
+            showDiscardDialog = true
+        } else {
+            onDismiss()
+        }
+    }
+    BackHandler(onBack = tryDismiss)
     val listState = rememberLazyListState()
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .safeDrawingPadding(),
-    ) {
-        TextViewerTopBar(state = state, onToggleHex = controller::toggleHex, onDismiss = onDismiss)
-        Box(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxSize()
+                .background(colors.bg)
+                .safeDrawingPadding(),
         ) {
-            val error = state.error
-            when {
-                error != null -> CenteredNote("Cannot open file: $error")
-                state.loading && state.lines.isEmpty() && state.hexBytes == null -> CenteredNote("Loading")
-                state.hexMode -> HexContent(state, listState)
-                else -> TextContent(state, listState)
+            TextViewerTopBar(
+                state = state,
+                onToggleHex = controller::toggleHex,
+                onToggleEdit = {
+                    if (state.isEditing && state.isModified) {
+                        showDiscardDialog = true
+                    } else {
+                        controller.toggleEdit()
+                    }
+                },
+                onSave = { controller.saveText() },
+                onDismiss = tryDismiss,
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                val error = state.error
+                when {
+                    error != null -> CenteredNote("Cannot open file: $error")
+                    state.loading && state.lines.isEmpty() && state.hexBytes == null -> CenteredNote("Loading")
+                    state.isEditing -> EditorContent(state.editorText, controller::updateEditorText)
+                    state.hexMode -> HexContent(state, listState)
+                    else -> TextContent(state, listState)
+                }
+            }
+            if (state.isPaged) {
+                TextViewerBottomBar(state = state, onPrev = controller::previousPage, onNext = controller::nextPage)
             }
         }
-        if (state.isPaged) {
-            TextViewerBottomBar(state = state, onPrev = controller::previousPage, onNext = controller::nextPage)
+
+        if (showDiscardDialog) {
+            DiscardConfirmOverlay(
+                onKeep = { showDiscardDialog = false },
+                onDiscard = {
+                    showDiscardDialog = false
+                    if (state.isEditing) controller.toggleEdit(false)
+                    onDismiss()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorContent(
+    text: String,
+    onTextChange: (String) -> Unit,
+) {
+    val colors = LocalPaperInkColors.current
+    val scrollState = rememberScrollState()
+
+    BasicTextField(
+        value = text,
+        onValueChange = onTextChange,
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding()
+            .verticalScroll(scrollState)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        textStyle = PaperInkType.body.copy(
+            color = colors.ink,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        ),
+        cursorBrush = SolidColor(colors.ink),
+    )
+}
+
+@Composable
+private fun DiscardConfirmOverlay(
+    onKeep: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    val colors = LocalPaperInkColors.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.inverseBg.copy(alpha = 0.5f))
+            .clickable(onClick = onKeep),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .width(280.dp)
+                .background(colors.surface, PaperInkShapes.dialog)
+                .border(1.dp, colors.hairline, PaperInkShapes.dialog)
+                .padding(20.dp),
+        ) {
+            BasicText("DISCARD EDITS?", style = PaperInkType.title.copy(color = colors.ink))
+            Spacer(modifier = Modifier.height(8.dp))
+            BasicText(
+                "You have unsaved changes that will be lost.",
+                style = PaperInkType.body.copy(color = colors.inkMuted),
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clickable(onClick = onDiscard)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    BasicText("DISCARD", style = PaperInkType.label.copy(color = colors.inkMuted))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .border(1.dp, colors.hairline, PaperInkShapes.button)
+                        .background(colors.surfaceRaised, PaperInkShapes.button)
+                        .clickable(onClick = onKeep)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    BasicText("KEEP", style = PaperInkType.label.copy(color = colors.ink))
+                }
+            }
         }
     }
 }

@@ -33,6 +33,8 @@ import org.leanbitlab.files2.ui.theme.PaperInkType
 fun TextViewerTopBar(
     state: TextViewerState,
     onToggleHex: () -> Unit,
+    onToggleEdit: () -> Unit,
+    onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
@@ -46,30 +48,79 @@ fun TextViewerTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
+            val title = if (state.isEditing && state.isModified) "${state.name} *" else state.name
             BasicText(
-                text = state.name,
+                text = title,
                 style = PaperInkType.label.copy(color = colors.ink),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             val size = TransferFormatters.formatBytes(state.totalBytes)
+            val meta = when {
+                state.hexMode -> "$size · HEX"
+                state.isEditing -> if (state.isModified) "$size · MODIFIED" else "$size · SAVED"
+                else -> "$size · UTF-8"
+            }
             BasicText(
-                text = if (state.hexMode) "$size · HEX" else "$size · UTF-8",
+                text = meta,
                 style = PaperInkType.meta.copy(color = colors.inkMuted),
             )
         }
-        Box(
-            modifier = Modifier
-                .alpha(if (state.error == null) 1f else 0.3f)
-                .border(1.dp, colors.hairline, PaperInkShapes.button)
-                .background(colors.surfaceRaised, PaperInkShapes.button)
-                .clickable(enabled = state.error == null, role = Role.Button, onClick = onToggleHex)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            BasicText(
-                text = if (state.hexMode) "TEXT" else "HEX",
-                style = PaperInkType.label.copy(color = colors.ink),
-            )
+        if (state.isEditing) {
+            Box(
+                modifier = Modifier
+                    .border(1.dp, if (state.isModified) colors.ink else colors.hairline, PaperInkShapes.button)
+                    .background(if (state.isModified) colors.inverseBg else colors.surfaceRaised, PaperInkShapes.button)
+                    .clickable(enabled = state.isModified && !state.loading, role = Role.Button, onClick = onSave)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                BasicText(
+                    text = "SAVE",
+                    style = PaperInkType.label.copy(color = if (state.isModified) colors.inverseInk else colors.ink),
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .border(1.dp, colors.hairline, PaperInkShapes.button)
+                    .background(colors.surfaceRaised, PaperInkShapes.button)
+                    .clickable(role = Role.Button, onClick = onToggleEdit)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                BasicText(
+                    text = "VIEW",
+                    style = PaperInkType.label.copy(color = colors.ink),
+                )
+            }
+        } else {
+            if (state.canEdit) {
+                Box(
+                    modifier = Modifier
+                        .border(1.dp, colors.hairline, PaperInkShapes.button)
+                        .background(colors.surfaceRaised, PaperInkShapes.button)
+                        .clickable(role = Role.Button, onClick = onToggleEdit)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    BasicText(
+                        text = "EDIT",
+                        style = PaperInkType.label.copy(color = colors.ink),
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Box(
+                modifier = Modifier
+                    .alpha(if (state.error == null) 1f else 0.3f)
+                    .border(1.dp, colors.hairline, PaperInkShapes.button)
+                    .background(colors.surfaceRaised, PaperInkShapes.button)
+                    .clickable(enabled = state.error == null, role = Role.Button, onClick = onToggleHex)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                BasicText(
+                    text = if (state.hexMode) "TEXT" else "HEX",
+                    style = PaperInkType.label.copy(color = colors.ink),
+                )
+            }
         }
         Spacer(modifier = Modifier.width(8.dp))
         Box(

@@ -3,6 +3,7 @@ package org.leanbitlab.files2.ui.state
 import android.content.ContentResolver
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,12 +20,14 @@ import org.leanbitlab.files2.data.repo.TextPager
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
+import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 
-/** Read-only paged text/hex viewer. Holds one page at a time; prior page starts are kept for Prev. */
+/** Paged text/hex viewer and editor. */
 class TextViewerController(
     private val resolver: ContentResolver?,
     private val scope: CoroutineScope,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val _state = MutableStateFlow(TextViewerState())
     val state: StateFlow<TextViewerState> = _state.asStateFlow()
@@ -63,6 +66,71 @@ class TextViewerController(
         load(s.pageOffset, s.firstLine, !s.hexMode, anchorEnd = false)
     }
 
+    fun toggleEdit(enabled: Boolean? = null) {
+        val s = _state.value
+        if (!s.canEdit) return
+        val target = enabled ?: !s.isEditing
+        if (target == s.isEditing) return
+        if (target) {
+            job?.cancel()
+            _state.update { it.copy(loading = true, error = null) }
+            job = scope.launch {
+                val fullText = withContext(ioDispatcher) {
+                    runCatching { readFullText(s.path) }.getOrDefault("")
+                }
+                _state.update { it.copy(isEditing = true, editorText = fullText, isModified = false, loading = false) }
+            }
+        } else {
+            _state.update { it.copy(isEditing = false) }
+            load(s.pageOffset, s.firstLine, s.hexMode, anchorEnd = false)
+        }
+    }
+
+    fun updateEditorText(text: String) {
+        _state.update { it.copy(editorText = text, isModified = true) }
+    }
+
+    fun saveText(onDone: ((Boolean) -> Unit)? = null) {
+        val s = _state.value
+        val textToSave = s.editorText
+        val path = s.path
+        scope.launch {
+            _state.update { it.copy(loading = true) }
+            val result = withContext(ioDispatcher) {
+                runCatching {
+                    val bytes = textToSave.toByteArray(Charsets.UTF_8)
+                    if (path.startsWith("saf:")) {
+                        val cr = resolver ?: throw IllegalStateException("No content resolver")
+                        val uri = Uri.parse(path.removePrefix("saf:"))
+                        cr.openOutputStream(uri, "wt")?.use { os ->
+                            os.write(bytes)
+                        } ?: throw FileNotFoundException(path)
+                    } else {
+                        val file = File(path)
+                        val tmp = File(file.parentFile, "${file.name}.tmp")
+                        tmp.writeBytes(bytes)
+                        if (!tmp.renameTo(file)) {
+                            file.writeBytes(bytes)
+                            tmp.delete()
+                        }
+                    }
+                    bytes.size.toLong()
+                }
+            }
+            result.fold(
+                onSuccess = { newSize ->
+                    _state.update { it.copy(isModified = false, totalBytes = newSize, loading = false) }
+                    onDone?.invoke(true)
+                },
+                onFailure = { e ->
+                    android.util.Log.e("LFText", "save failed $path", e)
+                    _state.update { it.copy(loading = false, error = "Save failed: ${e.message}") }
+                    onDone?.invoke(false)
+                }
+            )
+        }
+    }
+
     fun close() {
         job?.cancel()
         history.clear()
@@ -84,7 +152,7 @@ class TextViewerController(
         val path = _state.value.path
         _state.update { it.copy(loading = true, error = null) }
         job = scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { readPage(path, offset, firstLine, hex) } }
+            val result = withContext(ioDispatcher) { runCatching { readPage(path, offset, firstLine, hex) } }
             result.fold(
                 onSuccess = { p ->
                     _state.update {
@@ -125,5 +193,16 @@ class TextViewerController(
         val pfd = cr.openFileDescriptor(Uri.parse(path.removePrefix("saf:")), "r")
             ?: throw FileNotFoundException(path)
         return ParcelFileDescriptor.AutoCloseInputStream(pfd).channel
+    }
+
+    private fun readFullText(path: String): String = openChannel(path).use { ch ->
+        val size = ch.size().toInt()
+        val buf = ByteArray(size)
+        val bb = ByteBuffer.wrap(buf)
+        while (bb.hasRemaining()) {
+            val n = ch.read(bb)
+            if (n <= 0) break
+        }
+        String(buf, 0, bb.position(), Charsets.UTF_8)
     }
 }
