@@ -118,7 +118,7 @@ private val VIEW_MODES = listOf(
     ViewMode.COMPACT to "COMPACT",
     ViewMode.DENSE to "DENSE",
 )
-private val MenuShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+private val MenuShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
 
 /** View mode icon that opens a dropdown above it to pick layout mode and toggle hidden files. */
 @Composable

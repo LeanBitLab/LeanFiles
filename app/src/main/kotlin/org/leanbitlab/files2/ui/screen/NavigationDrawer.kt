@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -38,7 +39,9 @@ import org.leanbitlab.files2.data.model.TabItem
 import org.leanbitlab.files2.ui.icons.BookmarkIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
+import org.leanbitlab.files2.ui.icons.PlusIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
+import org.leanbitlab.files2.ui.icons.SettingsIcon
 import org.leanbitlab.files2.ui.icons.StorageIcon
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
@@ -61,6 +64,7 @@ fun NavigationDrawer(
     onAnalyze: () -> Unit,
     onFindInFiles: () -> Unit,
     onClose: () -> Unit,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPaperInkColors.current
@@ -87,9 +91,9 @@ fun NavigationDrawer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    BasicText("LEANFILES2", style = PaperInkType.title.copy(color = colors.ink))
+                    BasicText("LEANFILES", style = PaperInkType.title.copy(color = colors.ink))
                     Spacer(modifier = Modifier.height(2.dp))
-                    BasicText("STORAGE & PLACES", style = PaperInkType.meta.copy(color = colors.inkMuted))
+                    BasicText("by LeanBitLab", style = PaperInkType.meta.copy(color = colors.inkMuted))
                 }
             }
             HairlineDivider()
@@ -122,11 +126,17 @@ fun NavigationDrawer(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BasicText("OPEN TABS (${tabs.size})", style = PaperInkType.label.copy(color = colors.inkMuted))
-                BasicText(
-                    "+ NEW",
-                    style = PaperInkType.meta.copy(color = colors.ink),
-                    modifier = Modifier.background(colors.surfaceRaised, PaperInkShapes.chip).clickable { onNewTab(); onClose() }.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(PaperInkShapes.pill)
+                        .background(colors.surfaceRaised)
+                        .clickable { onNewTab(); onClose() }
+                        .semantics { contentDescription = "New tab" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PlusIcon(tint = colors.ink, size = 16.dp)
+                }
             }
             tabs.forEach { tab ->
                 DrawerTabRow(
@@ -160,6 +170,10 @@ fun NavigationDrawer(
                     enabled = !currentPath.startsWith("saf:"),
                     onClick = { onFindInFiles(); onClose() },
                 ) { SearchIcon(tint = Color(0xFF6FAFA6), size = 20.dp) }
+                IconAction(
+                    label = "Settings",
+                    onClick = { onOpenSettings(); onClose() },
+                ) { SettingsIcon(tint = Color(0xFF8AA899), size = 20.dp) }
             }
             Spacer(modifier = Modifier.weight(1f))
             HairlineDivider()

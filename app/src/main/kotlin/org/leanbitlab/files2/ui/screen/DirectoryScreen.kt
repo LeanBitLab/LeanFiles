@@ -167,7 +167,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 }
 
                 val clip = state.clipboard
-                if (clip != null && !isSelecting) {
+                if (clip != null && !isSelecting && !state.isSearchActive) {
                     ClipboardActionBar(
                         itemCount = clip.items.size,
                         isCut = clip.isCut,
@@ -176,63 +176,47 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                     )
                 }
 
-                if (state.isSearchActive && !isSelecting) {
-                    SearchStrip(
-                        query = state.searchQuery,
-                        onQueryChange = model::updateSearchQuery,
-                        onClose = model::closeSearch,
-                    )
-                }
-
-                if (isSelecting) {
-                    SelectionActionBar(
-                        selectedCount = state.selectedIds.size,
-                        onClearSelection = model::clearSelection,
-                        onSelectAll = model::selectAll,
-                        onRename = model.dialogCoordinator::showRenameDialog,
-                        onCopy = { if (isDual) model.transferToOtherPane(isCut = false) else model.copySelected() },
-                        onMove = { if (isDual) model.transferToOtherPane(isCut = true) else model.cutSelected() },
-                        toOtherPane = isDual,
-                        onDelete = model.dialogCoordinator::showDeleteDialog,
-                        onInfo = model.dialogCoordinator::showPropertiesDialog,
-                        onArchive = model.dialogCoordinator::showArchiveCreateDialog,
-                        isTrash = state.isTrash,
-                        isArchive = state.isArchive,
-                        onRestoreSelected = model::restoreSelectedTrash,
-                        onPurgeSelected = model::purgeSelectedTrash,
-                        onExtractSelected = model::extractCurrentArchive,
-                    )
-                } else {
-                    BottomActionBar(
-                        state = state,
-                        onOpenDrawer = model::openDrawer,
-                        onNavigateUp = { model.navigateUp() },
-                        onNavigateDown = {
-                            val snap = state.snapshot
-                            val selected = state.selectedIds.firstOrNull()
-                            if (selected != null && snap != null && state.selectedIds.size == 1) {
-                                val row = (0 until snap.count).firstOrNull { snap.id(it) == selected }
-                                if (row != null && (snap.entryFlags(row) and org.leanbitlab.files2.ui.state.EntryFlag.IS_DIR) != 0) {
-                                    model.openDirectory(row)
-                                    return@BottomActionBar
-                                }
-                            }
-                            val count = snap?.count ?: 0
-                            if (count > 0) {
-                                coroutineScope.launch {
-                                    listState.animateScrollToItem(count - 1)
-                                    gridState.animateScrollToItem(count - 1)
-                                }
-                            }
-                        },
-                        onToggleHidden = model::toggleHidden,
-                        onOpenSearch = model::openSearch,
-                        onSetSort = model::setSort,
-                        onSetViewMode = model::setViewMode,
-                        onNewFolder = model.dialogCoordinator::showNewFolderDialog,
-                        onExtractArchive = model::extractCurrentArchive,
-                        onEmptyTrash = model::emptyTrash,
-                    )
+                when {
+                    state.isSearchActive && !isSelecting -> {
+                        SearchStrip(
+                            query = state.searchQuery,
+                            onQueryChange = model::updateSearchQuery,
+                            onClose = model::closeSearch,
+                        )
+                    }
+                    isSelecting -> {
+                        SelectionActionBar(
+                            selectedCount = state.selectedIds.size,
+                            onClearSelection = model::clearSelection,
+                            onSelectAll = model::selectAll,
+                            onRename = model.dialogCoordinator::showRenameDialog,
+                            onCopy = { if (isDual) model.transferToOtherPane(isCut = false) else model.copySelected() },
+                            onMove = { if (isDual) model.transferToOtherPane(isCut = true) else model.cutSelected() },
+                            toOtherPane = isDual,
+                            onDelete = model.dialogCoordinator::showDeleteDialog,
+                            onInfo = model.dialogCoordinator::showPropertiesDialog,
+                            onArchive = model.dialogCoordinator::showArchiveCreateDialog,
+                            isTrash = state.isTrash,
+                            isArchive = state.isArchive,
+                            onRestoreSelected = model::restoreSelectedTrash,
+                            onPurgeSelected = model::purgeSelectedTrash,
+                            onExtractSelected = model::extractCurrentArchive,
+                        )
+                    }
+                    else -> {
+                        BottomActionBar(
+                            state = state,
+                            onOpenDrawer = model::openDrawer,
+                            onNavigateUp = { model.navigateUp() },
+                            onToggleHidden = model::toggleHidden,
+                            onOpenSearch = model::openSearch,
+                            onSetSort = model::setSort,
+                            onSetViewMode = model::setViewMode,
+                            onNewFolder = model.dialogCoordinator::showNewFolderDialog,
+                            onExtractArchive = model::extractCurrentArchive,
+                            onEmptyTrash = model::emptyTrash,
+                        )
+                    }
                 }
             }
         }
@@ -257,6 +241,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 onOpenTrash = { model.openTrashTab(); model.closeDrawer() },
                 onAnalyze = { model.dialogCoordinator.showAnalyzer(state.currentPathDisplay) },
                 onFindInFiles = { model.dialogCoordinator.showGrep(state.currentPathDisplay) },
+                onOpenSettings = model.dialogCoordinator::showSettingsDialog,
                 onClose = model::closeDrawer,
             )
         }

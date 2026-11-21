@@ -35,7 +35,6 @@ import org.leanbitlab.files2.ui.icons.DeleteIcon
 import org.leanbitlab.files2.ui.icons.LeftIcon
 import org.leanbitlab.files2.ui.icons.MenuIcon
 import org.leanbitlab.files2.ui.icons.NewFolderIcon
-import org.leanbitlab.files2.ui.icons.RightIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.state.ViewMode
@@ -48,7 +47,7 @@ fun BottomActionBar(
     state: DirUiState,
     onOpenDrawer: () -> Unit,
     onNavigateUp: () -> Unit,
-    onNavigateDown: () -> Unit,
+    onNavigateDown: () -> Unit = {},
     onToggleHidden: () -> Unit,
     onOpenSearch: () -> Unit,
     onSetSort: (Int, Boolean) -> Unit,
@@ -58,20 +57,15 @@ fun BottomActionBar(
     onEmptyTrash: () -> Unit = {},
 ) {
     val canUp = state.breadcrumbs.size > 1
-    val canDown = (state.snapshot?.count ?: 0) > 0
     FloatingBar {
         IconAction(label = "Menu", onClick = onOpenDrawer) {
             MenuIcon(tint = it, size = 20.dp)
         }
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.weight(1f))
         IconAction(label = "Back", enabled = canUp, onClick = onNavigateUp) {
             LeftIcon(tint = it, size = 20.dp)
         }
         Spacer(modifier = Modifier.width(4.dp))
-        IconAction(label = "Forward", enabled = canDown, onClick = onNavigateDown) {
-            RightIcon(tint = it, size = 20.dp)
-        }
-        Spacer(modifier = Modifier.weight(1f))
         when {
             state.isTrash -> {
                 IconAction(label = "Empty trash", onClick = onEmptyTrash) {

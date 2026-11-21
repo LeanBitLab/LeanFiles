@@ -73,6 +73,7 @@ sealed interface ActiveDialog {
     data class TextViewer(val path: String) : ActiveDialog
     data object Analyzer : ActiveDialog
     data object Grep : ActiveDialog
+    data object Settings : ActiveDialog
     data class Conflict(
         val existingPath: String,
         val onReplace: () -> Unit,

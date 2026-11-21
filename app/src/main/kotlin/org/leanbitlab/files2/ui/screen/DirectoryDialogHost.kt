@@ -17,6 +17,7 @@ import org.leanbitlab.files2.ui.dialogs.ImageViewerDialog
 import org.leanbitlab.files2.ui.dialogs.NewFolderDialog
 import org.leanbitlab.files2.ui.dialogs.PropertiesDialog
 import org.leanbitlab.files2.ui.dialogs.RenameDialog
+import org.leanbitlab.files2.ui.dialogs.SettingsDialog
 import org.leanbitlab.files2.ui.dialogs.TextViewerDialog
 import org.leanbitlab.files2.ui.dialogs.TransferConflictDialog
 import org.leanbitlab.files2.ui.dialogs.TrashDialog
@@ -160,6 +161,14 @@ fun DirectoryDialogHost(
                     dialogs.dismissDialog()
                     model.navigateToPath(path.substringBeforeLast('/').ifEmpty { "/" })
                 },
+                onDismiss = dialogs::dismissDialog,
+            )
+        }
+        ActiveDialog.Settings -> {
+            val themeChoice by model.themeChoice.collectAsState()
+            SettingsDialog(
+                themeChoice = themeChoice,
+                onThemeSelect = model::setThemeChoice,
                 onDismiss = dialogs::dismissDialog,
             )
         }

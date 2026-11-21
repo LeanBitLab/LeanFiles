@@ -19,6 +19,7 @@ import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.generated.StorageMode
 import org.leanbitlab.files2.host.DirSnapshot
 import org.leanbitlab.files2.host.FileBridge
+import org.leanbitlab.files2.ui.theme.ThemeChoice
 import java.io.File
 
 class DirScreenModel(
@@ -254,10 +255,7 @@ class DirScreenModel(
 
     fun rowFor(row: Int, snap: DirSnapshot): DecodedRow {
         val id = snap.id(row)
-        rowCache.get(id)?.let { return it }
-        val decoded = RowDecoder.decode(row, snap)
-        rowCache.put(id, decoded)
-        return decoded
+        return rowCache.get(id) ?: RowDecoder.decode(row, snap).also { rowCache.put(id, it) }
     }
 
     fun setTestState(testState: DirUiState) { _state.value = testState }
@@ -275,6 +273,16 @@ class DirScreenModel(
         _state.value = _state.value.copy(transientNotice = null)
     }
 
+    private val _themeChoice = MutableStateFlow(
+        uiPrefs?.getString(KEY_THEME_CHOICE, null)?.let { name -> runCatching { ThemeChoice.valueOf(name) }.getOrNull() } ?: ThemeChoice.SYSTEM
+    )
+    val themeChoice: StateFlow<ThemeChoice> = _themeChoice.asStateFlow()
+
+    fun setThemeChoice(choice: ThemeChoice) {
+        _themeChoice.value = choice
+        uiPrefs?.edit()?.putString(KEY_THEME_CHOICE, choice.name)?.apply()
+    }
+
     override fun close() {
         rowCache.evictAll()
         transferController?.close()
@@ -284,5 +292,6 @@ class DirScreenModel(
 
     private companion object {
         const val KEY_VIEW_MODE = "view_mode"
+        const val KEY_THEME_CHOICE = "theme_choice"
     }
 }

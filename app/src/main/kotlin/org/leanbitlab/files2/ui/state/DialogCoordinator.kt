@@ -150,6 +150,10 @@ class DialogCoordinator(
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.TransferQueue)
     }
 
+    fun showSettingsDialog() {
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.Settings)
+    }
+
     fun restoreTrashItem(id: Long) = resolveCurrentTrashDir()?.let {
         trashController.restoreItem(id = id, trashDir = it, onConflict = ::showConflictDialog, onRestored = reloadCallback)
     }

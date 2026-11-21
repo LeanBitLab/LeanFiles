@@ -13,6 +13,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import android.util.Log
@@ -93,7 +96,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            PaperInkTheme {
+            val choice by screenModel.themeChoice.collectAsState()
+            val dark = choice.isDark(isSystemInDarkTheme())
+            PaperInkTheme(darkTheme = dark) {
                 DirectoryScreen(
                     model = screenModel,
                     onRequestStorageAccess = ::requestStorageAccess,

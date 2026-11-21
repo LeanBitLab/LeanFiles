@@ -114,3 +114,27 @@ fun RightIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
         line(tint, 13f, 18f, 19f, 12f)
     }
 }
+
+@Composable
+fun SettingsIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = sx(1.5f)
+        val cx = sx(12f)
+        val cy = sy(12f)
+        drawCircle(color = tint, radius = sx(3.5f), style = Stroke(width = sw))
+        val rInner = sx(5.5f)
+        val rOuter = sx(8.5f)
+        for (i in 0 until 6) {
+            val angle = i * (Math.PI / 3.0)
+            val cos = Math.cos(angle).toFloat()
+            val sin = Math.sin(angle).toFloat()
+            drawLine(
+                color = tint,
+                start = Offset(cx + rInner * cos, cy + rInner * sin),
+                end = Offset(cx + rOuter * cos, cy + rOuter * sin),
+                strokeWidth = sw * 1.8f,
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}

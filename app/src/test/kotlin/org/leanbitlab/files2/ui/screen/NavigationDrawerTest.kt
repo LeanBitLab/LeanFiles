@@ -137,8 +137,21 @@ class NavigationDrawerTest {
             onNewTab = { newTabClicked = true },
             onClose = { drawerClosed = true },
         )
-        composeTestRule.onNodeWithText("+ NEW").performScrollTo().performClick()
+        composeTestRule.onNodeWithContentDescription("New tab").performScrollTo().performClick()
         assertTrue(newTabClicked)
+        assertTrue(drawerClosed)
+    }
+
+    @Test
+    fun settingsClick_invokesOpenSettingsAndClosesDrawer() {
+        var settingsClicked = false
+        var drawerClosed = false
+        renderDrawer(
+            onOpenSettings = { settingsClicked = true },
+            onClose = { drawerClosed = true },
+        )
+        composeTestRule.onNodeWithContentDescription("Settings").performScrollTo().performClick()
+        assertTrue(settingsClicked)
         assertTrue(drawerClosed)
     }
 
@@ -197,6 +210,7 @@ class NavigationDrawerTest {
         onOpenTrash: () -> Unit = {},
         onAnalyze: () -> Unit = {},
         onFindInFiles: () -> Unit = {},
+        onOpenSettings: () -> Unit = {},
         onClose: () -> Unit = {},
     ) {
         composeTestRule.setContent {
@@ -215,6 +229,7 @@ class NavigationDrawerTest {
                     onAnalyze = onAnalyze,
                     onFindInFiles = onFindInFiles,
                     onClose = onClose,
+                    onOpenSettings = onOpenSettings,
                 )
             }
         }

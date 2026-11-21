@@ -84,6 +84,18 @@ object PaperInkShapes {
     val bar: Shape = RoundedCornerShape(18.dp)
 }
 
+enum class ThemeChoice {
+    SYSTEM,
+    DARK,
+    LIGHT;
+
+    fun isDark(systemDark: Boolean): Boolean = when (this) {
+        SYSTEM -> systemDark
+        DARK -> true
+        LIGHT -> false
+    }
+}
+
 val LocalPaperInkColors = staticCompositionLocalOf { LightPalette }
 
 @Composable
