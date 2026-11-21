@@ -3,14 +3,15 @@ package org.leanbitlab.files2.ui.state
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import org.leanbitlab.files2.data.model.JobOpType
 import org.leanbitlab.files2.host.FileBridge
-import org.leanbitlab.files2.host.DirSnapshot
 
 class ClipboardController(
     private val bridge: FileBridge,
     private val scope: CoroutineScope,
     private val stateFlow: MutableStateFlow<DirUiState>,
     private val onReloadPath: (ByteArray) -> Unit,
+    private val transferController: TransferController? = null,
 ) {
     fun copySelected() = stageClipboard(isCut = false)
     fun cutSelected() = stageClipboard(isCut = true)
@@ -21,7 +22,8 @@ class ClipboardController(
         val currentBytes = stateFlow.value.currentPathDisplay.encodeToByteArray()
         val slash = '/'.code.toByte()
 
-        val items = (0 until snap.count).filter { sel.contains(snap.id(it)) }.map { row ->
+        val rows = (0 until snap.count).filter { sel.contains(snap.id(it)) }
+        val items = rows.map { row ->
             val nameBytes = snap.rawNameBytes(row)
             val fullBytes = if (currentBytes.isNotEmpty() && currentBytes.last() == slash) {
                 currentBytes + nameBytes
@@ -30,9 +32,10 @@ class ClipboardController(
             }
             snap.displayName(row) to fullBytes
         }
+        val sizes = rows.map { snap.size(it) }
         stateFlow.value = stateFlow.value.copy(
             selectedIds = emptySet(),
-            clipboard = Clipboard(isCut = isCut, items = items)
+            clipboard = Clipboard(isCut = isCut, items = items, itemSizes = sizes),
         )
     }
 
@@ -42,13 +45,25 @@ class ClipboardController(
 
     fun pasteClipboard(currentPathBytes: ByteArray, childPathBytes: (ByteArray) -> ByteArray) {
         val clip = stateFlow.value.clipboard ?: return
-        stateFlow.value = stateFlow.value.copy(clipboard = null, isLoading = true)
-        scope.launch {
-            for ((name, srcPath) in clip.items) {
+        stateFlow.value = stateFlow.value.copy(clipboard = null)
+        val controller = transferController
+        if (controller != null) {
+            val opType = if (clip.isCut) JobOpType.MOVE else JobOpType.COPY
+            val pairs = clip.items.map { (name, srcPath) ->
                 val dstBytes = childPathBytes(name.encodeToByteArray())
-                bridge.transfer(srcPath, dstBytes, if (clip.isCut) 1 else 0)
+                srcPath.decodeToString() to dstBytes.decodeToString()
             }
-            onReloadPath(currentPathBytes)
+            val sizes = if (clip.itemSizes.isNotEmpty()) clip.itemSizes else clip.items.map { 0L }
+            controller.enqueueTransfer(opType, pairs, sizes)
+        } else {
+            stateFlow.value = stateFlow.value.copy(isLoading = true)
+            scope.launch {
+                for ((name, srcPath) in clip.items) {
+                    val dstBytes = childPathBytes(name.encodeToByteArray())
+                    bridge.transfer(srcPath, dstBytes, if (clip.isCut) 1 else 0)
+                }
+                onReloadPath(currentPathBytes)
+            }
         }
     }
 }

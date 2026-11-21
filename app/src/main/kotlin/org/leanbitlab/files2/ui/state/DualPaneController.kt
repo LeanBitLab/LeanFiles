@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.leanbitlab.files2.data.model.JobOpType
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.host.DirSnapshot
 import org.leanbitlab.files2.host.FileBridge
@@ -34,6 +35,7 @@ class DualPaneController(
     private val rootPathBytes: () -> ByteArray,
     private val sortMode: () -> Int,
     private val filterFlags: () -> Int,
+    private val transferController: TransferController? = null,
 ) {
     private val _pane = MutableStateFlow(PaneState())
     val pane: StateFlow<PaneState> = _pane.asStateFlow()
@@ -96,15 +98,24 @@ class DualPaneController(
         val snap = st.snapshot ?: return false
         val dst = _pane.value.pathBytes
         if (!enabled || dst.isEmpty() || dst.contentEquals(activePath)) return false
-        val pairs = (0 until snap.count).filter { st.selectedIds.contains(snap.id(it)) }.map { row ->
+        val selRows = (0 until snap.count).filter { st.selectedIds.contains(snap.id(it)) }
+        if (selRows.isEmpty()) return false
+        val pairs = selRows.map { row ->
             val name = snap.rawNameBytes(row)
-            joinPath(activePath, name) to joinPath(dst, name)
+            joinPath(activePath, name).decodeToString() to joinPath(dst, name).decodeToString()
         }
-        if (pairs.isEmpty()) return false
-        activeState.value = st.copy(selectedIds = emptySet(), isLoading = true)
-        scope.launch {
-            for ((src, to) in pairs) bridge.transfer(src, to, if (isCut) 1 else 0)
-            onDone()
+        activeState.value = st.copy(selectedIds = emptySet())
+        val controller = transferController
+        if (controller != null) {
+            val sizes = selRows.map { snap.size(it) }
+            val op = if (isCut) JobOpType.MOVE else JobOpType.COPY
+            controller.enqueueTransfer(op, pairs, sizes)
+        } else {
+            activeState.value = activeState.value.copy(isLoading = true)
+            scope.launch {
+                for ((src, to) in pairs) bridge.transfer(src.encodeToByteArray(), to.encodeToByteArray(), if (isCut) 1 else 0)
+                onDone()
+            }
         }
         return true
     }

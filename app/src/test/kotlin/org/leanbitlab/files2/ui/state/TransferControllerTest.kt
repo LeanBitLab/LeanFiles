@@ -188,4 +188,22 @@ class TransferControllerTest {
         tempDir.deleteRecursively()
         controller.close()
     }
+
+    @Test
+    fun queueCompletion_triggersOnQueueCompletedCallback() = testScope.runTest {
+        val fakeBridge = FakeFileBridge()
+        val controller = TransferController(fakeBridge, store, this, testDispatcher)
+        var completedCalled = false
+        controller.onQueueCompleted = { completedCalled = true }
+
+        val items = listOf("/src/file1.txt" to "/dst/file1.txt")
+        val sizes = listOf(100L)
+        controller.enqueueTransfer(JobOpType.COPY, items, sizes)
+
+        advanceUntilIdle()
+
+        assertTrue(completedCalled)
+        assertEquals(0, store.getActiveJobs().size)
+        controller.close()
+    }
 }

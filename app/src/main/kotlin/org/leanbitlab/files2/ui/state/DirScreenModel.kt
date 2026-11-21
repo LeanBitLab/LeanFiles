@@ -38,13 +38,13 @@ class DirScreenModel(
 
     val tabsController = TabsController(metaRepo, (externalRootDir ?: appFilesDir).absolutePath)
     val trashController = TrashController(bridge, metaRepo, scope)
-    val clipboardController = ClipboardController(bridge, scope, _state, ::loadPath)
-    val searchController = SearchController(bridge, scope, _state, ::reload, { rowCache.evictAll() })
-    val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload)
-    val navigationController = NavigationController(metaRepo, appFilesDir, externalRootDir, volumeProvider)
     val transferController = metaRepo?.let { TransferController(bridge, it.transfers, scope) }
     val transferProgress: StateFlow<ActiveTransferProgress> = transferController?.progress ?: MutableStateFlow(ActiveTransferProgress())
     val transferConflictPrompt: StateFlow<ConflictPrompt?> = transferController?.conflictPrompt ?: MutableStateFlow(null)
+    val clipboardController = ClipboardController(bridge, scope, _state, ::loadPath, transferController)
+    val searchController = SearchController(bridge, scope, _state, ::reload, { rowCache.evictAll() })
+    val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload)
+    val navigationController = NavigationController(metaRepo, appFilesDir, externalRootDir, volumeProvider)
     val propertiesController = metaRepo?.let { PropertiesController(PropertiesRepository(bridge, it.fileHashes), scope) }
     val archiveController = archiveRepo?.let { ArchiveController(it, scope) }
     val imageViewerController = context?.let { ImageViewerController(it, scope) }
@@ -70,12 +70,16 @@ class DirScreenModel(
     val dualPane = DualPaneController(
         bridge, scope, _state, { rootPathBytes },
         sortFilterController::currentSortMode, sortFilterController::currentFilterFlags,
+        transferController,
     )
     private val uiPrefs = context?.getSharedPreferences("lf_ui", android.content.Context.MODE_PRIVATE)
 
     init {
         val saved = uiPrefs?.getString(KEY_VIEW_MODE, null)
         ViewMode.entries.firstOrNull { it.name == saved }?.let { _state.value = _state.value.copy(viewMode = it) }
+        transferController?.onQueueCompleted = {
+            scope.launch { reload() }
+        }
     }
 
     fun cycleViewMode() = setViewMode(ViewMode.entries[(_state.value.viewMode.ordinal + 1) % ViewMode.entries.size])

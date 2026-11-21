@@ -85,6 +85,7 @@ sealed interface ActiveDialog {
 data class Clipboard(
     val isCut: Boolean,
     val items: List<Pair<String, ByteArray>>,
+    val itemSizes: List<Long> = emptyList(),
 )
 
 @Immutable

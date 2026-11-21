@@ -29,7 +29,6 @@ import org.leanbitlab.files2.data.model.TabItem
 import org.leanbitlab.files2.generated.StorageMode
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.PlusIcon
-import org.leanbitlab.files2.ui.icons.SearchIcon
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
@@ -64,7 +63,6 @@ fun TopLocationHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 12.dp, end = 6.dp),
             )
-            IconAction(label = "Search", bordered = false, onClick = onOpenSearch) { SearchIcon(tint = it, size = 20.dp) }
             IconAction(label = "New tab", bordered = false, onClick = onNewTab) { PlusIcon(tint = it) }
         }
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

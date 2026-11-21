@@ -51,6 +51,8 @@ class TransferController(
     private val _conflictPrompt = MutableStateFlow<ConflictPrompt?>(null)
     val conflictPrompt: StateFlow<ConflictPrompt?> = _conflictPrompt.asStateFlow()
 
+    var onQueueCompleted: (() -> Unit)? = null
+
     private var isQueuePaused = false
     private var applyToAllResolution: TransferConflictResolution? = null
     private val triggerChannel = Channel<Unit>(Channel.CONFLATED)
@@ -146,6 +148,9 @@ class TransferController(
 
         val hasMore = store.getNextPendingItem() != null
         _progress.value = _progress.value.copy(isRunning = hasMore && !isQueuePaused)
+        if (!hasMore && !isQueuePaused) {
+            onQueueCompleted?.invoke()
+        }
     }
 
     private suspend fun awaitConflictResolution(item: TransferItem): TransferConflictResolution =
