@@ -42,7 +42,6 @@ fun TextViewerTopBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.surface)
-            .border(1.dp, colors.hairline)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
@@ -69,7 +68,6 @@ fun TextViewerTopBar(
         if (state.isEditing) {
             Box(
                 modifier = Modifier
-                    .border(1.dp, if (state.isModified) colors.ink else colors.hairline, PaperInkShapes.button)
                     .background(if (state.isModified) colors.inverseBg else colors.surfaceRaised, PaperInkShapes.button)
                     .clickable(enabled = state.isModified && !state.loading, role = Role.Button, onClick = onSave)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -82,7 +80,6 @@ fun TextViewerTopBar(
             Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
-                    .border(1.dp, colors.hairline, PaperInkShapes.button)
                     .background(colors.surfaceRaised, PaperInkShapes.button)
                     .clickable(role = Role.Button, onClick = onToggleEdit)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -96,7 +93,6 @@ fun TextViewerTopBar(
             if (state.canEdit) {
                 Box(
                     modifier = Modifier
-                        .border(1.dp, colors.hairline, PaperInkShapes.button)
                         .background(colors.surfaceRaised, PaperInkShapes.button)
                         .clickable(role = Role.Button, onClick = onToggleEdit)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -111,7 +107,6 @@ fun TextViewerTopBar(
             Box(
                 modifier = Modifier
                     .alpha(if (state.error == null) 1f else 0.3f)
-                    .border(1.dp, colors.hairline, PaperInkShapes.button)
                     .background(colors.surfaceRaised, PaperInkShapes.button)
                     .clickable(enabled = state.error == null, role = Role.Button, onClick = onToggleHex)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -145,7 +140,6 @@ fun TextViewerBottomBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.surface)
-            .border(1.dp, colors.hairline)
             .padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,

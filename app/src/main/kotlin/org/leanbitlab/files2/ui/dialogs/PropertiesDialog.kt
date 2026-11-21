@@ -54,7 +54,6 @@ fun PropertiesDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.ink, PaperInkShapes.dialog)
                 .background(colors.surface, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
@@ -185,14 +184,7 @@ fun PropertiesDialog(
                         }
 
                         if (state.exif != null) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(colors.hairline),
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
                             BasicText(
                                 text = "EXIF METADATA",
                                 style = PaperInkType.label.copy(color = colors.ink),

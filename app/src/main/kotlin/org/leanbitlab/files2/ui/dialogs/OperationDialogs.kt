@@ -58,7 +58,6 @@ fun NewFolderDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.ink, PaperInkShapes.dialog)
                 .background(colors.surface, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
@@ -70,8 +69,7 @@ fun NewFolderDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp)
-                    .border(1.dp, colors.hairline, PaperInkShapes.button)
-                    .background(colors.bg, PaperInkShapes.button)
+                    .background(colors.surfaceRaised, PaperInkShapes.button)
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .focusRequester(focusRequester),
                 textStyle = PaperInkType.body.copy(color = colors.ink),
@@ -110,7 +108,6 @@ fun RenameDialog(initialName: String, onDismiss: () -> Unit, onConfirm: (String)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.ink, PaperInkShapes.dialog)
                 .background(colors.surface, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
@@ -122,8 +119,7 @@ fun RenameDialog(initialName: String, onDismiss: () -> Unit, onConfirm: (String)
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp)
-                    .border(1.dp, colors.hairline, PaperInkShapes.button)
-                    .background(colors.bg, PaperInkShapes.button)
+                    .background(colors.surfaceRaised, PaperInkShapes.button)
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .focusRequester(focusRequester),
                 textStyle = PaperInkType.body.copy(color = colors.ink),
@@ -155,7 +151,6 @@ fun DeleteConfirmDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.ink, PaperInkShapes.dialog)
                 .background(colors.surface, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
@@ -185,7 +180,7 @@ private fun DialogButton(label: String, filled: Boolean, onClick: () -> Unit) {
     val mod = if (filled) {
         Modifier.background(colors.inverseBg, PaperInkShapes.button)
     } else {
-        Modifier.border(1.dp, colors.hairline, PaperInkShapes.button)
+        Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     }
     Box(
         modifier = Modifier

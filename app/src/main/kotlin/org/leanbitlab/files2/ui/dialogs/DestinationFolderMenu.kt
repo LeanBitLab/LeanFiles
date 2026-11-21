@@ -48,7 +48,6 @@ fun DestinationFolderMenu(
             .width(240.dp)
             .shadow(12.dp, PaperInkShapes.dialog)
             .background(colors.surfaceRaised, PaperInkShapes.dialog)
-            .border(1.dp, colors.hairline, PaperInkShapes.dialog)
             .padding(vertical = 6.dp),
     ) {
         BasicText(

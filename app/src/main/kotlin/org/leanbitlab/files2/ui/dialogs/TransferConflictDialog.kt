@@ -48,8 +48,7 @@ fun TransferConflictDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.hairline, PaperInkShapes.dialog)
-                .background(colors.bg, PaperInkShapes.dialog)
+                .background(colors.surface, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
             Row(
@@ -93,8 +92,7 @@ fun TransferConflictDialog(
                 Box(
                     modifier = Modifier
                         .size(20.dp)
-                        .border(1.dp, colors.ink, PaperInkShapes.chip)
-                        .background(if (applyToAll) colors.inverseBg else colors.bg, PaperInkShapes.chip),
+                        .background(if (applyToAll) colors.inverseBg else colors.surfaceRaised, PaperInkShapes.chip),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (applyToAll) {
@@ -128,7 +126,7 @@ fun TransferConflictDialog(
                 Spacer(modifier = Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
-                        .border(1.dp, colors.hairline, PaperInkShapes.button)
+                        .background(colors.surfaceRaised, PaperInkShapes.button)
                         .clickable(role = Role.Button, onClick = { onResolve(TransferConflictResolution.KEEP_BOTH, applyToAll) })
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                         .heightIn(min = 48.dp),
@@ -140,7 +138,6 @@ fun TransferConflictDialog(
                 Box(
                     modifier = Modifier
                         .background(colors.inverseBg, PaperInkShapes.button)
-                        .border(1.dp, colors.ink, PaperInkShapes.button)
                         .clickable(role = Role.Button, onClick = { onResolve(TransferConflictResolution.REPLACE, applyToAll) })
                         .padding(horizontal = 10.dp, vertical = 8.dp)
                         .heightIn(min = 48.dp),

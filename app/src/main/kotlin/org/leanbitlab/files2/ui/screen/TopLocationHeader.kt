@@ -71,7 +71,7 @@ fun TopLocationHeader(
                     modeLabel,
                     style = PaperInkType.label.copy(color = colors.inkMuted),
                     modifier = Modifier
-                        .border(1.dp, colors.hairline, PaperInkShapes.pill)
+                        .background(colors.surfaceRaised, PaperInkShapes.pill)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
@@ -83,7 +83,6 @@ fun TopLocationHeader(
                     .padding(horizontal = 8.dp)
                     .fillMaxWidth()
                     .background(colors.surface, PaperInkShapes.dialog)
-                    .border(1.dp, colors.hairline, PaperInkShapes.dialog)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -98,7 +97,6 @@ fun TopLocationHeader(
         }
         Spacer(modifier = Modifier.height(6.dp))
     }
-    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
 }
 
 @Composable
@@ -121,8 +119,7 @@ private fun TabStrip(
             Row(
                 modifier = Modifier
                     .clip(PaperInkShapes.pill)
-                    .background(if (isActive) colors.inverseBg else colors.surface)
-                    .border(1.dp, colors.hairline, PaperInkShapes.pill),
+                    .background(if (isActive) colors.inverseBg else colors.surfaceRaised),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -158,8 +155,7 @@ private fun TabStrip(
                 modifier = Modifier
                     .size(30.dp)
                     .clip(PaperInkShapes.pill)
-                    .background(colors.surface)
-                    .border(1.dp, colors.hairline, PaperInkShapes.pill)
+                    .background(colors.surfaceRaised)
                     .clickable(onClick = onNewTab)
                     .semantics { contentDescription = "New tab" },
                 contentAlignment = Alignment.Center,
@@ -173,7 +169,7 @@ private fun TabStrip(
 @Composable
 fun InkButton(label: String, filled: Boolean = true, onClick: () -> Unit) {
     val colors = LocalPaperInkColors.current
-    val mod = if (filled) Modifier.background(colors.inverseBg, PaperInkShapes.button) else Modifier.border(1.dp, colors.hairline, PaperInkShapes.button)
+    val mod = if (filled) Modifier.background(colors.inverseBg, PaperInkShapes.button) else Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     Box(
         modifier = Modifier
             .heightIn(min = 48.dp)

@@ -46,7 +46,6 @@ fun ArchiveViewerDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.ink, PaperInkShapes.dialog)
                 .background(colors.surface, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
@@ -86,8 +85,7 @@ fun ArchiveViewerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 240.dp)
-                        .border(1.dp, colors.hairline, PaperInkShapes.button)
-                        .background(colors.bg, PaperInkShapes.button)
+                        .background(colors.surfaceRaised, PaperInkShapes.button)
                         .padding(vertical = 4.dp),
                 ) {
                     LazyColumn(modifier = Modifier.fillMaxWidth()) {
@@ -149,7 +147,7 @@ private fun ViewerActionButton(label: String, filled: Boolean, onClick: () -> Un
     val mod = if (filled) {
         Modifier.background(colors.inverseBg, PaperInkShapes.button)
     } else {
-        Modifier.border(1.dp, colors.hairline, PaperInkShapes.button)
+        Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     }
     Box(
         modifier = Modifier

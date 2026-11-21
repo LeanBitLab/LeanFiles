@@ -28,7 +28,6 @@ fun ErrorPanel(message: String, onRetry: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.ink, PaperInkShapes.dialog)
                 .background(colors.surface, PaperInkShapes.dialog)
                 .padding(14.dp)
         ) {

@@ -91,17 +91,11 @@ fun DirectoryRow(
                     "LINK",
                     style = PaperInkType.label.copy(color = metaTint),
                     modifier = Modifier
-                        .border(1.dp, if (isSelected) colors.inverseInk else colors.hairline, PaperInkShapes.chip)
-                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                        .background(if (isSelected) colors.inverseInk.copy(alpha = 0.2f) else colors.surfaceRaised, PaperInkShapes.chip)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(if (isSelected) colors.hairline.copy(alpha = 0.2f) else colors.hairline)
-        )
     }
 }
 
@@ -119,10 +113,9 @@ fun DirectoryTile(
     Column(
         modifier = Modifier
             .padding(4.dp)
-            .border(1.dp, if (isSelected) colors.inverseBg else colors.hairline, PaperInkShapes.button)
-            .background(if (isSelected) colors.inverseBg else colors.bg, PaperInkShapes.button)
+            .background(if (isSelected) colors.inverseBg else colors.surfaceRaised, PaperInkShapes.button)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 6.dp, vertical = 12.dp)
+            .padding(horizontal = 8.dp, vertical = 12.dp)
             .alpha(if (item.isHidden && !isSelected) 0.65f else 1f),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

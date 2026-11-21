@@ -69,7 +69,7 @@ fun IconAction(
     val shape = RoundedCornerShape(12.dp)
     val containerMod = when {
         filled -> Modifier.background(colors.inverseBg, shape)
-        bordered -> Modifier.background(colors.surface, shape).border(1.dp, colors.hairline, shape)
+        bordered -> Modifier.background(colors.surface, shape)
         else -> Modifier
     }
     Box(
@@ -100,7 +100,6 @@ fun FloatingBar(content: @Composable RowScope.() -> Unit) {
             .shadow(8.dp, BottomBarShape)
             .clip(BottomBarShape)
             .background(colors.surfaceRaised)
-            .border(1.dp, colors.hairline, BottomBarShape)
             .then(if (!isImeVisible) Modifier.navigationBarsPadding() else Modifier),
     ) {
         Row(
@@ -160,7 +159,6 @@ private fun ViewModeMenu(
         modifier = Modifier
             .width(192.dp)
             .background(colors.surfaceRaised, MenuShape)
-            .border(1.dp, colors.hairline, MenuShape)
             .padding(vertical = 4.dp),
     ) {
         BasicText(
@@ -180,7 +178,7 @@ private fun ViewModeMenu(
                 leading = { tint -> ViewModeIcon(tint = tint, grid = mode == ViewMode.GRID, lines = lines, size = 18.dp) },
             ) { onSelect(mode) }
         }
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
+        Spacer(modifier = Modifier.height(4.dp))
         MenuRow(
             label = "HIDDEN FILES",
             checked = showHidden,
@@ -224,7 +222,6 @@ private fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit
         modifier = Modifier
             .width(192.dp)
             .background(colors.surfaceRaised, MenuShape)
-            .border(1.dp, colors.hairline, MenuShape)
             .padding(vertical = 4.dp),
     ) {
         Row(
@@ -238,7 +235,7 @@ private fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit
             Box(
                 modifier = Modifier
                     .size(28.dp)
-                    .border(1.dp, colors.hairline, PaperInkShapes.chip)
+                    .background(colors.surfaceSubtle, PaperInkShapes.chip)
                     .clickable(role = Role.Button, onClick = { onSelect(field, !desc) })
                     .semantics { contentDescription = if (desc) "Sort descending" else "Sort ascending" },
                 contentAlignment = Alignment.Center,

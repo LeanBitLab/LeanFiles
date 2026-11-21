@@ -38,7 +38,6 @@ fun ConflictDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.hairline, PaperInkShapes.dialog)
                 .background(colors.surface, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
@@ -80,8 +79,7 @@ fun ConflictDialog(
                 Spacer(modifier = Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .border(1.dp, colors.hairline, PaperInkShapes.button)
-                        .background(colors.bg, PaperInkShapes.button)
+                        .background(colors.surfaceRaised, PaperInkShapes.button)
                         .clickable(role = Role.Button, onClick = onKeepBoth)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                         .heightIn(min = 38.dp),
@@ -93,7 +91,6 @@ fun ConflictDialog(
                 Box(
                     modifier = Modifier
                         .background(colors.inverseBg, PaperInkShapes.button)
-                        .border(1.dp, colors.ink, PaperInkShapes.button)
                         .clickable(role = Role.Button, onClick = onReplace)
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                         .heightIn(min = 38.dp),

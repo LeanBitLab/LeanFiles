@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.ui.state.UndoTrashState
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
 @Composable
@@ -32,8 +33,7 @@ fun UndoSnackbar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .border(1.dp, colors.hairline)
-            .background(colors.inverseBg)
+            .background(colors.inverseBg, PaperInkShapes.chip)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(
@@ -49,7 +49,7 @@ fun UndoSnackbar(
             )
             Box(
                 modifier = Modifier
-                    .border(1.dp, colors.inverseInk)
+                    .background(colors.inverseInk.copy(alpha = 0.2f), PaperInkShapes.pill)
                     .clickable(role = Role.Button, onClick = onUndo)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .heightIn(min = 28.dp),
@@ -76,8 +76,7 @@ fun NoticeSnackbar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .border(1.dp, colors.hairline)
-            .background(colors.inverseBg)
+            .background(colors.inverseBg, PaperInkShapes.chip)
             .clickable(role = Role.Button, onClick = onDismiss)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {

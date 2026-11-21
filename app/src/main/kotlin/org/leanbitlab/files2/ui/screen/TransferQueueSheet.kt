@@ -66,7 +66,6 @@ fun TransferQueueSheet(
                 .clickable(enabled = false, onClick = {})
                 .clip(PaperInkShapes.sheetTop)
                 .background(colors.bg)
-                .border(1.dp, colors.hairline, PaperInkShapes.sheetTop)
                 .navigationBarsPadding(),
         ) {
             // Header
@@ -85,7 +84,7 @@ fun TransferQueueSheet(
                     if (items.isNotEmpty()) {
                         Box(
                             modifier = Modifier
-                                .border(1.dp, colors.hairline, PaperInkShapes.button)
+                                .background(colors.surfaceRaised, PaperInkShapes.button)
                                 .clickable(
                                     role = Role.Button,
                                     onClick = onPauseResumeAll,
@@ -118,7 +117,7 @@ fun TransferQueueSheet(
                 }
             }
 
-            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
+            Spacer(modifier = Modifier.height(4.dp))
 
             if (items.isEmpty()) {
                 Box(
@@ -139,7 +138,6 @@ fun TransferQueueSheet(
                             item = item,
                             onRetry = { onRetryItem(item.id) },
                         )
-                        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
                     }
                 }
             }
@@ -185,7 +183,7 @@ private fun TransferQueueItemRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .border(1.dp, colors.hairline, PaperInkShapes.chip)
+                            .background(colors.surfaceRaised, PaperInkShapes.chip)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
                         BasicText("FAILED", style = PaperInkType.label.copy(color = colors.inkMuted))
@@ -218,7 +216,7 @@ private fun TransferQueueItemRow(
             ItemStatus.PAUSED -> {
                 Box(
                     modifier = Modifier
-                        .border(1.dp, colors.hairline, PaperInkShapes.chip)
+                        .background(colors.surfaceRaised, PaperInkShapes.chip)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     BasicText("PAUSED", style = PaperInkType.label.copy(color = colors.inkMuted))
@@ -227,7 +225,7 @@ private fun TransferQueueItemRow(
             ItemStatus.COMPLETED -> {
                 Box(
                     modifier = Modifier
-                        .border(1.dp, colors.hairline, PaperInkShapes.chip)
+                        .background(colors.surfaceRaised, PaperInkShapes.chip)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     BasicText("DONE", style = PaperInkType.label.copy(color = colors.inkMuted))
@@ -236,7 +234,7 @@ private fun TransferQueueItemRow(
             ItemStatus.SKIPPED -> {
                 Box(
                     modifier = Modifier
-                        .border(1.dp, colors.hairline, PaperInkShapes.chip)
+                        .background(colors.surfaceRaised, PaperInkShapes.chip)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     BasicText("SKIPPED", style = PaperInkType.label.copy(color = colors.inkMuted))
@@ -245,7 +243,7 @@ private fun TransferQueueItemRow(
             ItemStatus.QUEUED -> {
                 Box(
                     modifier = Modifier
-                        .border(1.dp, colors.hairline, PaperInkShapes.chip)
+                        .background(colors.surfaceRaised, PaperInkShapes.chip)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     BasicText("QUEUED", style = PaperInkType.label.copy(color = colors.inkMuted))

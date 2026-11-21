@@ -88,7 +88,6 @@ fun ClipboardActionBar(
             .shadow(4.dp, ClipboardStripShape)
             .clip(ClipboardStripShape)
             .background(colors.surfaceRaised)
-            .border(1.dp, colors.hairline, ClipboardStripShape)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -108,7 +107,7 @@ fun PillButton(label: String, filled: Boolean = false, onClick: () -> Unit) {
     val mod = if (filled) {
         Modifier.background(colors.inverseBg, PaperInkShapes.pill)
     } else {
-        Modifier.border(1.dp, colors.hairline, PaperInkShapes.pill)
+        Modifier.background(colors.surface, PaperInkShapes.pill)
     }
     Box(
         modifier = Modifier

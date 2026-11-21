@@ -47,7 +47,6 @@ fun ArchiveCreateDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.ink, PaperInkShapes.dialog)
                 .background(colors.surface, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
@@ -107,8 +106,7 @@ fun ArchiveCreateDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 44.dp)
-                        .border(1.dp, colors.hairline, PaperInkShapes.button)
-                        .background(colors.bg, PaperInkShapes.button)
+                        .background(colors.surfaceRaised, PaperInkShapes.button)
                         .padding(horizontal = 12.dp, vertical = 12.dp),
                     textStyle = PaperInkType.body.copy(color = colors.ink),
                     cursorBrush = SolidColor(colors.ink),
@@ -178,7 +176,7 @@ private fun ArchiveFormatChip(label: String, selected: Boolean, onClick: () -> U
     val mod = if (selected) {
         Modifier.background(colors.inverseBg, PaperInkShapes.button)
     } else {
-        Modifier.border(1.dp, colors.hairline, PaperInkShapes.button)
+        Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     }
     Box(
         modifier = Modifier
@@ -205,7 +203,7 @@ private fun ArchiveLevelChip(label: String, selected: Boolean, onClick: () -> Un
     val mod = if (selected) {
         Modifier.background(colors.inverseBg, PaperInkShapes.button)
     } else {
-        Modifier.border(1.dp, colors.hairline, PaperInkShapes.button)
+        Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     }
     Box(
         modifier = Modifier
@@ -232,7 +230,7 @@ private fun DialogActionButton(label: String, filled: Boolean, onClick: () -> Un
     val mod = if (filled) {
         Modifier.background(colors.inverseBg, PaperInkShapes.button)
     } else {
-        Modifier.border(1.dp, colors.hairline, PaperInkShapes.button)
+        Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     }
     Box(
         modifier = Modifier

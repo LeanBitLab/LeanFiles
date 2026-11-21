@@ -66,7 +66,6 @@ fun BatchRenameDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.ink, PaperInkShapes.dialog)
                 .background(colors.surface, PaperInkShapes.dialog)
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
@@ -99,7 +98,7 @@ fun BatchRenameDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 220.dp)
-                    .border(1.dp, colors.hairline, PaperInkShapes.button),
+                    .background(colors.surfaceRaised, PaperInkShapes.button),
             ) {
                 items(plan.items, key = { it.id }) { PreviewRow(it) }
             }
@@ -165,8 +164,7 @@ private fun LabeledField(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 40.dp)
-                .border(1.dp, colors.hairline, PaperInkShapes.button)
-                .background(colors.bg, PaperInkShapes.button)
+                .background(colors.surfaceRaised, PaperInkShapes.button)
                 .padding(horizontal = 10.dp, vertical = 10.dp),
             textStyle = PaperInkType.body.copy(color = colors.ink),
             cursorBrush = SolidColor(colors.ink),
@@ -179,7 +177,7 @@ private fun LabeledField(
 @Composable
 private fun ToggleChip(label: String, on: Boolean, onToggle: (Boolean) -> Unit) {
     val colors = LocalPaperInkColors.current
-    val mod = if (on) Modifier.background(colors.inverseBg, PaperInkShapes.button) else Modifier.border(1.dp, colors.hairline, PaperInkShapes.button)
+    val mod = if (on) Modifier.background(colors.inverseBg, PaperInkShapes.button) else Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     Box(
         modifier = Modifier
             .heightIn(min = 36.dp)
@@ -197,7 +195,7 @@ private fun ActionButton(label: String, filled: Boolean, enabled: Boolean, onCli
     val colors = LocalPaperInkColors.current
     val mod = when {
         filled && enabled -> Modifier.background(colors.inverseBg, PaperInkShapes.button)
-        else -> Modifier.border(1.dp, colors.hairline, PaperInkShapes.button)
+        else -> Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     }
     val textColor = when {
         !enabled -> colors.inkFaint

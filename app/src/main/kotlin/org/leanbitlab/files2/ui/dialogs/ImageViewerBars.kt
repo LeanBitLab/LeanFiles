@@ -41,7 +41,6 @@ fun ImageViewerBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.surface.copy(alpha = 0.94f))
-            .border(1.dp, colors.hairline)
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -72,7 +71,6 @@ fun ImageViewerBottomBar(
         ) {
             Box(
                 modifier = Modifier
-                    .border(1.dp, colors.hairline, PaperInkShapes.button)
                     .background(colors.surfaceRaised, PaperInkShapes.button)
                     .clickable(
                         role = Role.Button,

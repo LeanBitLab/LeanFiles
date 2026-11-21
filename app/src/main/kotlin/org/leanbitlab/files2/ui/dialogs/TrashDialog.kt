@@ -40,7 +40,6 @@ fun TrashDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.hairline, PaperInkShapes.dialog)
                 .background(colors.surface, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
@@ -56,8 +55,7 @@ fun TrashDialog(
                 if (items.isNotEmpty()) {
                     Box(
                         modifier = Modifier
-                            .border(1.dp, colors.hairline, PaperInkShapes.button)
-                            .background(colors.bg, PaperInkShapes.button)
+                            .background(colors.surfaceRaised, PaperInkShapes.button)
                             .clickable(role = Role.Button, onClick = onEmptyAll)
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                             .heightIn(min = 32.dp),
@@ -102,8 +100,7 @@ fun TrashDialog(
             ) {
                 Box(
                     modifier = Modifier
-                        .border(1.dp, colors.hairline, PaperInkShapes.button)
-                        .background(colors.bg, PaperInkShapes.button)
+                        .background(colors.surfaceRaised, PaperInkShapes.button)
                         .clickable(role = Role.Button, onClick = onDismiss)
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .heightIn(min = 38.dp),
@@ -128,8 +125,7 @@ private fun TrashRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, colors.hairline, PaperInkShapes.chip)
-            .background(colors.bg, PaperInkShapes.chip)
+            .background(colors.surfaceRaised, PaperInkShapes.chip)
             .padding(12.dp),
     ) {
         BasicText(
@@ -160,7 +156,6 @@ private fun TrashRow(
             Spacer(modifier = Modifier.width(8.dp))
             Box(
                 modifier = Modifier
-                    .border(1.dp, colors.hairline, PaperInkShapes.button)
                     .background(colors.surfaceRaised, PaperInkShapes.button)
                     .clickable(role = Role.Button, onClick = onRestore)
                     .padding(horizontal = 12.dp, vertical = 6.dp)

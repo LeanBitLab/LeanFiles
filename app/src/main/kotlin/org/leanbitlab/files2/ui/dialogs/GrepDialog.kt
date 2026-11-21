@@ -91,7 +91,6 @@ private fun GrepTopBar(state: GrepState, onDismiss: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.surface)
-            .border(1.dp, colors.hairline)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -127,8 +126,7 @@ private fun GrepQueryRow(state: GrepState, controller: GrepController) {
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 38.dp)
-                .border(1.dp, colors.hairline, PaperInkShapes.chip)
-                .background(colors.bg, PaperInkShapes.chip)
+                .background(colors.surfaceRaised, PaperInkShapes.chip)
                 .padding(horizontal = 10.dp, vertical = 8.dp)
                 .focusRequester(focus),
             textStyle = PaperInkType.body.copy(color = colors.ink),

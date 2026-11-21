@@ -56,7 +56,6 @@ fun ArchiveExtractDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, colors.ink, PaperInkShapes.dialog)
                 .background(colors.surface, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
@@ -139,8 +138,7 @@ fun ArchiveExtractDialog(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 44.dp)
-                            .border(1.dp, colors.hairline, PaperInkShapes.button)
-                            .background(colors.bg, PaperInkShapes.button)
+                            .background(colors.surfaceRaised, PaperInkShapes.button)
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                         textStyle = PaperInkType.body.copy(color = colors.ink),
                         cursorBrush = SolidColor(colors.ink),
@@ -151,8 +149,7 @@ fun ArchiveExtractDialog(
                         Box(
                             modifier = Modifier
                                 .size(44.dp)
-                                .border(1.dp, colors.hairline, PaperInkShapes.button)
-                                .background(colors.surface, PaperInkShapes.button)
+                                .background(colors.surfaceRaised, PaperInkShapes.button)
                                 .clickable(
                                     role = Role.Button,
                                     onClickLabel = "Choose destination folder",
@@ -211,7 +208,7 @@ private fun ExtractActionButton(label: String, filled: Boolean, onClick: () -> U
     val mod = if (filled) {
         Modifier.background(colors.inverseBg, PaperInkShapes.button)
     } else {
-        Modifier.border(1.dp, colors.hairline, PaperInkShapes.button)
+        Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     }
     Box(
         modifier = Modifier

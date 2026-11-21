@@ -44,7 +44,6 @@ fun ImageViewerExifSheet(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, colors.hairline, PaperInkShapes.dialog)
             .background(colors.surfaceRaised, PaperInkShapes.dialog)
             .padding(16.dp)
             .verticalScroll(rememberScrollState()),
@@ -60,7 +59,6 @@ fun ImageViewerExifSheet(
             )
             Box(
                 modifier = Modifier
-                    .border(1.dp, colors.hairline, PaperInkShapes.button)
                     .background(colors.surface, PaperInkShapes.button)
                     .clickable(role = Role.Button, onClick = onDismiss)
                     .padding(horizontal = 10.dp, vertical = 4.dp),

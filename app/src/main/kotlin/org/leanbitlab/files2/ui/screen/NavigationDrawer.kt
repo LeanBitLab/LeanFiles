@@ -79,7 +79,6 @@ fun NavigationDrawer(
                 .widthIn(max = 320.dp)
                 .fillMaxWidth(0.82f)
                 .background(colors.surface, DrawerShape)
-                .border(1.dp, colors.hairline, DrawerShape)
                 .safeDrawingPadding()
                 .verticalScroll(scrollState)
         ) {
@@ -126,7 +125,7 @@ fun NavigationDrawer(
                 BasicText(
                     "+ NEW",
                     style = PaperInkType.meta.copy(color = colors.ink),
-                    modifier = Modifier.border(1.dp, colors.hairline, PaperInkShapes.chip).clickable { onNewTab(); onClose() }.padding(horizontal = 8.dp, vertical = 3.dp)
+                    modifier = Modifier.background(colors.surfaceRaised, PaperInkShapes.chip).clickable { onNewTab(); onClose() }.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
             tabs.forEach { tab ->
@@ -181,8 +180,7 @@ fun NavigationDrawer(
 
 @Composable
 private fun HairlineDivider() {
-    val colors = LocalPaperInkColors.current
-    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
+    Spacer(modifier = Modifier.height(8.dp))
 }
 
 @Composable
@@ -205,7 +203,7 @@ private fun DrawerItemRow(
     val colors = LocalPaperInkColors.current
     val rowShape = RoundedCornerShape(10.dp)
     val rowModifier = if (isSelected) {
-        Modifier.background(colors.surfaceRaised, rowShape).border(1.dp, colors.hairline, rowShape)
+        Modifier.background(colors.surfaceRaised, rowShape)
     } else Modifier
     val labelColor = if (!enabled) colors.inkMuted else colors.ink
     Row(
@@ -238,7 +236,7 @@ private fun DrawerTabRow(
     val colors = LocalPaperInkColors.current
     val rowShape = RoundedCornerShape(10.dp)
     val rowModifier = if (isActive) {
-        Modifier.background(colors.surfaceRaised, rowShape).border(1.dp, colors.hairline, rowShape)
+        Modifier.background(colors.surfaceRaised, rowShape)
     } else Modifier
     Row(
         modifier = Modifier

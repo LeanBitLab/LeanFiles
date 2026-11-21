@@ -94,7 +94,6 @@ private fun AnalyzerTopBar(state: AnalyzerState, onDismiss: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.surface)
-            .border(1.dp, colors.hairline)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -184,7 +183,7 @@ internal fun AnalyzerRow(title: String, subtitle: String, trailing: String, onCl
 internal fun AnalyzerChip(label: String, on: Boolean, onClick: () -> Unit) {
     val colors = LocalPaperInkColors.current
     val mod = if (on) Modifier.background(colors.inverseBg, PaperInkShapes.button)
-    else Modifier.border(1.dp, colors.hairline, PaperInkShapes.button)
+    else Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     Box(
         modifier = Modifier
             .heightIn(min = 36.dp)

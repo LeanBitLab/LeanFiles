@@ -72,7 +72,7 @@ private fun DupeList(funnel: DupeFunnel, onReveal: (String) -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .padding(12.dp)
-                    .border(1.dp, colors.hairline, PaperInkShapes.row)
+                    .background(colors.surfaceRaised, PaperInkShapes.button)
                     .padding(12.dp),
             ) {
                 STAGES.forEachIndexed { i, label ->

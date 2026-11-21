@@ -108,7 +108,6 @@ fun SearchStrip(
             .shadow(4.dp, SearchStripShape)
             .clip(SearchStripShape)
             .background(colors.surfaceRaised)
-            .border(1.dp, colors.hairline, SearchStripShape)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -128,7 +127,6 @@ fun SearchStrip(
                         .fillMaxWidth()
                         .heightIn(min = 40.dp)
                         .background(colors.surface, PaperInkShapes.pill)
-                        .border(1.dp, colors.hairline, PaperInkShapes.pill)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

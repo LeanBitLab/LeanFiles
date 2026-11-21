@@ -158,7 +158,6 @@ private fun DiscardConfirmOverlay(
             modifier = Modifier
                 .width(280.dp)
                 .background(colors.surface, PaperInkShapes.dialog)
-                .border(1.dp, colors.hairline, PaperInkShapes.dialog)
                 .padding(20.dp),
         ) {
             BasicText("DISCARD EDITS?", style = PaperInkType.title.copy(color = colors.ink))
@@ -182,7 +181,6 @@ private fun DiscardConfirmOverlay(
                 Spacer(modifier = Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .border(1.dp, colors.hairline, PaperInkShapes.button)
                         .background(colors.surfaceRaised, PaperInkShapes.button)
                         .clickable(onClick = onKeep)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
