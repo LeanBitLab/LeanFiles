@@ -38,12 +38,14 @@ class TabsController(
     }
 
     /** Appends or switches to an existing tab for the given path. */
-    fun openTab(path: String, title: String? = null) {
+    fun openTab(path: String, title: String? = null, deduplicate: Boolean = true): TabItem {
         val current = _tabs.value
-        val existingIdx = current.indexOfFirst { it.path == path }
-        if (existingIdx >= 0) {
-            _activeTabIndex.value = existingIdx
-            return
+        if (deduplicate) {
+            val existingIdx = current.indexOfFirst { it.path == path }
+            if (existingIdx >= 0) {
+                _activeTabIndex.value = existingIdx
+                return current[existingIdx]
+            }
         }
         val newIdx = current.size
         val newTab = TabItem(
@@ -55,6 +57,12 @@ class TabsController(
         _tabs.value = updated
         _activeTabIndex.value = newIdx
         repo?.saveTab(newTab)
+        return newTab
+    }
+
+    /** Appends a new tab unconditionally. */
+    fun createNewTab(path: String, title: String? = null): TabItem {
+        return openTab(path, title, deduplicate = false)
     }
 
     /** Returns the tab whose path must be loaded when the active tab was closed, else null. */

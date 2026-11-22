@@ -41,4 +41,40 @@ class TabsControllerTest {
         assertNull(tabs.closeTab(0))
         assertEquals(1, tabs.tabs.value.size)
     }
+
+    @Test
+    fun createNewTabAlwaysAppendsEvenForDuplicatePath() {
+        val tabs = TabsController(null, "/storage/emulated/0")
+        assertEquals(1, tabs.tabs.value.size)
+        assertEquals(0, tabs.activeTabIndex.value)
+
+        val created = tabs.createNewTab("/storage/emulated/0")
+        assertEquals(2, tabs.tabs.value.size)
+        assertEquals(1, tabs.activeTabIndex.value)
+        assertEquals(1, created.tabIndex)
+        assertEquals("/storage/emulated/0", created.path)
+
+        // Ensure third tab also appends and activates
+        val third = tabs.createNewTab("/storage/emulated/0/Download")
+        assertEquals(3, tabs.tabs.value.size)
+        assertEquals(2, tabs.activeTabIndex.value)
+        assertEquals(2, third.tabIndex)
+    }
+
+    @Test
+    fun openTabWithDeduplicateSwitchesToExisting() {
+        val tabs = TabsController(null, "/storage/emulated/0")
+        assertEquals(1, tabs.tabs.value.size)
+
+        tabs.openTab("/storage/emulated/0/Pictures", deduplicate = true)
+        assertEquals(2, tabs.tabs.value.size)
+        assertEquals(1, tabs.activeTabIndex.value)
+
+        // Switching back to index 0, then opening Pictures again should switch without appending
+        tabs.switchTab(0)
+        assertEquals(0, tabs.activeTabIndex.value)
+        tabs.openTab("/storage/emulated/0/Pictures", deduplicate = true)
+        assertEquals(2, tabs.tabs.value.size)
+        assertEquals(1, tabs.activeTabIndex.value)
+    }
 }
