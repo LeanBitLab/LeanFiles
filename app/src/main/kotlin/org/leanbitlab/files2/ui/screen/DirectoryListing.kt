@@ -68,11 +68,17 @@ fun DirectoryListing(
             ) {
                 items(count = snap.count, key = { row -> snap.id(row) }, contentType = { row -> kindOf(snap, row) }) { row ->
                     val item = model.rowFor(row, snap)
+                    val itemPath = if (state.currentPathDisplay.endsWith('/')) {
+                        "${state.currentPathDisplay}${item.name}"
+                    } else {
+                        "${state.currentPathDisplay}/${item.name}"
+                    }
                     DirectoryTile(
                         item = item,
                         isSelected = state.selectedIds.contains(item.id),
                         onClick = { onClick(row, item) },
                         onLongClick = { onLongClick(item) },
+                        itemPath = itemPath,
                     )
                 }
             }

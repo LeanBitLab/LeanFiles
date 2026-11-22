@@ -1,6 +1,7 @@
 package org.leanbitlab.files2.ui.screen
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -8,24 +9,38 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.data.model.FileCategory
+import org.leanbitlab.files2.data.repo.ThumbnailCache
 import org.leanbitlab.files2.ui.icons.CheckIcon
 import org.leanbitlab.files2.ui.icons.FileSheetIcon
 import org.leanbitlab.files2.ui.icons.FolderIcon
+import org.leanbitlab.files2.ui.icons.PlayIcon
 import org.leanbitlab.files2.ui.state.DecodedRow
 import org.leanbitlab.files2.ui.state.ViewMode
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
@@ -106,10 +121,28 @@ fun DirectoryTile(
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    itemPath: String = "",
 ) {
     val colors = LocalPaperInkColors.current
     val textTint = if (isSelected) colors.inverseInk else colors.ink
     val metaTint = if (isSelected) colors.inverseInk.copy(alpha = 0.7f) else colors.inkMuted
+    val isMedia = !item.isDir && (item.category == FileCategory.IMAGES || item.category == FileCategory.VIDEO) && itemPath.isNotEmpty()
+    var thumbnail by remember(itemPath) { mutableStateOf(if (isMedia) ThumbnailCache.get(itemPath) else null) }
+    val context = LocalContext.current
+
+    if (isMedia && thumbnail == null) {
+        LaunchedEffect(itemPath) {
+            val bmp = ThumbnailCache.loadThumbnail(
+                context = context,
+                path = itemPath,
+                isVideo = item.category == FileCategory.VIDEO,
+            )
+            if (bmp != null) {
+                thumbnail = bmp
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .padding(4.dp)
@@ -119,7 +152,47 @@ fun DirectoryTile(
             .alpha(if (item.isHidden && !isSelected) 0.65f else 1f),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        EntryIcon(item, isSelected, textTint, metaTint, 36.dp)
+        val thumb = thumbnail
+        if (thumb != null) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(PaperInkShapes.chip)
+                    .border(1.dp, colors.hairline, PaperInkShapes.chip),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    bitmap = thumb.asImageBitmap(),
+                    contentDescription = item.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (item.category == FileCategory.VIDEO) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(2.dp)
+                            .size(16.dp)
+                            .background(Color.Black.copy(alpha = 0.65f), PaperInkShapes.pill),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PlayIcon(tint = Color.White, size = 10.dp)
+                    }
+                }
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(colors.inverseBg.copy(alpha = 0.45f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CheckIcon(tint = colors.inverseInk, size = 24.dp)
+                    }
+                }
+            }
+        } else {
+            EntryIcon(item, isSelected, textTint, metaTint, 36.dp)
+        }
         Spacer(modifier = Modifier.height(8.dp))
         BasicText(
             item.name,
