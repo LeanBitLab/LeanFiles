@@ -1,14 +1,19 @@
 package org.leanbitlab.files2.ui.theme
 
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -96,6 +101,14 @@ enum class ThemeChoice {
     }
 }
 
+private object NoIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode {
+        return object : Modifier.Node() {}
+    }
+    override fun hashCode(): Int = -1
+    override fun equals(other: Any?): Boolean = other === this
+}
+
 val LocalPaperInkColors = staticCompositionLocalOf { LightPalette }
 
 @Composable
@@ -104,5 +117,9 @@ fun PaperInkTheme(
     content: @Composable () -> Unit,
 ) {
     val colors = if (darkTheme) DarkPalette else LightPalette
-    CompositionLocalProvider(LocalPaperInkColors provides colors, content = content)
+    CompositionLocalProvider(
+        LocalPaperInkColors provides colors,
+        LocalIndication provides NoIndication,
+        content = content,
+    )
 }

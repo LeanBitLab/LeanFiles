@@ -3,6 +3,7 @@ package org.leanbitlab.files2.ui.dialogs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,10 +40,27 @@ import org.leanbitlab.files2.ui.theme.PaperInkType
 fun PaperInkModal(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     val colors = LocalPaperInkColors.current
     Box(
-        modifier = Modifier.fillMaxSize().background(colors.scrim).clickable(onClick = onDismiss),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.scrim)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Box(modifier = Modifier.padding(24.dp).fillMaxWidth().clickable(enabled = false, onClick = {})) {
+        Box(
+            modifier = Modifier
+                .padding(24.dp)
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = false,
+                    onClick = {},
+                )
+        ) {
             content()
         }
     }
