@@ -68,19 +68,11 @@ fun TextViewerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.bg)
-                .safeDrawingPadding(),
+                .safeDrawingPadding()
+                .imePadding(),
         ) {
             TextViewerTopBar(
                 state = state,
-                onToggleHex = controller::toggleHex,
-                onToggleEdit = {
-                    if (state.isEditing && state.isModified) {
-                        showDiscardDialog = true
-                    } else {
-                        controller.toggleEdit()
-                    }
-                },
-                onSave = { controller.saveText() },
                 onDismiss = tryDismiss,
             )
             Box(
@@ -97,9 +89,20 @@ fun TextViewerDialog(
                     else -> TextContent(state, listState)
                 }
             }
-            if (state.isPaged) {
-                TextViewerBottomBar(state = state, onPrev = controller::previousPage, onNext = controller::nextPage)
-            }
+            TextViewerBottomBar(
+                state = state,
+                onToggleHex = controller::toggleHex,
+                onToggleEdit = {
+                    if (state.isEditing && state.isModified) {
+                        showDiscardDialog = true
+                    } else {
+                        controller.toggleEdit()
+                    }
+                },
+                onSave = { controller.saveText() },
+                onPrev = controller::previousPage,
+                onNext = controller::nextPage,
+            )
         }
 
         if (showDiscardDialog) {
@@ -128,7 +131,6 @@ private fun EditorContent(
         onValueChange = onTextChange,
         modifier = Modifier
             .fillMaxSize()
-            .imePadding()
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         textStyle = PaperInkType.body.copy(

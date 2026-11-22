@@ -32,9 +32,6 @@ import org.leanbitlab.files2.ui.theme.PaperInkType
 @Composable
 fun TextViewerTopBar(
     state: TextViewerState,
-    onToggleHex: () -> Unit,
-    onToggleEdit: () -> Unit,
-    onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
@@ -65,58 +62,6 @@ fun TextViewerTopBar(
                 style = PaperInkType.meta.copy(color = colors.inkMuted),
             )
         }
-        if (state.isEditing) {
-            Box(
-                modifier = Modifier
-                    .background(if (state.isModified) colors.inverseBg else colors.surfaceRaised, PaperInkShapes.button)
-                    .clickable(enabled = state.isModified && !state.loading, role = Role.Button, onClick = onSave)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            ) {
-                BasicText(
-                    text = "SAVE",
-                    style = PaperInkType.label.copy(color = if (state.isModified) colors.inverseInk else colors.ink),
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .background(colors.surfaceRaised, PaperInkShapes.button)
-                    .clickable(role = Role.Button, onClick = onToggleEdit)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            ) {
-                BasicText(
-                    text = "VIEW",
-                    style = PaperInkType.label.copy(color = colors.ink),
-                )
-            }
-        } else {
-            if (state.canEdit) {
-                Box(
-                    modifier = Modifier
-                        .background(colors.surfaceRaised, PaperInkShapes.button)
-                        .clickable(role = Role.Button, onClick = onToggleEdit)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    BasicText(
-                        text = "EDIT",
-                        style = PaperInkType.label.copy(color = colors.ink),
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Box(
-                modifier = Modifier
-                    .alpha(if (state.error == null) 1f else 0.3f)
-                    .background(colors.surfaceRaised, PaperInkShapes.button)
-                    .clickable(enabled = state.error == null, role = Role.Button, onClick = onToggleHex)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            ) {
-                BasicText(
-                    text = if (state.hexMode) "TEXT" else "HEX",
-                    style = PaperInkType.label.copy(color = colors.ink),
-                )
-            }
-        }
         Spacer(modifier = Modifier.width(8.dp))
         Box(
             modifier = Modifier
@@ -132,6 +77,9 @@ fun TextViewerTopBar(
 @Composable
 fun TextViewerBottomBar(
     state: TextViewerState,
+    onToggleHex: () -> Unit,
+    onToggleEdit: () -> Unit,
+    onSave: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
 ) {
@@ -140,21 +88,86 @@ fun TextViewerBottomBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.surface)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PageButton(enabled = state.hasPrev && !state.loading, onClick = onPrev) {
-            ChevronLeftIcon(tint = colors.ink, iconSize = 22.dp)
-        }
-        val end = state.pageOffset + state.pageLength
-        val pct = if (state.totalBytes > 0L) (end * 100 / state.totalBytes).toInt() else 100
-        BasicText(
-            text = "${TransferFormatters.formatBytes(end)} / ${TransferFormatters.formatBytes(state.totalBytes)} ($pct%)",
-            style = PaperInkType.meta.copy(color = colors.inkMuted),
-        )
-        PageButton(enabled = state.hasNext && !state.loading, onClick = onNext) {
-            ChevronRightIcon(tint = colors.ink, iconSize = 22.dp)
+        if (state.isEditing) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .background(if (state.isModified) colors.inverseBg else colors.surfaceRaised, PaperInkShapes.button)
+                        .clickable(enabled = state.isModified && !state.loading, role = Role.Button, onClick = onSave)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    BasicText(
+                        text = "SAVE",
+                        style = PaperInkType.label.copy(color = if (state.isModified) colors.inverseInk else colors.ink),
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier
+                        .background(colors.surfaceRaised, PaperInkShapes.button)
+                        .clickable(role = Role.Button, onClick = onToggleEdit)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    BasicText(
+                        text = "VIEW",
+                        style = PaperInkType.label.copy(color = colors.ink),
+                    )
+                }
+            }
+            val statusText = if (state.isModified) "MODIFIED" else "SAVED"
+            BasicText(
+                text = statusText,
+                style = PaperInkType.meta.copy(color = if (state.isModified) colors.ink else colors.inkMuted),
+            )
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (state.canEdit) {
+                    Box(
+                        modifier = Modifier
+                            .background(colors.surfaceRaised, PaperInkShapes.button)
+                            .clickable(role = Role.Button, onClick = onToggleEdit)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        BasicText(
+                            text = "EDIT",
+                            style = PaperInkType.label.copy(color = colors.ink),
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .alpha(if (state.error == null) 1f else 0.3f)
+                        .background(colors.surfaceRaised, PaperInkShapes.button)
+                        .clickable(enabled = state.error == null, role = Role.Button, onClick = onToggleHex)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    BasicText(
+                        text = if (state.hexMode) "TEXT" else "HEX",
+                        style = PaperInkType.label.copy(color = colors.ink),
+                    )
+                }
+            }
+            if (state.isPaged) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PageButton(enabled = state.hasPrev && !state.loading, onClick = onPrev) {
+                        ChevronLeftIcon(tint = colors.ink, iconSize = 22.dp)
+                    }
+                    val end = state.pageOffset + state.pageLength
+                    val pct = if (state.totalBytes > 0L) (end * 100 / state.totalBytes).toInt() else 100
+                    BasicText(
+                        text = "$pct%",
+                        style = PaperInkType.meta.copy(color = colors.inkMuted),
+                    )
+                    PageButton(enabled = state.hasNext && !state.loading, onClick = onNext) {
+                        ChevronRightIcon(tint = colors.ink, iconSize = 22.dp)
+                    }
+                }
+            }
         }
     }
 }

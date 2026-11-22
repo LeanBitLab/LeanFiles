@@ -98,8 +98,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val choice by screenModel.themeChoice.collectAsState()
             val dark = choice.isDark(isSystemInDarkTheme())
+            val insetsController = androidx.compose.runtime.remember {
+                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            }
             androidx.compose.runtime.SideEffect {
                 window.decorView.setBackgroundColor(if (dark) 0xFF101216.toInt() else 0xFFF6F7F9.toInt())
+                insetsController.isAppearanceLightStatusBars = !dark
+                insetsController.isAppearanceLightNavigationBars = !dark
             }
             PaperInkTheme(darkTheme = dark) {
                 DirectoryScreen(

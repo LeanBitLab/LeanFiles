@@ -2,7 +2,11 @@ package org.leanbitlab.files2.ui.dialogs
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.input.pointer.PointerInputScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -48,8 +52,6 @@ suspend fun PointerInputScope.detectLiveViewerGestures(
             var movedPastSlop = false
             var swipeAccumulatorX = 0f
 
-            var prevDist = 0f
-            var prevCentroid = Offset.Zero
             var localScale = getScale()
             var localOffset = getOffset()
 
@@ -64,22 +66,19 @@ suspend fun PointerInputScope.detectLiveViewerGestures(
                     isMultiTouch = true
                     pendingTapJob?.cancel()
 
-                    val p1 = pressedPointers[0].position
-                    val p2 = pressedPointers[1].position
-                    val curDist = hypot(p1.x - p2.x, p1.y - p2.y)
-                    val curCentroid = Offset((p1.x + p2.x) / 2f, (p1.y + p2.y) / 2f)
+                    val zoomDelta = event.calculateZoom()
+                    val panDelta = event.calculatePan()
+                    val curCentroid = event.calculateCentroid(useCurrent = true)
 
-                    if (prevDist > 0f) {
-                        val zoomDelta = if (prevDist > 1f) curDist / prevDist else 1f
-                        val panDelta = curCentroid - prevCentroid
-
+                    if (zoomDelta != 1.0f || panDelta != Offset.Zero) {
                         val oldScale = localScale
                         val newScale = (oldScale * zoomDelta).coerceIn(1.0f, 5.0f)
+                        val centroid = if (curCentroid.isSpecified) curCentroid else Offset(viewportW / 2f, viewportH / 2f)
                         val clamped = ImageViewerGeometry.calculateFocalZoomPan(
                             oldScale = oldScale,
                             newScale = newScale,
                             pan = panDelta,
-                            centroid = curCentroid,
+                            centroid = centroid,
                             currentOffset = localOffset,
                             viewportW = viewportW,
                             viewportH = viewportH,
@@ -91,8 +90,6 @@ suspend fun PointerInputScope.detectLiveViewerGestures(
                         localOffset = clamped
                         onZoomPan(localScale, localOffset)
                     }
-                    prevDist = curDist
-                    prevCentroid = curCentroid
                     event.changes.forEach { it.consume() }
                 } else if (pressedPointers.size == 1) {
                     val p = pressedPointers[0]
@@ -101,7 +98,6 @@ suspend fun PointerInputScope.detectLiveViewerGestures(
 
                     if (isMultiTouch) {
                         prevPos = curPos
-                        prevDist = 0f
                         continue
                     }
 
