@@ -91,7 +91,7 @@ fun NavigationDrawer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    BasicText("LEANFILES", style = PaperInkType.title.copy(color = colors.ink))
+                    BasicText("LeanFiles", style = PaperInkType.title.copy(color = colors.ink))
                     Spacer(modifier = Modifier.height(2.dp))
                     BasicText("by LeanBitLab", style = PaperInkType.meta.copy(color = colors.inkMuted))
                 }

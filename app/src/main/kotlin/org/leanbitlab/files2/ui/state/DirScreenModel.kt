@@ -244,8 +244,8 @@ class DirScreenModel(
     fun navigateToPath(path: String) = loadPath(path.encodeToByteArray())
     fun selectTab(index: Int) { tabsController.switchTab(index)?.let { loadPath(it.path.encodeToByteArray()) } }
     fun openNewTab() {
-        val target = if (_state.value.isTrash || _state.value.isArchive) (externalRootDir ?: appFilesDir).absolutePath else _state.value.currentPathDisplay
-        loadPath(tabsController.createNewTab(target).path.encodeToByteArray())
+        val primaryStorage = (externalRootDir ?: appFilesDir).absolutePath
+        loadPath(tabsController.createNewTab(primaryStorage).path.encodeToByteArray())
     }
     fun closeTab(index: Int) { tabsController.closeTab(index)?.let { loadPath(it.path.encodeToByteArray()) } }
     fun openArchiveTab(path: String) { tabsController.openTab("zip:$path", File(path).name); loadPath("zip:$path".encodeToByteArray()) }
