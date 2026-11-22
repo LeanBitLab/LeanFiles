@@ -64,17 +64,17 @@ object ThumbnailCache {
     private fun decodeImageThumbnail(context: Context, path: String, targetPx: Int): Bitmap? {
         val isSaf = path.startsWith("saf:")
         val uri = if (isSaf) Uri.parse(path.removePrefix("saf:")) else null
-
-        fun openStream(): InputStream? = if (uri != null) {
-            context.contentResolver.openInputStream(uri)
-        } else {
-            val file = File(path)
-            if (file.exists() && file.canRead()) file.inputStream() else null
-        }
+        if (uri == null && !File(path).exists()) return null
 
         // Pass 1: Decode bounds
         val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        openStream()?.use { BitmapFactory.decodeStream(it, null, boundsOpts) } ?: return null
+        if (uri != null) {
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, boundsOpts)
+            }
+        } else {
+            BitmapFactory.decodeFile(path, boundsOpts)
+        }
         if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
 
         // Calculate inSampleSize
@@ -87,14 +87,31 @@ object ThumbnailCache {
         // Pass 2: Decode bitmap
         val decodeOpts = BitmapFactory.Options().apply {
             inSampleSize = sampleSize
-            inPreferredConfig = Bitmap.Config.RGB_565
         }
-        return openStream()?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
+        val decoded = if (uri != null) {
+            context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, decodeOpts)
+            }
+        } else {
+            BitmapFactory.decodeFile(path, decodeOpts)
+        }
+        if (decoded != null && (decoded.width > targetPx * 2 || decoded.height > targetPx * 2)) {
+            val scale = (targetPx * 2).toFloat() / max(decoded.width, decoded.height)
+            val sw = (decoded.width * scale).toInt().coerceAtLeast(1)
+            val sh = (decoded.height * scale).toInt().coerceAtLeast(1)
+            val scaled = Bitmap.createScaledBitmap(decoded, sw, sh, true)
+            if (scaled != decoded) {
+                decoded.recycle()
+                return scaled
+            }
+        }
+        return decoded
     }
 
     private fun decodeVideoThumbnail(context: Context, path: String, targetPx: Int): Bitmap? {
         val isSaf = path.startsWith("saf:")
         val uri = if (isSaf) Uri.parse(path.removePrefix("saf:")) else null
+        if (uri == null && !File(path).exists()) return null
         val retriever = MediaMetadataRetriever()
         return try {
             if (uri != null) {
@@ -115,6 +132,8 @@ object ThumbnailCache {
             } else {
                 frame
             }
+        } catch (_: Throwable) {
+            null
         } finally {
             try {
                 retriever.release()
