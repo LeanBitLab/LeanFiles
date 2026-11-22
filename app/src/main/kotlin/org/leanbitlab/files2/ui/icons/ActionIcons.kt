@@ -98,24 +98,6 @@ fun DownIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
 }
 
 @Composable
-fun LeftIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
-    Canvas(modifier = modifier.size(size)) {
-        line(tint, 19f, 12f, 5f, 12f)
-        line(tint, 11f, 6f, 5f, 12f)
-        line(tint, 11f, 18f, 5f, 12f)
-    }
-}
-
-@Composable
-fun RightIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
-    Canvas(modifier = modifier.size(size)) {
-        line(tint, 5f, 12f, 19f, 12f)
-        line(tint, 13f, 6f, 19f, 12f)
-        line(tint, 13f, 18f, 19f, 12f)
-    }
-}
-
-@Composable
 fun SettingsIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
     Canvas(modifier = modifier.size(size)) {
         val sw = sx(1.5f)

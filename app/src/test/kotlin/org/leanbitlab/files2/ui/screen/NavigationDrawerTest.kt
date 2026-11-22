@@ -195,10 +195,10 @@ class NavigationDrawerTest {
     }
 
     @Test
-    fun bottomCloseClick_invokesOnClose() {
+    fun scrimClick_invokesOnClose() {
         var drawerClosed = false
         renderDrawer(onClose = { drawerClosed = true })
-        composeTestRule.onNodeWithContentDescription("Close drawer").performScrollTo().performClick()
+        composeTestRule.onNodeWithContentDescription("Dismiss drawer").performClick()
         assertTrue(drawerClosed)
     }
 

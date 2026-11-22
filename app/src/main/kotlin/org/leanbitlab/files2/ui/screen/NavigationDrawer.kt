@@ -74,8 +74,9 @@ fun NavigationDrawer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.5f))
+                .background(colors.scrim)
                 .clickable(onClick = onClose)
+                .semantics { contentDescription = "Dismiss drawer" }
         )
         Column(
             modifier = Modifier
@@ -175,19 +176,7 @@ fun NavigationDrawer(
                     onClick = { onOpenSettings(); onClose() },
                 ) { SettingsIcon(tint = Color(0xFF8AA899), size = 20.dp) }
             }
-            Spacer(modifier = Modifier.weight(1f))
-            HairlineDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconAction(label = "Close drawer", onClick = onClose) {
-                    CloseIcon(tint = it, size = 20.dp)
-                }
-            }
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

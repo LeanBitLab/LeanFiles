@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.ui.icons.ArchiveIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
-import org.leanbitlab.files2.ui.icons.LeftIcon
 import org.leanbitlab.files2.ui.icons.MenuIcon
 import org.leanbitlab.files2.ui.icons.NewFolderIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
@@ -46,8 +45,8 @@ import org.leanbitlab.files2.ui.theme.PaperInkType
 fun BottomActionBar(
     state: DirUiState,
     onOpenDrawer: () -> Unit,
-    onNavigateUp: () -> Unit,
-    onNavigateDown: () -> Unit = {},
+    canCloseTab: Boolean = false,
+    onCloseTab: () -> Unit = {},
     onToggleHidden: () -> Unit,
     onOpenSearch: () -> Unit,
     onSetSort: (Int, Boolean) -> Unit,
@@ -56,14 +55,13 @@ fun BottomActionBar(
     onExtractArchive: () -> Unit = {},
     onEmptyTrash: () -> Unit = {},
 ) {
-    val canUp = state.breadcrumbs.size > 1
     FloatingBar {
         IconAction(label = "Menu", onClick = onOpenDrawer) {
             MenuIcon(tint = it, size = 20.dp)
         }
         Spacer(modifier = Modifier.weight(1f))
-        IconAction(label = "Back", enabled = canUp, onClick = onNavigateUp) {
-            LeftIcon(tint = it, size = 20.dp)
+        IconAction(label = "Close tab", enabled = canCloseTab, onClick = onCloseTab) {
+            CloseIcon(tint = it, size = 18.dp)
         }
         Spacer(modifier = Modifier.width(4.dp))
         when {

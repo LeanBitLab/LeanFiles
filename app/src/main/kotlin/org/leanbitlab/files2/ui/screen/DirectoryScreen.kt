@@ -1,6 +1,10 @@
 package org.leanbitlab.files2.ui.screen
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -207,7 +211,8 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                         BottomActionBar(
                             state = state,
                             onOpenDrawer = model::openDrawer,
-                            onNavigateUp = { model.navigateUp() },
+                            canCloseTab = tabs.size > 1,
+                            onCloseTab = { model.closeTab(activeTabIndex) },
                             onToggleHidden = model::toggleHidden,
                             onOpenSearch = model::openSearch,
                             onSetSort = model::setSort,
@@ -227,7 +232,11 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
             conflictPrompt = conflictPrompt,
         )
 
-        if (isDrawerOpen) {
+        AnimatedVisibility(
+            visible = isDrawerOpen,
+            enter = fadeIn(tween(160)),
+            exit = fadeOut(tween(140)),
+        ) {
             NavigationDrawer(
                 volumes = volumes,
                 bookmarks = bookmarks,

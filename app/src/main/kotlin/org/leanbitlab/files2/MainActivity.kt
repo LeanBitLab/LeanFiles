@@ -98,6 +98,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val choice by screenModel.themeChoice.collectAsState()
             val dark = choice.isDark(isSystemInDarkTheme())
+            androidx.compose.runtime.SideEffect {
+                window.decorView.setBackgroundColor(if (dark) 0xFF101216.toInt() else 0xFFF6F7F9.toInt())
+            }
             PaperInkTheme(darkTheme = dark) {
                 DirectoryScreen(
                     model = screenModel,
