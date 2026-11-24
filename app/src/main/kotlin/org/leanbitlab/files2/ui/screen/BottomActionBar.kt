@@ -3,6 +3,7 @@ package org.leanbitlab.files2.ui.screen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,15 +56,13 @@ fun BottomActionBar(
     onExtractArchive: () -> Unit = {},
     onEmptyTrash: () -> Unit = {},
 ) {
-    FloatingBar {
+    FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
         IconAction(label = "Menu", onClick = onOpenDrawer) {
             MenuIcon(tint = it, size = 20.dp)
         }
-        Spacer(modifier = Modifier.weight(1f))
         IconAction(label = "Close tab", enabled = canCloseTab, onClick = onCloseTab) {
             CloseIcon(tint = it, size = 18.dp)
         }
-        Spacer(modifier = Modifier.width(4.dp))
         when {
             state.isTrash -> {
                 IconAction(label = "Empty trash", onClick = onEmptyTrash) {
@@ -81,18 +80,15 @@ fun BottomActionBar(
                 }
             }
         }
-        Spacer(modifier = Modifier.width(4.dp))
         IconAction(label = "Search", onClick = onOpenSearch) {
             SearchIcon(tint = it, size = 20.dp)
         }
-        Spacer(modifier = Modifier.width(4.dp))
         ViewModeMenuButton(
             viewMode = state.viewMode,
             showHidden = state.showHidden,
             onToggleHidden = onToggleHidden,
             onSelect = onSetViewMode,
         )
-        Spacer(modifier = Modifier.width(4.dp))
         SortMenuButton(field = state.sortField, desc = state.sortDesc, onSelect = onSetSort)
     }
 }

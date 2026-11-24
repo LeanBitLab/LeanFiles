@@ -91,7 +91,10 @@ private val BottomBarShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp
 /** Grounded bottom bar with curved top corners; shared by browse, selection, and clipboard bars. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FloatingBar(content: @Composable RowScope.() -> Unit) {
+fun FloatingBar(
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    content: @Composable RowScope.() -> Unit,
+) {
     val colors = LocalPaperInkColors.current
     val isImeVisible = WindowInsets.isImeVisible
     Column(
@@ -106,6 +109,7 @@ fun FloatingBar(content: @Composable RowScope.() -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = horizontalArrangement,
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )
