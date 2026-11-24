@@ -102,7 +102,7 @@ fun FloatingBar(
             .fillMaxWidth()
             .shadow(8.dp, BottomBarShape)
             .clip(BottomBarShape)
-            .background(colors.surfaceRaised)
+            .background(colors.surface)
             .then(if (!isImeVisible) Modifier.navigationBarsPadding() else Modifier),
     ) {
         Row(
