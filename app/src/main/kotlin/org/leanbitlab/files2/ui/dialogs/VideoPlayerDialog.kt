@@ -168,29 +168,17 @@ fun VideoPlayerDialog(
             visible = state.showControls,
             enter = fadeIn(),
             exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            VideoTopBar(
-                title = state.title,
-                aspectRatio = state.aspectRatio,
-                onToggleAspect = { controller.toggleAspectRatio() },
-                onDismiss = {
-                    controller.release()
-                    onDismiss()
-                },
-            )
-        }
-
-        AnimatedVisibility(
-            visible = state.showControls,
-            enter = fadeIn(),
-            exit = fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             VideoBottomBar(
                 state = state,
                 onTogglePlay = { controller.togglePlayPause() },
                 onSeek = { pos -> controller.seekTo(pos) },
+                onToggleAspect = { controller.toggleAspectRatio() },
+                onDismiss = {
+                    controller.release()
+                    onDismiss()
+                },
             )
         }
     }

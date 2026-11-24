@@ -1,9 +1,7 @@
 package org.leanbitlab.files2.ui.dialogs
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -14,16 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,62 +54,12 @@ fun formatVideoTime(ms: Int): String {
 private val BarShape = RoundedCornerShape(16.dp)
 
 @Composable
-fun VideoTopBar(
-    title: String,
-    aspectRatio: AspectRatioMode,
-    onToggleAspect: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalPaperInkColors.current
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .shadow(6.dp, BarShape)
-            .clip(BarShape)
-            .background(colors.surfaceRaised.copy(alpha = 0.94f))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconAction(label = "Close", onClick = onDismiss) {
-            CloseIcon(tint = it, size = 20.dp)
-        }
-        BasicText(
-            text = title,
-            style = PaperInkType.bodyStrong.copy(color = colors.ink),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 10.dp),
-        )
-        Box(
-            modifier = Modifier
-                .clip(PaperInkShapes.chip)
-                .background(colors.surface)
-                .clickable(onClick = onToggleAspect)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AspectRatioIcon(tint = colors.ink, isFit = aspectRatio == AspectRatioMode.FIT, size = 16.dp)
-                Spacer(modifier = Modifier.width(4.dp))
-                BasicText(
-                    text = if (aspectRatio == AspectRatioMode.FIT) "FIT" else "FILL",
-                    style = PaperInkType.label.copy(color = colors.ink),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 fun VideoBottomBar(
     state: VideoPlayerState,
     onTogglePlay: () -> Unit,
     onSeek: (Int) -> Unit,
+    onToggleAspect: () -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPaperInkColors.current
@@ -129,16 +71,13 @@ fun VideoBottomBar(
             .shadow(6.dp, BarShape)
             .clip(BarShape)
             .background(colors.surfaceRaised.copy(alpha = 0.94f))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
+        // Scrubber and time labels
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconAction(label = if (state.isPlaying) "Pause" else "Play", onClick = onTogglePlay) {
-                if (state.isPlaying) PauseIcon(tint = it, size = 20.dp) else PlayIcon(tint = it, size = 20.dp)
-            }
-            Spacer(modifier = Modifier.width(8.dp))
             BasicText(
                 text = formatVideoTime(state.positionMs),
                 style = PaperInkType.meta.copy(color = colors.ink),
@@ -155,6 +94,52 @@ fun VideoBottomBar(
                 text = formatVideoTime(state.durationMs),
                 style = PaperInkType.meta.copy(color = colors.inkMuted),
             )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Consolidated controls under the progress bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconAction(
+                label = "Close",
+                bordered = false,
+                onClick = onDismiss,
+            ) { tint ->
+                CloseIcon(tint = tint, size = 20.dp)
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            BasicText(
+                text = state.title,
+                style = PaperInkType.bodyStrong.copy(color = colors.ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp),
+            )
+
+            IconAction(
+                label = if (state.isPlaying) "Pause" else "Play",
+                bordered = false,
+                onClick = onTogglePlay,
+            ) { tint ->
+                if (state.isPlaying) PauseIcon(tint = tint, size = 22.dp) else PlayIcon(tint = tint, size = 22.dp)
+            }
+
+            Spacer(modifier = Modifier.width(2.dp))
+
+            IconAction(
+                label = if (state.aspectRatio == AspectRatioMode.FIT) "Fit to screen" else "Fill screen",
+                bordered = false,
+                onClick = onToggleAspect,
+            ) { tint ->
+                AspectRatioIcon(tint = tint, isFit = state.aspectRatio == AspectRatioMode.FIT, size = 20.dp)
+            }
         }
     }
 }

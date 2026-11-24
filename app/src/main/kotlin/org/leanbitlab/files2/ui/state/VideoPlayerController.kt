@@ -33,7 +33,6 @@ class VideoPlayerController(
     private var positionJob: Job? = null
     private var autoHideJob: Job? = null
     private var feedbackJob: Job? = null
-    private var volumeAccumulator: Float = 0f
 
     private val audioHelper by lazy { VideoAudioHelper(context, ::pause) }
     private val brightnessHelper by lazy { VideoBrightnessHelper(context) }
@@ -169,18 +168,8 @@ class VideoPlayerController(
     }
 
     fun adjustVolume(deltaFraction: Float) {
-        val maxVol = audioHelper.getMaxVolume()
-        val curVol = audioHelper.getVolume()
-
-        volumeAccumulator += deltaFraction * maxVol
-        val step = volumeAccumulator.toInt()
-        if (step != 0) {
-            val newVol = (curVol + step).coerceIn(0, maxVol)
-            audioHelper.setVolume(newVol)
-            volumeAccumulator -= step
-            val pct = ((newVol.toFloat() / maxVol.coerceAtLeast(1)) * 100).roundToInt()
-            showFeedback(VideoGestureFeedback.Volume(pct))
-        }
+        val pct = audioHelper.adjust(deltaFraction)
+        showFeedback(VideoGestureFeedback.Volume(pct))
     }
 
     fun toggleAspectRatio() {
@@ -198,6 +187,7 @@ class VideoPlayerController(
     }
 
     fun pingControls() {
+        audioHelper.resetAdjustment()
         _state.update { it.copy(showControls = true) }
         if (_state.value.isPlaying) scheduleAutoHide()
     }
@@ -242,6 +232,7 @@ class VideoPlayerController(
         brightnessHelper.restore()
         brightnessHelper.setWakeLock(false)
         audioHelper.abandonAudioFocus()
+        audioHelper.resetAdjustment()
         positionJob?.cancel()
         autoHideJob?.cancel()
         feedbackJob?.cancel()
@@ -250,7 +241,6 @@ class VideoPlayerController(
             player?.release()
         } catch (_: Exception) {}
         player = null
-        volumeAccumulator = 0f
         _state.value = VideoPlayerState()
     }
 }

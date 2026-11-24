@@ -60,4 +60,16 @@ class VideoBrightnessHelperTest {
         helper.unbindActivity()
         assertEquals(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE, activity.window.attributes.screenBrightness)
     }
+
+    @Test
+    fun videoAudioHelper_adjustSmoothlyCalculatesPercentageAndSetsVolume() {
+        val appCtx = ApplicationProvider.getApplicationContext<Context>()
+        val helper = VideoAudioHelper(appCtx, onFocusLost = {})
+
+        val initialPct = helper.adjust(0f)
+        val increasedPct = helper.adjust(0.1f)
+        assertEquals(initialPct + 10, increasedPct)
+
+        helper.resetAdjustment()
+    }
 }

@@ -71,6 +71,23 @@ class VideoAudioHelper(
     fun setVolume(volume: Int) {
         audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, volume.coerceIn(0, getMaxVolume()), 0)
     }
+
+    private var currentFraction: Float = -1f
+
+    fun adjust(deltaFraction: Float): Int {
+        val maxVol = getMaxVolume()
+        if (currentFraction < 0f) {
+            currentFraction = if (maxVol > 0) getVolume().toFloat() / maxVol else 0.5f
+        }
+        currentFraction = (currentFraction + deltaFraction).coerceIn(0f, 1f)
+        val targetStep = (currentFraction * maxVol).roundToInt()
+        setVolume(targetStep)
+        return (currentFraction * 100).roundToInt()
+    }
+
+    fun resetAdjustment() {
+        currentFraction = -1f
+    }
 }
 
 class VideoBrightnessHelper(private val context: Context) {
