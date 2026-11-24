@@ -27,7 +27,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.TabItem
 import org.leanbitlab.files2.generated.StorageMode
-import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.PlusIcon
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
@@ -55,7 +54,7 @@ fun TopLocationHeader(
         StorageMode.APP_SCOPED -> "APP SCOPED"
     }
     Column(modifier = Modifier.fillMaxWidth().background(colors.bg).padding(top = 6.dp, bottom = 4.dp)) {
-        TabStrip(tabs, activeTabIndex, onSelectTab, onCloseTab, onNewTab)
+        TabStrip(tabs, activeTabIndex, onSelectTab, onNewTab)
         Spacer(modifier = Modifier.height(4.dp))
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicText(
@@ -71,7 +70,7 @@ fun TopLocationHeader(
                     modeLabel,
                     style = PaperInkType.label.copy(color = colors.inkMuted),
                     modifier = Modifier
-                        .background(colors.surfaceRaised, PaperInkShapes.pill)
+                        .background(colors.surfaceRaised, PaperInkShapes.chip)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
@@ -104,7 +103,6 @@ private fun TabStrip(
     tabs: List<TabItem>,
     activeTabIndex: Int,
     onSelectTab: (Int) -> Unit,
-    onCloseTab: (Int) -> Unit,
     onNewTab: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
@@ -116,45 +114,22 @@ private fun TabStrip(
         items(tabs.size) { idx ->
             val isActive = idx == activeTabIndex
             val ink = if (isActive) colors.inverseInk else colors.ink
-            Row(
+            Box(
                 modifier = Modifier
-                    .clip(PaperInkShapes.pill)
-                    .background(if (isActive) colors.inverseBg else colors.surfaceRaised),
-                verticalAlignment = Alignment.CenterVertically,
+                    .clip(PaperInkShapes.chip)
+                    .background(if (isActive) colors.inverseBg else colors.surfaceRaised)
+                    .clickable { onSelectTab(idx) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .clickable { onSelectTab(idx) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(tabs[idx].displayName, style = PaperInkType.label.copy(color = ink))
-                }
-                if (tabs.size > 1) {
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .height(14.dp)
-                            .background(if (isActive) ink.copy(alpha = 0.35f) else colors.hairline)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(PaperInkShapes.pill)
-                            .clickable { onCloseTab(idx) }
-                            .semantics { contentDescription = "Close tab" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CloseIcon(tint = ink, size = 12.dp)
-                    }
-                }
+                BasicText(tabs[idx].displayName, style = PaperInkType.label.copy(color = ink))
             }
         }
         item {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
-                    .clip(PaperInkShapes.pill)
+                    .size(28.dp)
+                    .clip(PaperInkShapes.chip)
                     .background(colors.surfaceRaised)
                     .clickable(onClick = onNewTab)
                     .semantics { contentDescription = "New tab" },
