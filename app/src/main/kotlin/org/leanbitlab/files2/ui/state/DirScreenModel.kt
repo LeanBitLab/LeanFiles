@@ -51,6 +51,7 @@ class DirScreenModel(
     val propertiesController = metaRepo?.let { PropertiesController(PropertiesRepository(bridge, it.fileHashes), scope) }
     val archiveController = archiveRepo?.let { ArchiveController(it, scope) }
     val imageViewerController = context?.let { ImageViewerController(it, scope) }
+    val videoPlayerController = context?.let { VideoPlayerController(it, scope) }
     val textViewerController = TextViewerController(context?.contentResolver, scope)
     val analyzerController = AnalyzerController(scope)
     val grepController = GrepController(scope)
@@ -61,6 +62,7 @@ class DirScreenModel(
         propertiesController = propertiesController,
         archiveController = archiveController,
         imageViewerController = imageViewerController,
+        videoPlayerController = videoPlayerController,
         textViewerController = textViewerController,
         analyzerController = analyzerController,
         grepController = grepController,
@@ -243,10 +245,7 @@ class DirScreenModel(
     fun closeDrawer() = navigationController.closeDrawer()
     fun navigateToPath(path: String) = loadPath(path.encodeToByteArray())
     fun selectTab(index: Int) { tabsController.switchTab(index)?.let { loadPath(it.path.encodeToByteArray()) } }
-    fun openNewTab() {
-        val primaryStorage = (externalRootDir ?: appFilesDir).absolutePath
-        loadPath(tabsController.createNewTab(primaryStorage).path.encodeToByteArray())
-    }
+    fun openNewTab() = loadPath(tabsController.createNewTab((externalRootDir ?: appFilesDir).absolutePath).path.encodeToByteArray())
     fun closeTab(index: Int) { tabsController.closeTab(index)?.let { loadPath(it.path.encodeToByteArray()) } }
     fun openArchiveTab(path: String) { tabsController.openTab("zip:$path", File(path).name); loadPath("zip:$path".encodeToByteArray()) }
     fun openTrashTab() { tabsController.openTab("trash:/", "Trash"); loadPath("trash:/".encodeToByteArray()) }

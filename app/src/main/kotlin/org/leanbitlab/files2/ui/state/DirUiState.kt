@@ -70,6 +70,7 @@ sealed interface ActiveDialog {
     data object ArchiveExtract : ActiveDialog
     data object ArchiveViewer : ActiveDialog
     data class ImageViewer(val path: String) : ActiveDialog
+    data class VideoViewer(val path: String) : ActiveDialog
     data class TextViewer(val path: String) : ActiveDialog
     data object Analyzer : ActiveDialog
     data object Grep : ActiveDialog

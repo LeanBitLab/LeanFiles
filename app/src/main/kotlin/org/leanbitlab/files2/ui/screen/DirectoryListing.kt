@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.ArchiveFormat
 import org.leanbitlab.files2.data.model.ImageFormats
 import org.leanbitlab.files2.data.model.TextFormats
+import org.leanbitlab.files2.data.model.VideoFormats
 import org.leanbitlab.files2.host.DirSnapshot
 import org.leanbitlab.files2.host.ExternalOpener
 import org.leanbitlab.files2.ui.state.DecodedRow
@@ -113,6 +114,7 @@ private fun openRow(model: DirScreenModel, state: DirUiState, context: Context, 
             when {
                 ArchiveFormat.fromPath(item.name) != null -> model.openArchiveTab(path)
                 ImageFormats.isImageFilename(item.name) -> model.dialogCoordinator.showImageViewerDialog(path)
+                VideoFormats.isVideoFilename(item.name) -> model.dialogCoordinator.showVideoViewerDialog(path)
                 TextFormats.isTextFilename(item.name) -> model.dialogCoordinator.showTextViewerDialog(path)
                 else -> {
                     if (!ExternalOpener.open(context, path)) {

@@ -21,6 +21,7 @@ import org.leanbitlab.files2.ui.dialogs.SettingsDialog
 import org.leanbitlab.files2.ui.dialogs.TextViewerDialog
 import org.leanbitlab.files2.ui.dialogs.TransferConflictDialog
 import org.leanbitlab.files2.ui.dialogs.TrashDialog
+import org.leanbitlab.files2.ui.dialogs.VideoPlayerDialog
 import org.leanbitlab.files2.ui.state.ActiveDialog
 import org.leanbitlab.files2.ui.state.ArchiveUiState
 import org.leanbitlab.files2.ui.state.ConflictPrompt
@@ -134,6 +135,12 @@ fun DirectoryDialogHost(
             model.imageViewerController?.let { c ->
                 val imgState by c.state.collectAsState()
                 ImageViewerDialog(state = imgState, controller = c, onDismiss = dialogs::dismissDialog)
+            }
+        }
+        is ActiveDialog.VideoViewer -> {
+            model.videoPlayerController?.let { c ->
+                val videoState by c.state.collectAsState()
+                VideoPlayerDialog(state = videoState, controller = c, onDismiss = dialogs::dismissDialog)
             }
         }
         is ActiveDialog.TextViewer -> {
