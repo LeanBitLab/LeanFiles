@@ -74,35 +74,53 @@ class VideoAudioHelper(
 }
 
 class VideoBrightnessHelper(private val context: Context) {
+    private var activity: Activity? = null
     private var originalBrightness: Float = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
     private var currentBrightness: Float = -1f
 
+    fun bindActivity(act: Activity?) {
+        activity = act
+        act?.let {
+            originalBrightness = it.window.attributes.screenBrightness
+        }
+    }
+
+    fun unbindActivity() {
+        restore()
+        activity = null
+    }
+
     fun captureOriginal() {
-        findActivity(context)?.let { act ->
+        activity?.let { act ->
             originalBrightness = act.window.attributes.screenBrightness
         }
     }
 
     fun adjust(deltaFraction: Float): Int {
-        val activity = findActivity(context) ?: return 50
+        val act = activity ?: return 50
         if (currentBrightness < 0f) {
-            val sysVal = try {
-                Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
-            } catch (_: Exception) {
-                0.5f
+            val winBrightness = act.window.attributes.screenBrightness
+            val initial = if (winBrightness in 0.01f..1.0f) {
+                winBrightness
+            } else {
+                try {
+                    Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
+                } catch (_: Exception) {
+                    0.5f
+                }
             }
-            currentBrightness = sysVal
+            currentBrightness = initial
         }
 
         currentBrightness = (currentBrightness + deltaFraction).coerceIn(0.01f, 1.0f)
-        val lp = activity.window.attributes
+        val lp = act.window.attributes
         lp.screenBrightness = currentBrightness
-        activity.window.attributes = lp
+        act.window.attributes = lp
         return (currentBrightness * 100).roundToInt()
     }
 
     fun restore() {
-        findActivity(context)?.let { act ->
+        activity?.let { act ->
             val lp = act.window.attributes
             lp.screenBrightness = originalBrightness
             act.window.attributes = lp
@@ -111,7 +129,7 @@ class VideoBrightnessHelper(private val context: Context) {
     }
 
     fun setWakeLock(enable: Boolean) {
-        findActivity(context)?.let { act ->
+        activity?.let { act ->
             if (enable) {
                 act.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             } else {

@@ -18,18 +18,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.leanbitlab.files2.data.model.AspectRatioMode
 import org.leanbitlab.files2.data.model.VideoPlayerState
 import org.leanbitlab.files2.ui.state.VideoPlayerController
+import org.leanbitlab.files2.ui.state.findActivity
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -41,6 +44,15 @@ fun VideoPlayerDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
+    val context = LocalContext.current
+    val activity = remember(context) { findActivity(context) }
+
+    DisposableEffect(activity) {
+        controller.bindActivity(activity)
+        onDispose {
+            controller.unbindActivity()
+        }
+    }
 
     BackHandler {
         controller.release()

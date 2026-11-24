@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.state
 
+import android.app.Activity
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -152,6 +153,14 @@ class VideoPlayerController(
         val target = (cur + deltaSeconds * 1000).coerceIn(0, _state.value.durationMs)
         seekTo(target)
         showFeedback(VideoGestureFeedback.Seek(target, deltaSeconds))
+    }
+
+    fun bindActivity(activity: Activity?) {
+        brightnessHelper.bindActivity(activity)
+    }
+
+    fun unbindActivity() {
+        brightnessHelper.unbindActivity()
     }
 
     fun adjustBrightness(deltaFraction: Float) {
