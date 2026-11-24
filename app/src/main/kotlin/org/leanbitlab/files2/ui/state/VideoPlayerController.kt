@@ -2,6 +2,7 @@ package org.leanbitlab.files2.ui.state
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
@@ -30,6 +31,7 @@ class VideoPlayerController(
 
     private var player: MediaPlayer? = null
     private var attachedSurface: Surface? = null
+    private var boundActivity: Activity? = null
     private var positionJob: Job? = null
     private var autoHideJob: Job? = null
     private var feedbackJob: Job? = null
@@ -155,11 +157,33 @@ class VideoPlayerController(
     }
 
     fun bindActivity(activity: Activity?) {
+        boundActivity = activity
         brightnessHelper.bindActivity(activity)
     }
 
     fun unbindActivity() {
+        restoreOrientation()
+        boundActivity = null
         brightnessHelper.unbindActivity()
+    }
+
+    fun toggleOrientationLock() {
+        val next = !_state.value.isOrientationLocked
+        _state.update { it.copy(isOrientationLocked = next) }
+        boundActivity?.let { act ->
+            act.requestedOrientation = if (next) {
+                ActivityInfo.SCREEN_ORIENTATION_LOCKED
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+
+    private fun restoreOrientation() {
+        if (_state.value.isOrientationLocked) {
+            boundActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            _state.update { it.copy(isOrientationLocked = false) }
+        }
     }
 
     fun adjustBrightness(deltaFraction: Float) {
@@ -229,6 +253,7 @@ class VideoPlayerController(
     }
 
     fun release() {
+        restoreOrientation()
         brightnessHelper.restore()
         brightnessHelper.setWakeLock(false)
         audioHelper.abandonAudioFocus()

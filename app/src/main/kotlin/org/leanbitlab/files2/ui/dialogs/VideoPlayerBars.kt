@@ -1,7 +1,6 @@
 package org.leanbitlab.files2.ui.dialogs
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +29,7 @@ import org.leanbitlab.files2.data.model.VideoPlayerState
 import org.leanbitlab.files2.ui.icons.AspectRatioIcon
 import org.leanbitlab.files2.ui.icons.BrightnessIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
+import org.leanbitlab.files2.ui.icons.OrientationLockIcon
 import org.leanbitlab.files2.ui.icons.PauseIcon
 import org.leanbitlab.files2.ui.icons.PlayIcon
 import org.leanbitlab.files2.ui.icons.VolumeIcon
@@ -59,6 +59,7 @@ fun VideoBottomBar(
     state: VideoPlayerState,
     onTogglePlay: () -> Unit,
     onSeek: (Int) -> Unit,
+    onToggleOrientationLock: () -> Unit,
     onToggleAspect: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -69,10 +70,9 @@ fun VideoBottomBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 8.dp, vertical = 4.dp)
-            .shadow(1.dp, BarShape)
+            .shadow(6.dp, BarShape)
             .clip(BarShape)
-            .background(colors.surfaceRaised.copy(alpha = 0.55f))
-            .border(1.dp, colors.hairline.copy(alpha = 0.35f), BarShape)
+            .background(colors.surfaceRaised.copy(alpha = 0.94f))
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         // Scrubber across full width
@@ -127,6 +127,17 @@ fun VideoBottomBar(
                 onClick = onTogglePlay,
             ) { tint ->
                 if (state.isPlaying) PauseIcon(tint = tint, size = 20.dp) else PlayIcon(tint = tint, size = 20.dp)
+            }
+
+            Spacer(modifier = Modifier.width(2.dp))
+
+            IconAction(
+                label = if (state.isOrientationLocked) "Unlock rotation" else "Lock rotation",
+                modifier = Modifier.size(36.dp),
+                bordered = false,
+                onClick = onToggleOrientationLock,
+            ) { tint ->
+                OrientationLockIcon(tint = tint, isLocked = state.isOrientationLocked, size = 18.dp)
             }
 
             Spacer(modifier = Modifier.width(2.dp))

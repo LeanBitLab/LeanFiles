@@ -4,8 +4,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -94,26 +96,131 @@ fun VolumeMuteIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp)
 fun AspectRatioIcon(tint: Color, isFit: Boolean, modifier: Modifier = Modifier, size: Dp = 20.dp) {
     Canvas(modifier = modifier.size(size)) {
         val sw = strokeWidthPx()
-        // Screen frame
+        // Outer display frame
         val frame = Path().apply {
-            moveTo(sx(3f), sy(6f))
-            lineTo(sx(21f), sy(6f))
-            lineTo(sx(21f), sy(18f))
-            lineTo(sx(3f), sy(18f))
-            close()
+            addRoundRect(
+                RoundRect(
+                    left = sx(2.5f),
+                    top = sy(4.5f),
+                    right = sx(21.5f),
+                    bottom = sy(19.5f),
+                    cornerRadius = CornerRadius(sx(2.5f), sy(2.5f))
+                )
+            )
         }
-        drawPath(frame, color = tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(frame, color = tint, style = Stroke(width = sw))
 
         if (isFit) {
-            // Horizontal bars to indicate letterboxing/fit
-            drawLine(tint, Offset(sx(6f), sy(8f)), Offset(sx(18f), sy(8f)), strokeWidth = sw, cap = StrokeCap.Round)
-            drawLine(tint, Offset(sx(6f), sy(16f)), Offset(sx(18f), sy(16f)), strokeWidth = sw, cap = StrokeCap.Round)
+            // Nested fitted 16:9 video rectangle
+            val inner = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = sx(5.5f),
+                        top = sy(8f),
+                        right = sx(18.5f),
+                        bottom = sy(16f),
+                        cornerRadius = CornerRadius(sx(1.5f), sy(1.5f))
+                    )
+                )
+            }
+            drawPath(inner, color = tint, style = Stroke(width = sw))
         } else {
-            // Expand arrows pointing outward to corners
-            drawLine(tint, Offset(sx(6f), sy(9f)), Offset(sx(9f), sy(9f)), strokeWidth = sw, cap = StrokeCap.Round)
-            drawLine(tint, Offset(sx(6f), sy(9f)), Offset(sx(6f), sy(12f)), strokeWidth = sw, cap = StrokeCap.Round)
-            drawLine(tint, Offset(sx(18f), sy(15f)), Offset(sx(15f), sy(15f)), strokeWidth = sw, cap = StrokeCap.Round)
-            drawLine(tint, Offset(sx(18f), sy(15f)), Offset(sx(18f), sy(12f)), strokeWidth = sw, cap = StrokeCap.Round)
+            // 4 outward expansion corner arrows
+            // Top-left
+            drawLine(tint, Offset(sx(6f), sy(8f)), Offset(sx(9f), sy(8f)), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(tint, Offset(sx(6f), sy(8f)), Offset(sx(6f), sy(11f)), strokeWidth = sw, cap = StrokeCap.Round)
+            // Top-right
+            drawLine(tint, Offset(sx(18f), sy(8f)), Offset(sx(15f), sy(8f)), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(tint, Offset(sx(18f), sy(8f)), Offset(sx(18f), sy(11f)), strokeWidth = sw, cap = StrokeCap.Round)
+            // Bottom-left
+            drawLine(tint, Offset(sx(6f), sy(16f)), Offset(sx(9f), sy(16f)), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(tint, Offset(sx(6f), sy(16f)), Offset(sx(6f), sy(13f)), strokeWidth = sw, cap = StrokeCap.Round)
+            // Bottom-right
+            drawLine(tint, Offset(sx(18f), sy(16f)), Offset(sx(15f), sy(16f)), strokeWidth = sw, cap = StrokeCap.Round)
+            drawLine(tint, Offset(sx(18f), sy(16f)), Offset(sx(18f), sy(13f)), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+fun OrientationLockIcon(tint: Color, isLocked: Boolean, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = strokeWidthPx()
+        if (isLocked) {
+            // Locked phone outline
+            val phone = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = sx(6f),
+                        top = sy(3f),
+                        right = sx(18f),
+                        bottom = sy(21f),
+                        cornerRadius = CornerRadius(sx(2.5f), sy(2.5f))
+                    )
+                )
+            }
+            drawPath(phone, color = tint, style = Stroke(width = sw))
+
+            // Miniature lock body
+            val lockBody = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = sx(9.5f),
+                        top = sy(11.5f),
+                        right = sx(14.5f),
+                        bottom = sy(16f),
+                        cornerRadius = CornerRadius(sx(1f), sy(1f))
+                    )
+                )
+            }
+            drawPath(lockBody, color = tint, style = Stroke(width = sw))
+
+            // Padlock shackle
+            val shackle = Path().apply {
+                moveTo(sx(10.5f), sy(11.5f))
+                lineTo(sx(10.5f), sy(9.5f))
+                arcTo(Rect(sx(10.5f), sy(8f), sx(13.5f), sy(11f)), 180f, 180f, false)
+                lineTo(sx(13.5f), sy(11.5f))
+            }
+            drawPath(shackle, color = tint, style = Stroke(width = sw, cap = StrokeCap.Round))
+        } else {
+            // Auto-rotate phone outline
+            val phone = Path().apply {
+                addRoundRect(
+                    RoundRect(
+                        left = sx(7.5f),
+                        top = sy(6f),
+                        right = sx(16.5f),
+                        bottom = sy(18f),
+                        cornerRadius = CornerRadius(sx(2f), sy(2f))
+                    )
+                )
+            }
+            drawPath(phone, color = tint, style = Stroke(width = sw))
+
+            // Top-right curved rotation arrow
+            val topArc = Path().apply {
+                arcTo(Rect(sx(2.5f), sy(2.5f), sx(21.5f), sy(21.5f)), -110f, 65f, false)
+            }
+            drawPath(topArc, color = tint, style = Stroke(width = sw, cap = StrokeCap.Round))
+            val arrow1 = Path().apply {
+                moveTo(sx(17f), sy(2.5f))
+                lineTo(sx(20f), sy(4.5f))
+                lineTo(sx(17f), sy(7.5f))
+            }
+            drawPath(arrow1, color = tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+            // Bottom-left curved rotation arrow
+            val bottomArc = Path().apply {
+                arcTo(Rect(sx(2.5f), sy(2.5f), sx(21.5f), sy(21.5f)), 70f, 65f, false)
+            }
+            drawPath(bottomArc, color = tint, style = Stroke(width = sw, cap = StrokeCap.Round))
+            val arrow2 = Path().apply {
+                moveTo(sx(7f), sy(21.5f))
+                lineTo(sx(4f), sy(19.5f))
+                lineTo(sx(7f), sy(16.5f))
+            }
+            drawPath(arrow2, color = tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }

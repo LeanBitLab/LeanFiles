@@ -23,6 +23,7 @@ data class VideoPlayerState(
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
     val aspectRatio: AspectRatioMode = AspectRatioMode.FIT,
+    val isOrientationLocked: Boolean = false,
     val showControls: Boolean = true,
     val gestureFeedback: VideoGestureFeedback? = null,
 )

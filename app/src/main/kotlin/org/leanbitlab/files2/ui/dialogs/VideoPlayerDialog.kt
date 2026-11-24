@@ -174,6 +174,7 @@ fun VideoPlayerDialog(
                 state = state,
                 onTogglePlay = { controller.togglePlayPause() },
                 onSeek = { pos -> controller.seekTo(pos) },
+                onToggleOrientationLock = { controller.toggleOrientationLock() },
                 onToggleAspect = { controller.toggleAspectRatio() },
                 onDismiss = {
                     controller.release()

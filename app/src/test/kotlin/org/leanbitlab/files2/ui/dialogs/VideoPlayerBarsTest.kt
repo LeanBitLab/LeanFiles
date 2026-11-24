@@ -45,6 +45,7 @@ class VideoPlayerBarsTest {
         assertEquals(0, state.durationMs)
         assertEquals(0, state.positionMs)
         assertEquals(AspectRatioMode.FIT, state.aspectRatio)
+        assertFalse(state.isOrientationLocked)
         assertEquals(true, state.showControls)
         assertNull(state.gestureFeedback)
     }
