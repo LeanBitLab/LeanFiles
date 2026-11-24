@@ -74,7 +74,7 @@ fun IconAction(
     }
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(40.dp)
             .clip(shape)
             .alpha(if (enabled) 1f else 0.35f)
             .then(containerMod)
@@ -108,7 +108,7 @@ fun FloatingBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = horizontalArrangement,
             verticalAlignment = Alignment.CenterVertically,
             content = content,
@@ -117,10 +117,8 @@ fun FloatingBar(
 }
 
 private val VIEW_MODES = listOf(
-    ViewMode.GRID to "GRID",
-    ViewMode.LIST to "LIST",
-    ViewMode.COMPACT to "COMPACT",
-    ViewMode.DENSE to "DENSE",
+    ViewMode.GRID to "GRID", ViewMode.LIST to "LIST",
+    ViewMode.COMPACT to "COMPACT", ViewMode.DENSE to "DENSE",
 )
 private val MenuShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
 
@@ -138,7 +136,7 @@ fun ViewModeMenuButton(
             ViewModeIcon(tint = it, grid = true, lines = 3, size = 20.dp)
         }
         if (open) {
-            val lift = with(LocalDensity.current) { 52.dp.roundToPx() }
+            val lift = with(LocalDensity.current) { 48.dp.roundToPx() }
             Popup(
                 alignment = Alignment.BottomEnd,
                 offset = IntOffset(0, -lift),
@@ -162,7 +160,10 @@ private fun ViewModeMenu(
     Column(
         modifier = Modifier
             .width(192.dp)
-            .background(colors.surfaceRaised, MenuShape)
+            .shadow(6.dp, MenuShape)
+            .clip(MenuShape)
+            .background(colors.surface)
+            .border(1.dp, colors.hairline, MenuShape)
             .padding(vertical = 4.dp),
     ) {
         BasicText(
@@ -193,10 +194,8 @@ private fun ViewModeMenu(
 }
 
 private val SORT_FIELDS = listOf(
-    SortSpec.FIELD_NAME to "NAME",
-    SortSpec.FIELD_SIZE to "SIZE",
-    SortSpec.FIELD_MTIME to "DATE",
-    SortSpec.FIELD_EXT to "TYPE",
+    SortSpec.FIELD_NAME to "NAME", SortSpec.FIELD_SIZE to "SIZE",
+    SortSpec.FIELD_MTIME to "DATE", SortSpec.FIELD_EXT to "TYPE",
 )
 
 /** Sort icon that opens a dropdown above it: one field plus a direction. */
@@ -206,7 +205,7 @@ fun SortMenuButton(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit) 
     Box {
         IconAction(label = "Sort", onClick = { open = true }) { SortIcon(tint = it, size = 20.dp) }
         if (open) {
-            val lift = with(LocalDensity.current) { 52.dp.roundToPx() }
+            val lift = with(LocalDensity.current) { 48.dp.roundToPx() }
             Popup(
                 alignment = Alignment.BottomEnd,
                 offset = IntOffset(0, -lift),
@@ -225,7 +224,10 @@ private fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit
     Column(
         modifier = Modifier
             .width(192.dp)
-            .background(colors.surfaceRaised, MenuShape)
+            .shadow(6.dp, MenuShape)
+            .clip(MenuShape)
+            .background(colors.surface)
+            .border(1.dp, colors.hairline, MenuShape)
             .padding(vertical = 4.dp),
     ) {
         Row(
@@ -239,7 +241,7 @@ private fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit
             Box(
                 modifier = Modifier
                     .size(28.dp)
-                    .background(colors.surfaceSubtle, PaperInkShapes.chip)
+                    .background(colors.surfaceRaised, PaperInkShapes.chip)
                     .clickable(role = Role.Button, onClick = { onSelect(field, !desc) })
                     .semantics { contentDescription = if (desc) "Sort descending" else "Sort ascending" },
                 contentAlignment = Alignment.Center,

@@ -128,7 +128,9 @@ fun NavigationDrawer(
             }
             HairlineDivider()
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -264,7 +266,15 @@ private fun DrawerTabRow(
         }
         if (canClose) {
             Spacer(modifier = Modifier.width(8.dp))
-            Box(modifier = Modifier.size(28.dp).clickable(onClick = onCloseTab), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(PaperInkShapes.pill)
+                    .background(colors.surfaceRaised)
+                    .clickable(onClick = onCloseTab)
+                    .semantics { contentDescription = "Close tab" },
+                contentAlignment = Alignment.Center
+            ) {
                 CloseIcon(tint = colors.ink, size = 14.dp)
             }
         }
