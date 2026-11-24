@@ -1,6 +1,7 @@
 package org.leanbitlab.files2.ui.dialogs
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -67,48 +68,37 @@ fun VideoBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .shadow(6.dp, BarShape)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .shadow(1.dp, BarShape)
             .clip(BarShape)
-            .background(colors.surfaceRaised.copy(alpha = 0.94f))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .background(colors.surfaceRaised.copy(alpha = 0.55f))
+            .border(1.dp, colors.hairline.copy(alpha = 0.35f), BarShape)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        // Scrubber and time labels
-        Row(
+        // Scrubber across full width
+        VideoScrubber(
+            positionMs = state.positionMs,
+            durationMs = state.durationMs,
+            onSeek = onSeek,
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicText(
-                text = formatVideoTime(state.positionMs),
-                style = PaperInkType.meta.copy(color = colors.ink),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            VideoScrubber(
-                positionMs = state.positionMs,
-                durationMs = state.durationMs,
-                onSeek = onSeek,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            BasicText(
-                text = formatVideoTime(state.durationMs),
-                style = PaperInkType.meta.copy(color = colors.inkMuted),
-            )
-        }
+        )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
 
         // Consolidated controls under the progress bar
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconAction(
                 label = "Close",
+                modifier = Modifier.size(36.dp),
                 bordered = false,
                 onClick = onDismiss,
             ) { tint ->
-                CloseIcon(tint = tint, size = 20.dp)
+                CloseIcon(tint = tint, size = 18.dp)
             }
 
             Spacer(modifier = Modifier.width(4.dp))
@@ -123,22 +113,31 @@ fun VideoBottomBar(
                     .padding(horizontal = 4.dp),
             )
 
+            BasicText(
+                text = "${formatVideoTime(state.positionMs)} / ${formatVideoTime(state.durationMs)}",
+                style = PaperInkType.meta.copy(color = colors.inkMuted),
+            )
+
+            Spacer(modifier = Modifier.width(6.dp))
+
             IconAction(
                 label = if (state.isPlaying) "Pause" else "Play",
+                modifier = Modifier.size(36.dp),
                 bordered = false,
                 onClick = onTogglePlay,
             ) { tint ->
-                if (state.isPlaying) PauseIcon(tint = tint, size = 22.dp) else PlayIcon(tint = tint, size = 22.dp)
+                if (state.isPlaying) PauseIcon(tint = tint, size = 20.dp) else PlayIcon(tint = tint, size = 20.dp)
             }
 
             Spacer(modifier = Modifier.width(2.dp))
 
             IconAction(
                 label = if (state.aspectRatio == AspectRatioMode.FIT) "Fit to screen" else "Fill screen",
+                modifier = Modifier.size(36.dp),
                 bordered = false,
                 onClick = onToggleAspect,
             ) { tint ->
-                AspectRatioIcon(tint = tint, isFit = state.aspectRatio == AspectRatioMode.FIT, size = 20.dp)
+                AspectRatioIcon(tint = tint, isFit = state.aspectRatio == AspectRatioMode.FIT, size = 18.dp)
             }
         }
     }
@@ -156,7 +155,7 @@ private fun VideoScrubber(
 
     BoxWithConstraints(
         modifier = modifier
-            .height(32.dp)
+            .height(16.dp)
             .pointerInput(durationMs) {
                 detectTapGestures { offset ->
                     if (durationMs > 0) {
@@ -172,7 +171,7 @@ private fun VideoScrubber(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(4.dp)
+                .height(3.dp)
                 .clip(PaperInkShapes.pill)
                 .background(colors.surfaceSubtle),
         )
@@ -180,15 +179,15 @@ private fun VideoScrubber(
         Box(
             modifier = Modifier
                 .width(totalWidth * progress)
-                .height(4.dp)
+                .height(3.dp)
                 .clip(PaperInkShapes.pill)
                 .background(colors.ink),
         )
         // Scrub thumb
         Box(
             modifier = Modifier
-                .padding(start = ((totalWidth - 12.dp) * progress).coerceAtLeast(0.dp))
-                .size(12.dp)
+                .padding(start = ((totalWidth - 8.dp) * progress).coerceAtLeast(0.dp))
+                .size(8.dp)
                 .clip(PaperInkShapes.pill)
                 .background(colors.ink),
         )
