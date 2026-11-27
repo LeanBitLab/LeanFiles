@@ -1,21 +1,27 @@
 package org.leanbitlab.files2.ui.dialogs
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.DupeFunnel
@@ -26,6 +32,7 @@ import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
 private val STAGES = listOf("SAME SIZE", "SAME FIRST 4 KB", "SAME LAST 4 KB", "SAME SHA-256")
+private val DupeCardShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun AnalyzerDupes(state: AnalyzerState, onFind: () -> Unit, onReveal: (String) -> Unit) {
@@ -40,24 +47,37 @@ fun AnalyzerDupes(state: AnalyzerState, onFind: () -> Unit, onReveal: (String) -
 @Composable
 private fun StartPane(candidates: Int, onFind: () -> Unit) {
     val colors = LocalPaperInkColors.current
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Box(
+        modifier = Modifier.fillMaxSize().padding(20.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            "$candidates FILES SHARE A SIZE (64 KB AND UP)",
-            style = PaperInkType.meta.copy(color = colors.inkMuted),
-        )
-        Box(
+        Column(
             modifier = Modifier
-                .padding(top = 16.dp)
-                .heightIn(min = 40.dp)
-                .background(colors.inverseBg, PaperInkShapes.button)
-                .clickable(enabled = candidates > 1, role = Role.Button, onClick = onFind)
-                .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .clip(DupeCardShape)
+                .background(colors.surface)
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            BasicText("FIND DUPLICATES", style = PaperInkType.label.copy(color = colors.inverseInk))
+            BasicText("DUPLICATE SCAN", style = PaperInkType.title.copy(color = colors.ink))
+            Spacer(Modifier.height(6.dp))
+            BasicText(
+                "$candidates FILES SHARE A SIZE (64 KB AND UP)",
+                style = PaperInkType.meta.copy(color = colors.inkMuted),
+            )
+            Spacer(Modifier.height(16.dp))
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 42.dp)
+                    .clip(PaperInkShapes.button)
+                    .alpha(if (candidates > 1) 1f else 0.35f)
+                    .background(colors.inverseBg, PaperInkShapes.button)
+                    .clickable(enabled = candidates > 1, role = Role.Button, onClick = onFind)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText("FIND DUPLICATES", style = PaperInkType.label.copy(color = colors.inverseInk))
+            }
         }
     }
 }
@@ -66,14 +86,19 @@ private fun StartPane(candidates: Int, onFind: () -> Unit) {
 private fun DupeList(funnel: DupeFunnel, onReveal: (String) -> Unit) {
     val colors = LocalPaperInkColors.current
     val counts = listOf(funnel.sameSize, funnel.sameHead, funnel.sameTail, funnel.sameHash)
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 16.dp),
+    ) {
         item(key = "funnel") {
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(12.dp)
-                    .background(colors.surfaceRaised, PaperInkShapes.button)
-                    .padding(12.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .clip(DupeCardShape)
+                    .background(colors.surface)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 STAGES.forEachIndexed { i, label ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
@@ -81,9 +106,9 @@ private fun DupeList(funnel: DupeFunnel, onReveal: (String) -> Unit) {
                         BasicText("${counts[i]}", style = PaperInkType.meta.copy(color = colors.ink))
                     }
                 }
+                Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(1.dp).background(colors.hairline))
                 BasicText(
                     "RECLAIMABLE ${TransferFormatters.formatBytes(funnel.reclaimable)} · ${funnel.groups.size} GROUPS",
-                    Modifier.padding(top = 8.dp),
                     style = PaperInkType.label.copy(color = colors.ink),
                 )
             }
@@ -91,11 +116,20 @@ private fun DupeList(funnel: DupeFunnel, onReveal: (String) -> Unit) {
         if (funnel.groups.isEmpty()) item(key = "none") { AnalyzerNote("NO DUPLICATES") }
         funnel.groups.forEachIndexed { g, group ->
             item(key = "h$g") {
-                BasicText(
-                    "${group.paths.size} × ${TransferFormatters.formatBytes(group.bytes)}",
-                    Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
-                    style = PaperInkType.label.copy(color = colors.inkMuted),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                ) {
+                    BasicText(
+                        "${group.paths.size} × ${TransferFormatters.formatBytes(group.bytes)}",
+                        modifier = Modifier
+                            .clip(PaperInkShapes.chip)
+                            .background(colors.surfaceRaised)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = PaperInkType.label.copy(color = colors.ink),
+                    )
+                }
             }
             items(group.paths, key = { "g$g:$it" }) { p ->
                 AnalyzerRow(
