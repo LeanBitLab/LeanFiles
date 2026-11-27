@@ -90,6 +90,25 @@ class TabsController(
         return openerTabs.containsKey(tabIndex) || p.startsWith("zip:") || p.startsWith("archive:") || p.startsWith("trash:")
     }
 
+    /** Resolves the path bytes to navigate to on Back, or null if at a root tab. */
+    fun resolveBackTarget(state: DirUiState, rootPathBytes: ByteArray): ByteArray? {
+        val active = _activeTabIndex.value
+        popHistory(active)?.let { return it.encodeToByteArray() }
+        if (_tabs.value.size > 1 && isChildTab(active)) {
+            closeTab(active)?.let { return it.path.encodeToByteArray() }
+        }
+        val crumbs = state.breadcrumbs
+        if (crumbs.size > 1) return crumbs[crumbs.size - 2].pathBytes
+        val display = state.currentPathDisplay
+        if (display.startsWith("zip:") || display.startsWith("archive:")) {
+            val prefix = if (display.startsWith("zip:")) "zip:" else "archive:"
+            val archiveFilePath = display.removePrefix(prefix).substringBefore('!')
+            java.io.File(archiveFilePath).parent?.let { return it.encodeToByteArray() }
+        }
+        if (display.startsWith("trash:")) return rootPathBytes
+        return null
+    }
+
     /** Returns the tab whose path must be loaded when the active tab was closed, else null. */
     fun closeTab(tabIndex: Int): TabItem? {
         val current = _tabs.value

@@ -139,36 +139,9 @@ class DirScreenModel(
     }
 
     fun navigateUp(): Boolean {
-        val active = tabsController.activeTabIndex.value
-        tabsController.popHistory(active)?.let { prev ->
-            loadPath(prev.encodeToByteArray(), recordHistory = false)
-            return true
-        }
-        if (tabsController.tabs.value.size > 1 && tabsController.isChildTab(active)) {
-            tabsController.closeTab(active)?.let { target ->
-                loadPath(target.path.encodeToByteArray(), recordHistory = false)
-                return true
-            }
-        }
-        val crumbs = _state.value.breadcrumbs
-        if (crumbs.size > 1) {
-            loadPath(crumbs[crumbs.size - 2].pathBytes, recordHistory = false)
-            return true
-        }
-        val display = _state.value.currentPathDisplay
-        if (display.startsWith("zip:") || display.startsWith("archive:")) {
-            val prefix = if (display.startsWith("zip:")) "zip:" else "archive:"
-            val archiveFilePath = display.removePrefix(prefix).substringBefore('!')
-            File(archiveFilePath).parent?.let {
-                loadPath(it.encodeToByteArray(), recordHistory = false)
-                return true
-            }
-        }
-        if (display.startsWith("trash:")) {
-            loadPath(rootPathBytes, recordHistory = false)
-            return true
-        }
-        return false
+        val target = tabsController.resolveBackTarget(_state.value, rootPathBytes) ?: return false
+        loadPath(target, recordHistory = false)
+        return true
     }
 
     fun reload() {
