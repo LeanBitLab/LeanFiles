@@ -205,8 +205,17 @@ private fun PdfViewerBottomBar(
 ) {
     val colors = LocalPaperInkColors.current
     FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
-        IconAction(label = "Close PDF", onClick = onDismiss) {
-            CloseIcon(tint = it, size = 18.dp)
+        Box(
+            modifier = Modifier
+                .heightIn(min = 38.dp)
+                .clip(PaperInkShapes.button)
+                .alpha(if (state.zoom > 1.05f) 1f else 0.4f)
+                .background(colors.surfaceRaised, PaperInkShapes.button)
+                .clickable(enabled = state.zoom > 1.05f, role = Role.Button, onClick = onResetZoom)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText("1.0x", style = PaperInkType.label.copy(color = colors.ink))
         }
         if (state.pageCount > 0) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -223,17 +232,8 @@ private fun PdfViewerBottomBar(
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .heightIn(min = 38.dp)
-                .clip(PaperInkShapes.button)
-                .alpha(if (state.zoom > 1.05f) 1f else 0.4f)
-                .background(colors.surfaceRaised, PaperInkShapes.button)
-                .clickable(enabled = state.zoom > 1.05f, role = Role.Button, onClick = onResetZoom)
-                .padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            BasicText("1.0x", style = PaperInkType.label.copy(color = colors.ink))
+        IconAction(label = "Close PDF", onClick = onDismiss) {
+            CloseIcon(tint = it, size = 18.dp)
         }
     }
 }

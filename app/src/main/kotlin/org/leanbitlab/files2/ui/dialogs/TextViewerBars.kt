@@ -77,10 +77,6 @@ fun TextViewerBottomBar(
     val colors = LocalPaperInkColors.current
     FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconAction(label = "Close viewer", onClick = onDismiss) {
-                CloseIcon(tint = it, size = 18.dp)
-            }
-            Spacer(modifier = Modifier.width(8.dp))
             if (state.isEditing) {
                 BarPillButton(
                     label = "VIEW",
@@ -111,15 +107,15 @@ fun TextViewerBottomBar(
                 )
             }
         }
-        if (state.isEditing) {
-            val statusText = if (state.isModified) "MODIFIED" else "SAVED"
-            BasicText(
-                text = statusText,
-                style = PaperInkType.meta.copy(color = if (state.isModified) colors.ink else colors.inkMuted),
-                modifier = Modifier.padding(end = 4.dp),
-            )
-        } else if (state.isPaged) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (state.isEditing) {
+                val statusText = if (state.isModified) "MODIFIED" else "SAVED"
+                BasicText(
+                    text = statusText,
+                    style = PaperInkType.meta.copy(color = if (state.isModified) colors.ink else colors.inkMuted),
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            } else if (state.isPaged) {
                 PageButton(enabled = state.hasPrev && !state.loading, onClick = onPrev) {
                     ChevronLeftIcon(tint = colors.ink, iconSize = 22.dp)
                 }
@@ -132,6 +128,10 @@ fun TextViewerBottomBar(
                 PageButton(enabled = state.hasNext && !state.loading, onClick = onNext) {
                     ChevronRightIcon(tint = colors.ink, iconSize = 22.dp)
                 }
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            IconAction(label = "Close viewer", onClick = onDismiss) {
+                CloseIcon(tint = it, size = 18.dp)
             }
         }
     }

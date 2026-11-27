@@ -60,8 +60,8 @@ fun BottomActionBar(
         IconAction(label = "Menu", onClick = onOpenDrawer) {
             MenuIcon(tint = it, size = 20.dp)
         }
-        IconAction(label = "Close tab", enabled = canCloseTab, onClick = onCloseTab) {
-            CloseIcon(tint = it, size = 18.dp)
+        IconAction(label = "Search", onClick = onOpenSearch) {
+            SearchIcon(tint = it, size = 20.dp)
         }
         when {
             state.isTrash -> {
@@ -80,9 +80,6 @@ fun BottomActionBar(
                 }
             }
         }
-        IconAction(label = "Search", onClick = onOpenSearch) {
-            SearchIcon(tint = it, size = 20.dp)
-        }
         ViewModeMenuButton(
             viewMode = state.viewMode,
             showHidden = state.showHidden,
@@ -90,6 +87,9 @@ fun BottomActionBar(
             onSelect = onSetViewMode,
         )
         SortMenuButton(field = state.sortField, desc = state.sortDesc, onSelect = onSetSort)
+        IconAction(label = "Close tab", enabled = canCloseTab, onClick = onCloseTab) {
+            CloseIcon(tint = it, size = 18.dp)
+        }
     }
 }
 
@@ -106,8 +106,6 @@ fun SearchStrip(
         focusRequester.requestFocus()
     }
     FloatingBar(horizontalArrangement = Arrangement.Start) {
-        IconAction(label = "Close search", onClick = onClose) { CloseIcon(tint = it, size = 18.dp) }
-        Spacer(modifier = Modifier.width(8.dp))
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,
@@ -151,5 +149,7 @@ fun SearchStrip(
                 }
             },
         )
+        Spacer(modifier = Modifier.width(8.dp))
+        IconAction(label = "Close search", onClick = onClose) { CloseIcon(tint = it, size = 18.dp) }
     }
 }

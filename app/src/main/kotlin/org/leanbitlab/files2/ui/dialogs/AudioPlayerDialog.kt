@@ -136,8 +136,19 @@ fun AudioPlayerDialog(
         }
 
         FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
-            IconAction(label = "Close player", onClick = closeAll) {
-                CloseIcon(tint = it, size = 18.dp)
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .clip(PaperInkShapes.button)
+                    .background(if (state.repeatOne) colors.inverseBg else colors.surfaceRaised)
+                    .clickable(role = Role.Button, onClick = controller::toggleRepeat)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = if (state.repeatOne) "1x ON" else "1x",
+                    style = PaperInkType.label.copy(color = if (state.repeatOne) colors.inverseInk else colors.ink),
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TrackStepButton(enabled = state.hasPrev, onClick = controller::previousTrack) {
@@ -159,19 +170,8 @@ fun AudioPlayerDialog(
                     ChevronRightIcon(tint = colors.ink, iconSize = 22.dp)
                 }
             }
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 38.dp)
-                    .clip(PaperInkShapes.button)
-                    .background(if (state.repeatOne) colors.inverseBg else colors.surfaceRaised)
-                    .clickable(role = Role.Button, onClick = controller::toggleRepeat)
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(
-                    text = if (state.repeatOne) "1x ON" else "1x",
-                    style = PaperInkType.label.copy(color = if (state.repeatOne) colors.inverseInk else colors.ink),
-                )
+            IconAction(label = "Close player", onClick = closeAll) {
+                CloseIcon(tint = it, size = 18.dp)
             }
         }
     }
