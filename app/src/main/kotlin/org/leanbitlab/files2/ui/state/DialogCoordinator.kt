@@ -15,6 +15,7 @@ class DialogCoordinator(
     val archiveController: ArchiveController?,
     val imageViewerController: ImageViewerController?,
     val videoPlayerController: VideoPlayerController? = null,
+    val audioPlayerController: AudioPlayerController? = null,
     val pdfViewerController: PdfViewerController? = null,
     val textViewerController: TextViewerController,
     val analyzerController: AnalyzerController,
@@ -31,6 +32,7 @@ class DialogCoordinator(
         archiveController?.dismiss()
         imageViewerController?.close()
         videoPlayerController?.release()
+        audioPlayerController?.release()
         pdfViewerController?.close()
         textViewerController.close()
         analyzerController.close()
@@ -41,6 +43,11 @@ class DialogCoordinator(
     fun showVideoViewerDialog(path: String) {
         videoPlayerController?.open(path)
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.VideoViewer(path))
+    }
+
+    fun showAudioPlayerDialog(path: String) {
+        audioPlayerController?.open(path)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.AudioPlayer(path))
     }
 
     fun showPdfViewerDialog(path: String) {

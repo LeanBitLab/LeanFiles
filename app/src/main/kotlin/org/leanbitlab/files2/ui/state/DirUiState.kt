@@ -71,6 +71,7 @@ sealed interface ActiveDialog {
     data object ArchiveViewer : ActiveDialog
     data class ImageViewer(val path: String) : ActiveDialog
     data class VideoViewer(val path: String) : ActiveDialog
+    data class AudioPlayer(val path: String) : ActiveDialog
     data class TextViewer(val path: String) : ActiveDialog
     data class PdfViewer(val path: String) : ActiveDialog
     data object Analyzer : ActiveDialog

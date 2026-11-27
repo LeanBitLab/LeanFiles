@@ -18,6 +18,7 @@ import org.leanbitlab.files2.ui.dialogs.NewFolderDialog
 import org.leanbitlab.files2.ui.dialogs.PropertiesDialog
 import org.leanbitlab.files2.ui.dialogs.RenameDialog
 import org.leanbitlab.files2.ui.dialogs.SettingsDialog
+import org.leanbitlab.files2.ui.dialogs.AudioPlayerDialog
 import org.leanbitlab.files2.ui.dialogs.PdfViewerDialog
 import org.leanbitlab.files2.ui.dialogs.TextViewerDialog
 import org.leanbitlab.files2.ui.dialogs.TransferConflictDialog
@@ -142,6 +143,12 @@ fun DirectoryDialogHost(
             model.videoPlayerController?.let { c ->
                 val videoState by c.state.collectAsState()
                 VideoPlayerDialog(state = videoState, controller = c, onDismiss = dialogs::dismissDialog)
+            }
+        }
+        is ActiveDialog.AudioPlayer -> {
+            model.audioPlayerController?.let { c ->
+                val audioState by c.state.collectAsState()
+                AudioPlayerDialog(state = audioState, controller = c, onDismiss = dialogs::dismissDialog)
             }
         }
         is ActiveDialog.TextViewer -> {
