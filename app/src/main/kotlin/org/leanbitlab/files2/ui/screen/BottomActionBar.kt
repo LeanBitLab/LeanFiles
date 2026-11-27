@@ -93,9 +93,7 @@ fun BottomActionBar(
     }
 }
 
-private val SearchStripShape = RoundedCornerShape(12.dp)
-
-/** Staged search bar displayed directly above the bottom action bar. */
+/** Grounded search bar displayed in place of the bottom action bar when search is active. */
 @Composable
 fun SearchStrip(
     query: String,
@@ -107,18 +105,9 @@ fun SearchStrip(
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .shadow(4.dp, SearchStripShape)
-            .clip(SearchStripShape)
-            .background(colors.surfaceRaised)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    FloatingBar(horizontalArrangement = Arrangement.Start) {
         IconAction(label = "Close search", onClick = onClose) { CloseIcon(tint = it, size = 18.dp) }
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(8.dp))
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,
@@ -132,13 +121,17 @@ fun SearchStrip(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 40.dp)
-                        .background(colors.surface, PaperInkShapes.pill)
-                        .padding(horizontal = 10.dp),
+                        .clip(PaperInkShapes.pill)
+                        .background(colors.surfaceRaised)
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SearchIcon(tint = colors.inkMuted, size = 16.dp)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Box(modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
                         if (query.isEmpty()) {
                             BasicText("Search this folder", style = PaperInkType.body.copy(color = colors.inkFaint))
                         }
@@ -159,5 +152,4 @@ fun SearchStrip(
             },
         )
     }
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
 }

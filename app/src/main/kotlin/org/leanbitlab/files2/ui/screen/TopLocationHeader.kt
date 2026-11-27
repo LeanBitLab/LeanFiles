@@ -122,7 +122,12 @@ private fun TabStrip(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                BasicText(tabs[idx].displayName, style = PaperInkType.label.copy(color = ink))
+                BasicText(
+                    tabs[idx].displayName,
+                    style = PaperInkType.label.copy(color = ink),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         item {

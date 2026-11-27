@@ -30,8 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -136,7 +140,7 @@ fun ViewModeMenuButton(
             ViewModeIcon(tint = it, grid = true, lines = 3, size = 20.dp)
         }
         if (open) {
-            val lift = with(LocalDensity.current) { 48.dp.roundToPx() }
+            val lift = with(LocalDensity.current) { 46.dp.roundToPx() }
             Popup(
                 alignment = Alignment.BottomEnd,
                 offset = IntOffset(0, -lift),
@@ -147,6 +151,23 @@ fun ViewModeMenuButton(
             }
         }
     }
+}
+
+private fun Modifier.menuTopSideBorder(color: Color): Modifier = drawBehind {
+    val stroke = 1.dp.toPx()
+    val half = stroke / 2f
+    val r = 12.dp.toPx()
+    val w = size.width
+    val h = size.height
+    val path = Path().apply {
+        moveTo(half, h)
+        lineTo(half, r)
+        arcTo(Rect(half, half, 2 * r - half, 2 * r - half), 180f, 90f, false)
+        lineTo(w - r, half)
+        arcTo(Rect(w - 2 * r + half, half, w - half, 2 * r - half), 270f, 90f, false)
+        lineTo(w - half, h)
+    }
+    drawPath(path, color = color, style = Stroke(width = stroke))
 }
 
 @Composable
@@ -160,10 +181,9 @@ private fun ViewModeMenu(
     Column(
         modifier = Modifier
             .width(192.dp)
-            .shadow(6.dp, MenuShape)
             .clip(MenuShape)
             .background(colors.surface)
-            .border(1.dp, colors.hairline, MenuShape)
+            .menuTopSideBorder(colors.hairline)
             .padding(vertical = 4.dp),
     ) {
         BasicText(
@@ -205,7 +225,7 @@ fun SortMenuButton(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit) 
     Box {
         IconAction(label = "Sort", onClick = { open = true }) { SortIcon(tint = it, size = 20.dp) }
         if (open) {
-            val lift = with(LocalDensity.current) { 48.dp.roundToPx() }
+            val lift = with(LocalDensity.current) { 46.dp.roundToPx() }
             Popup(
                 alignment = Alignment.BottomEnd,
                 offset = IntOffset(0, -lift),
@@ -224,10 +244,9 @@ private fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Unit
     Column(
         modifier = Modifier
             .width(192.dp)
-            .shadow(6.dp, MenuShape)
             .clip(MenuShape)
             .background(colors.surface)
-            .border(1.dp, colors.hairline, MenuShape)
+            .menuTopSideBorder(colors.hairline)
             .padding(vertical = 4.dp),
     ) {
         Row(

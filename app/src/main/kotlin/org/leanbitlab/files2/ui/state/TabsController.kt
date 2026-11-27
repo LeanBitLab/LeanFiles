@@ -51,7 +51,7 @@ class TabsController(
         val newTab = TabItem(
             tabIndex = newIdx,
             path = path,
-            displayName = title ?: computeDisplayName(path)
+            displayName = formatTabDisplayName(title ?: computeDisplayName(path))
         )
         val updated = current + newTab
         _tabs.value = updated
@@ -109,17 +109,38 @@ class TabsController(
     }
 
     private fun computeDisplayName(path: String): String {
-        return when {
+        val rawName = when {
             path == "trash:" || path.startsWith("trash:/") -> "Trash"
             path.startsWith("zip:") || path.startsWith("archive:") -> {
                 val raw = path.removePrefix("zip:").removePrefix("archive:")
+                val base = raw.substringBefore('!')
                 if (raw.contains('!')) {
-                    raw.substringAfterLast('/').ifEmpty { "ARCHIVE" }
+                    val inner = raw.substringAfter('!').trimEnd('/').substringAfterLast('/')
+                    inner.ifEmpty { base.substringAfterLast('/') }.ifEmpty { "ARCHIVE" }
                 } else {
-                    raw.substringAfterLast('/').ifEmpty { "ARCHIVE" }
+                    base.substringAfterLast('/').ifEmpty { "ARCHIVE" }
                 }
             }
             else -> path.substringAfterLast('/').ifEmpty { "ROOT" }
+        }
+        return formatTabDisplayName(rawName)
+    }
+
+    companion object {
+        private const val MAX_TAB_LABEL_CHARS = 12
+
+        /** Truncates long archive/file tab labels while preserving extension (e.g. abcd...zip). */
+        fun formatTabDisplayName(name: String, maxChars: Int = MAX_TAB_LABEL_CHARS): String {
+            if (name.length <= maxChars) return name
+            val dot = name.lastIndexOf('.')
+            if (dot > 0 && dot < name.lastIndex) {
+                val ext = name.substring(dot + 1)
+                if (ext.length in 1..6) {
+                    val prefixLen = (maxChars - 3 - ext.length).coerceAtLeast(3)
+                    return "${name.take(prefixLen)}...$ext"
+                }
+            }
+            return "${name.take((maxChars - 3).coerceAtLeast(3))}..."
         }
     }
 }

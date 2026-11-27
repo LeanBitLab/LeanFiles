@@ -77,4 +77,12 @@ class TabsControllerTest {
         assertEquals(2, tabs.tabs.value.size)
         assertEquals(1, tabs.activeTabIndex.value)
     }
+
+    @Test
+    fun longArchiveTabNameIsAbbreviatedKeepingExtension() {
+        val tabs = TabsController(null, "/storage/emulated/0")
+        val tab = tabs.openTab("zip:/storage/emulated/0/Download/my_very_long_archive.zip", "my_very_long_archive.zip")
+        assertEquals("my_ver...zip", tab.displayName)
+        assertEquals("abcdef...zip", TabsController.formatTabDisplayName("abcdef_backup_2026.zip"))
+    }
 }
