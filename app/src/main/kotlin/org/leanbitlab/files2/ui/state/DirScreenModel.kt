@@ -182,6 +182,7 @@ class DirScreenModel(
         }
 
         if (display == "home:") {
+            scope.launch(Dispatchers.IO) { navigationController.detectVolumes() }
             homeRepository.refresh(externalRootDir ?: appFilesDir, scope)
             _state.value = _state.value.copy(
                 currentPathDisplay = display, breadcrumbs = crumbs, selectedIds = emptySet(),
