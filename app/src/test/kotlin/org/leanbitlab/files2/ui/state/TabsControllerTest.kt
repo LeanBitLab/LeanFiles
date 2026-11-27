@@ -85,4 +85,26 @@ class TabsControllerTest {
         assertEquals("my_ver...zip", tab.displayName)
         assertEquals("abcdef...zip", TabsController.formatTabDisplayName("abcdef_backup_2026.zip"))
     }
+
+    @Test
+    fun closingChildArchiveTabReturnsToOpenerTab() {
+        val tabs = TabsController(null, "/storage/emulated/0")
+        tabs.createNewTab("home:")
+        tabs.switchTab(0)
+        tabs.openTab("zip:/storage/emulated/0/Download/test.zip", "test.zip", recordOpener = true)
+        assertEquals(2, tabs.activeTabIndex.value)
+        val backTo = tabs.closeTab(2)
+        assertEquals("/storage/emulated/0", backTo?.path)
+        assertEquals(0, tabs.activeTabIndex.value)
+    }
+
+    @Test
+    fun tabHistoryPushesAndPopsPreviousPages() {
+        val tabs = TabsController(null, "home:")
+        tabs.pushHistory(0, "home:")
+        tabs.pushHistory(0, "home:cat/IMAGES")
+        assertEquals("home:cat/IMAGES", tabs.popHistory(0))
+        assertEquals("home:", tabs.popHistory(0))
+        assertNull(tabs.popHistory(0))
+    }
 }

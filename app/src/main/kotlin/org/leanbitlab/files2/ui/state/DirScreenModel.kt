@@ -130,10 +130,29 @@ class DirScreenModel(
 
     fun navigateToCrumb(crumb: PathCrumb) = loadPath(crumb.pathBytes)
 
+    fun canNavigateBack(): Boolean {
+        val active = tabsController.activeTabIndex.value
+        val s = _state.value
+        return tabsController.hasHistory(active) ||
+            (tabsController.tabs.value.size > 1 && tabsController.isChildTab(active)) ||
+            s.breadcrumbs.size > 1 || s.isArchive || s.isTrash || s.isHomeCategory
+    }
+
     fun navigateUp(): Boolean {
+        val active = tabsController.activeTabIndex.value
+        tabsController.popHistory(active)?.let { prev ->
+            loadPath(prev.encodeToByteArray(), recordHistory = false)
+            return true
+        }
+        if (tabsController.tabs.value.size > 1 && tabsController.isChildTab(active)) {
+            tabsController.closeTab(active)?.let { target ->
+                loadPath(target.path.encodeToByteArray(), recordHistory = false)
+                return true
+            }
+        }
         val crumbs = _state.value.breadcrumbs
         if (crumbs.size > 1) {
-            loadPath(crumbs[crumbs.size - 2].pathBytes)
+            loadPath(crumbs[crumbs.size - 2].pathBytes, recordHistory = false)
             return true
         }
         val display = _state.value.currentPathDisplay
@@ -141,12 +160,12 @@ class DirScreenModel(
             val prefix = if (display.startsWith("zip:")) "zip:" else "archive:"
             val archiveFilePath = display.removePrefix(prefix).substringBefore('!')
             File(archiveFilePath).parent?.let {
-                loadPath(it.encodeToByteArray())
+                loadPath(it.encodeToByteArray(), recordHistory = false)
                 return true
             }
         }
         if (display.startsWith("trash:")) {
-            loadPath(rootPathBytes)
+            loadPath(rootPathBytes, recordHistory = false)
             return true
         }
         return false
@@ -167,9 +186,13 @@ class DirScreenModel(
     fun cycleSort() = sortFilterController.cycleSort()
     fun setSort(field: Int, desc: Boolean) = sortFilterController.setSort(field, desc)
 
-    private fun loadPath(pathBytes: ByteArray) {
-        currentPathBytes = pathBytes
+    private fun loadPath(pathBytes: ByteArray, recordHistory: Boolean = true) {
+        val prevDisplay = _state.value.currentPathDisplay
         val display = pathBytes.decodeToString()
+        if (recordHistory && prevDisplay.isNotEmpty() && prevDisplay != display) {
+            tabsController.pushHistory(tabsController.activeTabIndex.value, prevDisplay)
+        }
+        currentPathBytes = pathBytes
         val crumbs = PathCrumbBuilder.buildCrumbs(pathBytes, rootPathBytes)
         tabsController.updateCurrentTabPath(display)
 
@@ -245,11 +268,11 @@ class DirScreenModel(
     fun openDrawer() = navigationController.openDrawer()
     fun closeDrawer() = navigationController.closeDrawer()
     fun navigateToPath(path: String) = loadPath(path.encodeToByteArray())
-    fun selectTab(index: Int) { tabsController.switchTab(index)?.let { loadPath(it.path.encodeToByteArray()) } }
-    fun openNewTab() = loadPath(tabsController.createNewTab("home:").path.encodeToByteArray())
-    fun closeTab(index: Int) { tabsController.closeTab(index)?.let { loadPath(it.path.encodeToByteArray()) } }
-    fun openArchiveTab(path: String) { tabsController.openTab("zip:$path", File(path).name); loadPath("zip:$path".encodeToByteArray()) }
-    fun openTrashTab() { tabsController.openTab("trash:/", "Trash"); loadPath("trash:/".encodeToByteArray()) }
+    fun selectTab(index: Int) { tabsController.switchTab(index)?.let { loadPath(it.path.encodeToByteArray(), recordHistory = false) } }
+    fun openNewTab() = loadPath(tabsController.createNewTab("home:").path.encodeToByteArray(), recordHistory = false)
+    fun closeTab(index: Int) { tabsController.closeTab(index)?.let { loadPath(it.path.encodeToByteArray(), recordHistory = false) } }
+    fun openArchiveTab(path: String) { tabsController.openTab("zip:$path", File(path).name, recordOpener = true); loadPath("zip:$path".encodeToByteArray(), recordHistory = false) }
+    fun openTrashTab() { tabsController.openTab("trash:/", "Trash", recordOpener = true); loadPath("trash:/".encodeToByteArray(), recordHistory = false) }
     fun restoreSelectedTrash() = dialogCoordinator.restoreSelectedTrash()
     fun purgeSelectedTrash() = dialogCoordinator.purgeSelectedTrash()
     fun emptyTrash() = dialogCoordinator.emptyTrash()

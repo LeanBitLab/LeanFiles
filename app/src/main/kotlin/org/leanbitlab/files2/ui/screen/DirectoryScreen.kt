@@ -64,7 +64,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
         }
     }
 
-    BackHandler(enabled = isDrawerOpen || isSelecting || state.isSearchActive || state.breadcrumbs.size > 1) {
+    BackHandler(enabled = isDrawerOpen || isSelecting || state.isSearchActive || model.canNavigateBack()) {
         when {
             isDrawerOpen -> model.closeDrawer()
             isSelecting -> model.clearSelection()

@@ -17,6 +17,9 @@ class TabsController(
     private val _activeTabIndex = MutableStateFlow(0)
     val activeTabIndex: StateFlow<Int> = _activeTabIndex.asStateFlow()
 
+    private val tabHistory = HashMap<Int, ArrayDeque<String>>()
+    private val openerTabs = HashMap<Int, Int>()
+
     init {
         loadInitialTabs(initialPath)
     }
@@ -39,11 +42,13 @@ class TabsController(
     }
 
     /** Appends or switches to an existing tab for the given path. */
-    fun openTab(path: String, title: String? = null, deduplicate: Boolean = true): TabItem {
+    fun openTab(path: String, title: String? = null, deduplicate: Boolean = true, recordOpener: Boolean = false): TabItem {
+        val callerIdx = _activeTabIndex.value
         val current = _tabs.value
         if (deduplicate) {
             val existingIdx = current.indexOfFirst { it.path == path }
             if (existingIdx >= 0) {
+                if (recordOpener && existingIdx != callerIdx) openerTabs[existingIdx] = callerIdx
                 _activeTabIndex.value = existingIdx
                 return current[existingIdx]
             }
@@ -56,6 +61,7 @@ class TabsController(
         )
         val updated = current + newTab
         _tabs.value = updated
+        if (recordOpener) openerTabs[newIdx] = callerIdx
         _activeTabIndex.value = newIdx
         repo?.saveTab(newTab)
         return newTab
@@ -66,23 +72,69 @@ class TabsController(
         return openTab(path, title, deduplicate = false)
     }
 
+    fun pushHistory(tabIndex: Int, previousPath: String) {
+        if (previousPath.isEmpty()) return
+        val stack = tabHistory.getOrPut(tabIndex) { ArrayDeque() }
+        if (stack.lastOrNull() != previousPath) {
+            if (stack.size >= 32) stack.removeFirst()
+            stack.addLast(previousPath)
+        }
+    }
+
+    fun popHistory(tabIndex: Int): String? = tabHistory[tabIndex]?.removeLastOrNull()
+
+    fun hasHistory(tabIndex: Int): Boolean = tabHistory[tabIndex]?.isNotEmpty() == true
+
+    fun isChildTab(tabIndex: Int): Boolean {
+        val p = _tabs.value.getOrNull(tabIndex)?.path ?: return false
+        return openerTabs.containsKey(tabIndex) || p.startsWith("zip:") || p.startsWith("archive:") || p.startsWith("trash:")
+    }
+
     /** Returns the tab whose path must be loaded when the active tab was closed, else null. */
     fun closeTab(tabIndex: Int): TabItem? {
         val current = _tabs.value
         if (current.size <= 1 || tabIndex !in current.indices) return null
+        val preferredOpener = openerTabs[tabIndex]
         val reindexed = current.filter { it.tabIndex != tabIndex }.mapIndexed { idx, tab -> tab.copy(tabIndex = idx) }
+        shiftTabMetadataOnClose(tabIndex)
         _tabs.value = reindexed
         val active = _activeTabIndex.value
         val newActive = when {
+            tabIndex == active && preferredOpener != null -> {
+                val shifted = if (preferredOpener > tabIndex) preferredOpener - 1 else preferredOpener
+                if (shifted in reindexed.indices) shifted else active.coerceAtMost(reindexed.lastIndex)
+            }
             tabIndex < active -> active - 1
             tabIndex == active -> active.coerceAtMost(reindexed.lastIndex)
             else -> active
         }
         _activeTabIndex.value = newActive
-        // Rows are keyed by index: re-save the shifted tabs, then drop the now-unused last index.
         repo?.removeTab(current.lastIndex)
         reindexed.forEach { repo?.saveTab(it) }
         return if (tabIndex == active) reindexed[newActive] else null
+    }
+
+    private fun shiftTabMetadataOnClose(closedIdx: Int) {
+        val nextHistory = HashMap<Int, ArrayDeque<String>>()
+        tabHistory.forEach { (k, v) ->
+            when {
+                k < closedIdx -> nextHistory[k] = v
+                k > closedIdx -> nextHistory[k - 1] = v
+            }
+        }
+        tabHistory.clear()
+        tabHistory.putAll(nextHistory)
+
+        val nextOpeners = HashMap<Int, Int>()
+        openerTabs.forEach { (k, v) ->
+            if (k != closedIdx && v != closedIdx) {
+                val nk = if (k > closedIdx) k - 1 else k
+                val nv = if (v > closedIdx) v - 1 else v
+                nextOpeners[nk] = nv
+            }
+        }
+        openerTabs.clear()
+        openerTabs.putAll(nextOpeners)
     }
 
     fun switchTab(tabIndex: Int): TabItem? {
