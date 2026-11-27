@@ -135,6 +135,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 when {
                     state.isHome -> HomePage(
                         overview = homeOverview,
+                        volumes = volumes,
                         bookmarks = bookmarks,
                         rootPath = volumes.firstOrNull { it.isAvailable }?.path ?: "/storage/emulated/0",
                         onOpenCategory = { cat -> model.navigateToPath("home:cat/${cat.routeKey}") },

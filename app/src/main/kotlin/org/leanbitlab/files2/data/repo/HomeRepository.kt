@@ -138,16 +138,16 @@ class HomeRepository {
         }
     }
 
-    private fun readStatFs(dir: File): Pair<Long, Long> {
-        return try {
-            val fs = StatFs(dir.absolutePath)
-            fs.totalBytes to fs.availableBytes
-        } catch (_: Throwable) {
-            0L to 0L
-        }
-    }
-
     companion object {
+        fun readStatFs(dir: File): Pair<Long, Long> {
+            return try {
+                val fs = StatFs(dir.absolutePath)
+                fs.totalBytes to fs.availableBytes
+            } catch (_: Throwable) {
+                0L to 0L
+            }
+        }
+
         fun mapCategory(nameOrExt: String): HomeCategory? {
             val filename = if (nameOrExt.contains('.')) nameOrExt else "file.$nameOrExt"
             return when (FileCategory.of(filename)) {

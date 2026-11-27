@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,9 +27,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.Bookmark
+import org.leanbitlab.files2.data.model.StorageVolume
 import org.leanbitlab.files2.data.repo.HomeCategory
 import org.leanbitlab.files2.data.repo.HomeCategorySummary
 import org.leanbitlab.files2.data.repo.HomeOverview
+import org.leanbitlab.files2.data.repo.HomeRepository
 import org.leanbitlab.files2.ui.icons.ArchiveIcon
 import org.leanbitlab.files2.ui.icons.BookmarkIcon
 import org.leanbitlab.files2.ui.icons.FileSheetIcon
@@ -38,6 +41,7 @@ import org.leanbitlab.files2.ui.icons.StorageIcon
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
+import java.io.File
 
 private val HomeCardShape = RoundedCornerShape(16.dp)
 private val TileShape = RoundedCornerShape(14.dp)
@@ -45,6 +49,7 @@ private val TileShape = RoundedCornerShape(14.dp)
 @Composable
 fun HomePage(
     overview: HomeOverview,
+    volumes: List<StorageVolume>,
     bookmarks: List<Bookmark>,
     rootPath: String,
     onOpenCategory: (HomeCategory) -> Unit,
@@ -52,6 +57,10 @@ fun HomePage(
 ) {
     val colors = LocalPaperInkColors.current
     val scroll = rememberScrollState()
+    val visibleVolumes = remember(volumes, rootPath) {
+        val mounted = volumes.filter { it.isAvailable && it.id != "app_private" }
+        mounted.ifEmpty { listOf(StorageVolume("primary", "INTERNAL STORAGE", rootPath, true)) }
+    }
 
     Column(
         modifier = Modifier
@@ -60,11 +69,21 @@ fun HomePage(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        StorageSummaryCard(
-            totalBytes = overview.totalBytes,
-            freeBytes = overview.freeBytes,
-            onClick = { onOpenPath(rootPath) },
-        )
+        visibleVolumes.forEach { vol ->
+            val (total, free) = remember(vol.path, overview.totalBytes) {
+                if (vol.path == rootPath && overview.totalBytes > 0L) {
+                    overview.totalBytes to overview.freeBytes
+                } else {
+                    HomeRepository.readStatFs(File(vol.path))
+                }
+            }
+            StorageSummaryCard(
+                label = vol.name,
+                totalBytes = total,
+                freeBytes = free,
+                onClick = { onOpenPath(vol.path) },
+            )
+        }
 
         BasicText("CATEGORIES", style = PaperInkType.label.copy(color = colors.inkMuted))
 
@@ -142,6 +161,7 @@ fun HomePage(
 
 @Composable
 private fun StorageSummaryCard(
+    label: String,
     totalBytes: Long,
     freeBytes: Long,
     onClick: () -> Unit,
@@ -166,7 +186,7 @@ private fun StorageSummaryCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StorageIcon(tint = colors.ink, size = 20.dp)
                 Spacer(Modifier.width(10.dp))
-                BasicText("INTERNAL STORAGE", style = PaperInkType.label.copy(color = colors.ink))
+                BasicText(label, style = PaperInkType.label.copy(color = colors.ink))
             }
             if (totalBytes > 0L) {
                 BasicText(
