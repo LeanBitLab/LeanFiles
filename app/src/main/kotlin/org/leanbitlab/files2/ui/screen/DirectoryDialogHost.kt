@@ -18,6 +18,7 @@ import org.leanbitlab.files2.ui.dialogs.NewFolderDialog
 import org.leanbitlab.files2.ui.dialogs.PropertiesDialog
 import org.leanbitlab.files2.ui.dialogs.RenameDialog
 import org.leanbitlab.files2.ui.dialogs.SettingsDialog
+import org.leanbitlab.files2.ui.dialogs.PdfViewerDialog
 import org.leanbitlab.files2.ui.dialogs.TextViewerDialog
 import org.leanbitlab.files2.ui.dialogs.TransferConflictDialog
 import org.leanbitlab.files2.ui.dialogs.TrashDialog
@@ -147,6 +148,12 @@ fun DirectoryDialogHost(
             val c = model.textViewerController
             val textState by c.state.collectAsState()
             TextViewerDialog(state = textState, controller = c, onDismiss = dialogs::dismissTextViewer)
+        }
+        is ActiveDialog.PdfViewer -> {
+            model.pdfViewerController?.let { c ->
+                val pdfState by c.state.collectAsState()
+                PdfViewerDialog(state = pdfState, controller = c, onDismiss = dialogs::dismissDialog)
+            }
         }
         ActiveDialog.Grep -> {
             val c = model.grepController

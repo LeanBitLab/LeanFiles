@@ -52,22 +52,17 @@ class DirScreenModel(
     val archiveController = archiveRepo?.let { ArchiveController(it, scope) }
     val imageViewerController = context?.let { ImageViewerController(it, scope) }
     val videoPlayerController = context?.let { VideoPlayerController(it, scope) }
+    val pdfViewerController = context?.let { PdfViewerController(it, scope) }
     val textViewerController = TextViewerController(context?.contentResolver, scope)
     val analyzerController = AnalyzerController(scope)
     val grepController = GrepController(scope)
     val dialogCoordinator = DialogCoordinator(
-        stateFlow = _state,
-        fileMutationsController = fileMutationsController,
-        trashController = trashController,
-        propertiesController = propertiesController,
-        archiveController = archiveController,
-        imageViewerController = imageViewerController,
-        videoPlayerController = videoPlayerController,
-        textViewerController = textViewerController,
-        analyzerController = analyzerController,
-        grepController = grepController,
-        reloadCallback = ::reload,
-        childPathBytes = ::childPathBytes,
+        stateFlow = _state, fileMutationsController = fileMutationsController, trashController = trashController,
+        propertiesController = propertiesController, archiveController = archiveController,
+        imageViewerController = imageViewerController, videoPlayerController = videoPlayerController,
+        pdfViewerController = pdfViewerController, textViewerController = textViewerController,
+        analyzerController = analyzerController, grepController = grepController,
+        reloadCallback = ::reload, childPathBytes = ::childPathBytes,
     )
 
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()

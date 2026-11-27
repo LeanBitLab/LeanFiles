@@ -15,6 +15,7 @@ class DialogCoordinator(
     val archiveController: ArchiveController?,
     val imageViewerController: ImageViewerController?,
     val videoPlayerController: VideoPlayerController? = null,
+    val pdfViewerController: PdfViewerController? = null,
     val textViewerController: TextViewerController,
     val analyzerController: AnalyzerController,
     val grepController: GrepController,
@@ -30,6 +31,7 @@ class DialogCoordinator(
         archiveController?.dismiss()
         imageViewerController?.close()
         videoPlayerController?.release()
+        pdfViewerController?.close()
         textViewerController.close()
         analyzerController.close()
         grepController.close()
@@ -39,6 +41,11 @@ class DialogCoordinator(
     fun showVideoViewerDialog(path: String) {
         videoPlayerController?.open(path)
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.VideoViewer(path))
+    }
+
+    fun showPdfViewerDialog(path: String) {
+        pdfViewerController?.open(path)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.PdfViewer(path))
     }
 
     /** Closing a viewer opened from a grep hit returns to the grep results. */
