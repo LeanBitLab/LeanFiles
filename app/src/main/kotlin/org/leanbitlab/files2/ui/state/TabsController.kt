@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.leanbitlab.files2.data.model.TabItem
+import org.leanbitlab.files2.data.repo.HomeCategory
 import org.leanbitlab.files2.data.repo.MetadataRepository
 
 class TabsController(
@@ -110,6 +111,8 @@ class TabsController(
 
     private fun computeDisplayName(path: String): String {
         val rawName = when {
+            path == "home:" -> "Home"
+            path.startsWith("home:cat/") -> HomeCategory.fromRoute(path)?.label ?: "Category"
             path == "trash:" || path.startsWith("trash:/") -> "Trash"
             path.startsWith("zip:") || path.startsWith("archive:") -> {
                 val raw = path.removePrefix("zip:").removePrefix("archive:")

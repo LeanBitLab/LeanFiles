@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.leanbitlab.files2.data.model.StorageVolume
 import org.leanbitlab.files2.data.repo.ArchiveRepository
+import org.leanbitlab.files2.data.repo.HomeRepository
 import org.leanbitlab.files2.data.repo.MetadataRepository
 import org.leanbitlab.files2.data.repo.PropertiesRepository
 import org.leanbitlab.files2.generated.Errors
@@ -57,6 +58,7 @@ class DirScreenModel(
     val textViewerController = TextViewerController(context?.contentResolver, scope)
     val analyzerController = AnalyzerController(scope)
     val grepController = GrepController(scope)
+    val homeRepository = HomeRepository()
     val dialogCoordinator = DialogCoordinator(
         stateFlow = _state, fileMutationsController = fileMutationsController, trashController = trashController,
         propertiesController = propertiesController, archiveController = archiveController,
@@ -183,24 +185,27 @@ class DirScreenModel(
             else -> StorageMode.APP_SCOPED
         }
 
+        if (display == "home:") {
+            homeRepository.refresh(externalRootDir ?: appFilesDir, scope)
+            _state.value = _state.value.copy(
+                currentPathDisplay = display, breadcrumbs = crumbs, selectedIds = emptySet(),
+                snapshot = null, storageMode = mode, isLoading = false, errorCode = null, errorMessage = null,
+            )
+            return
+        }
         _state.value = _state.value.copy(
-            currentPathDisplay = display,
-            breadcrumbs = crumbs,
-            selectedIds = emptySet(),
-            storageMode = mode,
-            isLoading = true,
-            sortField = sortField,
-            sortDesc = sortDesc,
-            showHidden = showHidden,
-            errorCode = null,
-            errorMessage = null,
+            currentPathDisplay = display, breadcrumbs = crumbs, selectedIds = emptySet(),
+            storageMode = mode, isLoading = true, sortField = sortField, sortDesc = sortDesc,
+            showHidden = showHidden, errorCode = null, errorMessage = null,
         )
         val parentId = pathBytes.contentHashCode().toLong()
         val sortMode = sortFilterController.currentSortMode()
         val filterFlags = sortFilterController.currentFilterFlags()
         val virtualDirs = listOfNotNull(externalRootDir?.let { File(it, ".leanfiles_trash") }, File(appFilesDir, ".leanfiles_trash"))
         scope.launch {
-            val vRes = VirtualDirectoryHandler.loadVirtualSnapshot(display, virtualDirs, trashController, archiveRepo)
+            val vRes = VirtualDirectoryHandler.loadVirtualSnapshot(
+                display, virtualDirs, trashController, archiveRepo, homeRepository, externalRootDir ?: appFilesDir,
+            )
             val (status, snap, errStr) = if (vRes != null) {
                 vRes.fold(
                     onSuccess = { Triple(Errors.OK, it, null) },
@@ -241,7 +246,7 @@ class DirScreenModel(
     fun closeDrawer() = navigationController.closeDrawer()
     fun navigateToPath(path: String) = loadPath(path.encodeToByteArray())
     fun selectTab(index: Int) { tabsController.switchTab(index)?.let { loadPath(it.path.encodeToByteArray()) } }
-    fun openNewTab() = loadPath(tabsController.createNewTab((externalRootDir ?: appFilesDir).absolutePath).path.encodeToByteArray())
+    fun openNewTab() = loadPath(tabsController.createNewTab("home:").path.encodeToByteArray())
     fun closeTab(index: Int) { tabsController.closeTab(index)?.let { loadPath(it.path.encodeToByteArray()) } }
     fun openArchiveTab(path: String) { tabsController.openTab("zip:$path", File(path).name); loadPath("zip:$path".encodeToByteArray()) }
     fun openTrashTab() { tabsController.openTab("trash:/", "Trash"); loadPath("trash:/".encodeToByteArray()) }

@@ -105,6 +105,13 @@ fun NavigationDrawer(
             }
             HairlineDivider()
             DrawerSectionHeader("STORAGE VOLUMES")
+            DrawerItemRow(
+                label = "Home",
+                subtext = "Categorized files",
+                isSelected = currentPath == "home:",
+                leading = { StorageIcon(tint = colors.ink, size = 18.dp) },
+                onClick = { onNavigateToPath("home:"); onClose() },
+            )
             volumes.forEach { vol ->
                 val selected = currentPath.startsWith(vol.path)
                 DrawerItemRow(

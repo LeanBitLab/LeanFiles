@@ -1,0 +1,243 @@
+package org.leanbitlab.files2.ui.screen
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.data.model.Bookmark
+import org.leanbitlab.files2.data.repo.HomeCategory
+import org.leanbitlab.files2.data.repo.HomeCategorySummary
+import org.leanbitlab.files2.data.repo.HomeOverview
+import org.leanbitlab.files2.ui.icons.ArchiveIcon
+import org.leanbitlab.files2.ui.icons.BookmarkIcon
+import org.leanbitlab.files2.ui.icons.FileSheetIcon
+import org.leanbitlab.files2.ui.icons.FolderIcon
+import org.leanbitlab.files2.ui.icons.SearchIcon
+import org.leanbitlab.files2.ui.icons.StorageIcon
+import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkShapes
+import org.leanbitlab.files2.ui.theme.PaperInkType
+
+private val HomeCardShape = RoundedCornerShape(16.dp)
+private val TileShape = RoundedCornerShape(14.dp)
+
+@Composable
+fun HomePage(
+    overview: HomeOverview,
+    bookmarks: List<Bookmark>,
+    rootPath: String,
+    onOpenCategory: (HomeCategory) -> Unit,
+    onOpenPath: (String) -> Unit,
+) {
+    val colors = LocalPaperInkColors.current
+    val scroll = rememberScrollState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scroll)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        StorageSummaryCard(
+            totalBytes = overview.totalBytes,
+            freeBytes = overview.freeBytes,
+            onClick = { onOpenPath(rootPath) },
+        )
+
+        BasicText("CATEGORIES", style = PaperInkType.label.copy(color = colors.inkMuted))
+
+        val summaries = overview.categories.ifEmpty {
+            HomeCategory.entries.map { HomeCategorySummary(it, 0, 0L) }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            summaries.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    pair.forEach { item ->
+                        CategoryTile(
+                            summary = item,
+                            scanning = overview.scanning,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenCategory(item.category) },
+                        )
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        if (bookmarks.isNotEmpty()) {
+            BasicText("PLACES", style = PaperInkType.label.copy(color = colors.inkMuted))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(HomeCardShape)
+                    .background(colors.surface),
+            ) {
+                bookmarks.forEachIndexed { idx, bm ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) { onOpenPath(bm.path) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BookmarkIcon(tint = colors.inkMuted, size = 18.dp)
+                        Spacer(Modifier.width(12.dp))
+                        BasicText(
+                            bm.name,
+                            style = PaperInkType.bodyStrong.copy(color = colors.ink),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        BasicText(
+                            bm.path.substringAfterLast('/'),
+                            style = PaperInkType.meta.copy(color = colors.inkMuted),
+                            maxLines = 1,
+                        )
+                    }
+                    if (idx < bookmarks.lastIndex) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .height(1.dp)
+                                .background(colors.hairline),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun StorageSummaryCard(
+    totalBytes: Long,
+    freeBytes: Long,
+    onClick: () -> Unit,
+) {
+    val colors = LocalPaperInkColors.current
+    val usedBytes = (totalBytes - freeBytes).coerceAtLeast(0L)
+    val usedFraction = if (totalBytes > 0L) (usedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(HomeCardShape)
+            .background(colors.surface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StorageIcon(tint = colors.ink, size = 20.dp)
+                Spacer(Modifier.width(10.dp))
+                BasicText("INTERNAL STORAGE", style = PaperInkType.label.copy(color = colors.ink))
+            }
+            if (totalBytes > 0L) {
+                BasicText(
+                    "${TransferFormatters.formatBytes(freeBytes)} FREE",
+                    style = PaperInkType.meta.copy(color = colors.inkMuted),
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(PaperInkShapes.pill)
+                .background(colors.surfaceRaised),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(usedFraction)
+                    .height(6.dp)
+                    .clip(PaperInkShapes.pill)
+                    .background(colors.inverseBg),
+            )
+        }
+        if (totalBytes > 0L) {
+            Spacer(Modifier.height(8.dp))
+            BasicText(
+                "${TransferFormatters.formatBytes(usedBytes)} USED OF ${TransferFormatters.formatBytes(totalBytes)}",
+                style = PaperInkType.meta.copy(color = colors.inkMuted),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryTile(
+    summary: HomeCategorySummary,
+    scanning: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = LocalPaperInkColors.current
+    Column(
+        modifier = modifier
+            .clip(TileShape)
+            .background(colors.surface)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(PaperInkShapes.chip)
+                .background(colors.surfaceRaised),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (summary.category) {
+                HomeCategory.ARCHIVES -> ArchiveIcon(tint = colors.ink, size = 18.dp)
+                HomeCategory.RECENT -> SearchIcon(tint = colors.ink, size = 18.dp)
+                HomeCategory.APPS -> FolderIcon(tint = colors.ink, size = 18.dp)
+                else -> FileSheetIcon(tint = colors.ink, extTag = summary.category.routeKey.take(3), size = 18.dp)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        BasicText(summary.category.label, style = PaperInkType.bodyStrong.copy(color = colors.ink), maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        val meta = if (scanning && summary.count == 0) {
+            "SCANNING"
+        } else {
+            "${summary.count} · ${TransferFormatters.formatBytes(summary.bytes)}"
+        }
+        BasicText(meta, style = PaperInkType.meta.copy(color = colors.inkMuted), maxLines = 1)
+    }
+}

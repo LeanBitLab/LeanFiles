@@ -128,18 +128,26 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                         }
                     },
             ) {
-                val body: @Composable () -> Unit = {
-                    val snap = state.snapshot
-                    val error = state.errorMessage
-                    when {
-                        error != null -> ErrorPanel(message = error, onRetry = model::reload)
-                        snap != null && snap.count > 0 -> DirectoryListing(model, state, snap, listState, gridState)
-                        !state.isLoading -> EmptyPanel(showHidden = state.showHidden, onShowHidden = model::toggleHidden)
-                        else -> Box(modifier = Modifier.fillMaxSize().padding(20.dp)) {
-                            BasicText("READING DIRECTORY", style = PaperInkType.label.copy(color = colors.inkMuted))
-                        }
+            val snap = state.snapshot
+            val error = state.errorMessage
+            val homeOverview by model.homeRepository.overview.collectAsState()
+            val body: @Composable () -> Unit = {
+                when {
+                    state.isHome -> HomePage(
+                        overview = homeOverview,
+                        bookmarks = bookmarks,
+                        rootPath = volumes.firstOrNull { it.isAvailable }?.path ?: "/storage/emulated/0",
+                        onOpenCategory = { cat -> model.navigateToPath("home:cat/${cat.routeKey}") },
+                        onOpenPath = model::navigateToPath,
+                    )
+                    error != null -> ErrorPanel(message = error, onRetry = model::reload)
+                    snap != null && snap.count > 0 -> DirectoryListing(model, state, snap, listState, gridState)
+                    !state.isLoading -> EmptyPanel(showHidden = state.showHidden, onShowHidden = model::toggleHidden)
+                    else -> Box(modifier = Modifier.fillMaxSize().padding(20.dp)) {
+                        BasicText("READING DIRECTORY", style = PaperInkType.label.copy(color = colors.inkMuted))
                     }
                 }
+            }
                 if (isDual) DualPaneBody(model, state.breadcrumbs, body) else body()
             }
 

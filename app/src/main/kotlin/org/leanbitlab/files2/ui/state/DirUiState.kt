@@ -116,5 +116,7 @@ data class DirUiState(
 ) {
     val isArchive: Boolean get() = currentPathDisplay.startsWith("zip:") || currentPathDisplay.startsWith("archive:")
     val isTrash: Boolean get() = currentPathDisplay == "trash:" || currentPathDisplay.startsWith("trash:/")
-    val isVirtual: Boolean get() = isArchive || isTrash
+    val isHome: Boolean get() = currentPathDisplay == "home:"
+    val isHomeCategory: Boolean get() = currentPathDisplay.startsWith("home:cat/")
+    val isVirtual: Boolean get() = isArchive || isTrash || isHome || isHomeCategory
 }

@@ -1,8 +1,17 @@
 package org.leanbitlab.files2.ui.state
 
+import org.leanbitlab.files2.data.repo.HomeCategory
+
 object PathCrumbBuilder {
     fun buildCrumbs(pathBytes: ByteArray, rootPathBytes: ByteArray): List<PathCrumb> {
         val pathStr = pathBytes.decodeToString()
+        if (pathStr == "home:") {
+            return listOf(PathCrumb("Home", pathBytes))
+        }
+        if (pathStr.startsWith("home:cat/")) {
+            val label = HomeCategory.fromRoute(pathStr)?.label ?: "Category"
+            return listOf(PathCrumb("Home", "home:".encodeToByteArray()), PathCrumb(label, pathBytes))
+        }
         if (pathStr == "trash:" || pathStr.startsWith("trash:/")) {
             return listOf(PathCrumb("Trash", pathBytes))
         }

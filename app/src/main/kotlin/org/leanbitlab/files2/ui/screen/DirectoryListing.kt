@@ -112,7 +112,13 @@ private fun openRow(model: DirScreenModel, state: DirUiState, context: Context, 
         state.isArchive || state.isTrash -> model.toggleSelect(item.id)
         else -> {
             val cur = state.currentPathDisplay
-            val path = if (cur == "/") "/${item.name}" else "$cur/${item.name}"
+            val path = if (state.isHomeCategory) {
+                model.homeRepository.resolvePath(item.id) ?: return
+            } else if (cur == "/") {
+                "/${item.name}"
+            } else {
+                "$cur/${item.name}"
+            }
             when {
                 ArchiveFormat.fromPath(item.name) != null -> model.openArchiveTab(path)
                 ImageFormats.isImageFilename(item.name) -> model.dialogCoordinator.showImageViewerDialog(path)

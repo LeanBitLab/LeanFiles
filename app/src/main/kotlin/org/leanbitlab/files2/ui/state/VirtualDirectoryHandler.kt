@@ -1,6 +1,7 @@
 package org.leanbitlab.files2.ui.state
 
 import org.leanbitlab.files2.data.repo.ArchiveRepository
+import org.leanbitlab.files2.data.repo.HomeRepository
 import org.leanbitlab.files2.host.DirSnapshot
 import org.leanbitlab.files2.vfs.ArchiveVirtualTree
 import org.leanbitlab.files2.vfs.TrashVirtualTree
@@ -13,7 +14,12 @@ object VirtualDirectoryHandler {
         trashDirs: List<File>,
         trashController: TrashController,
         archiveRepo: ArchiveRepository?,
+        homeRepo: HomeRepository? = null,
+        homeRootDir: File? = null,
     ): Result<DirSnapshot>? {
+        if (displayPath.startsWith("home:cat/") && homeRepo != null && homeRootDir != null) {
+            return Result.success(homeRepo.loadCategorySnapshot(displayPath, homeRootDir))
+        }
         if (displayPath == "trash:" || displayPath.startsWith("trash:/")) {
             return Result.success(loadTrashSnapshot(trashController, trashDirs))
         }
