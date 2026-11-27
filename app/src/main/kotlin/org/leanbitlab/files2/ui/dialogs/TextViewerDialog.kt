@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -68,13 +68,10 @@ fun TextViewerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.bg)
-                .safeDrawingPadding()
+                .statusBarsPadding()
                 .imePadding(),
         ) {
-            TextViewerTopBar(
-                state = state,
-                onDismiss = tryDismiss,
-            )
+            TextViewerTopBar(state = state)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -91,6 +88,7 @@ fun TextViewerDialog(
             }
             TextViewerBottomBar(
                 state = state,
+                onDismiss = tryDismiss,
                 onToggleHex = controller::toggleHex,
                 onToggleEdit = {
                     if (state.isEditing && state.isModified) {
