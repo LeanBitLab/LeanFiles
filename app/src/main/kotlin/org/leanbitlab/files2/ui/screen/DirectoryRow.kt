@@ -1,9 +1,9 @@
 package org.leanbitlab.files2.ui.screen
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -164,64 +164,88 @@ fun DirectoryTile(
     } else {
         Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     }
-    Column(
+    val thumb = thumbnail
+    val nameStyle = (if (item.isDir) PaperInkType.bodyStrong else PaperInkType.body)
+        .copy(color = textTint, textAlign = TextAlign.Center)
+    Box(
         modifier = Modifier
             .padding(4.dp)
             .then(tileMod)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 8.dp, vertical = 12.dp)
             .alpha(if (item.isHidden && !isSelected) 0.65f else 1f),
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val thumb = thumbnail
-        if (thumb != null) {
-            Box(
-                modifier = Modifier
-                    .size(68.dp)
-                    .clip(PaperInkShapes.chip)
-                    .border(1.dp, colors.hairline, PaperInkShapes.chip),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    bitmap = thumb.asImageBitmap(),
-                    contentDescription = item.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (item.category == FileCategory.VIDEO) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(2.dp)
-                            .size(16.dp)
-                            .background(Color.Black.copy(alpha = 0.65f), PaperInkShapes.pill),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        PlayIcon(tint = Color.White, size = 10.dp)
-                    }
-                }
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(selPal.bg.copy(alpha = 0.36f)),
-                    )
-                }
+        // The icon layout always sets the tile height, so both tile kinds match at any font size.
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (thumb == null) {
+                EntryIcon(item, isSelected, textTint, metaTint, TileIconSize)
+            } else {
+                Spacer(modifier = Modifier.height(TileIconSize))
             }
-        } else {
-            EntryIcon(item, isSelected, textTint, metaTint, 36.dp)
+            Spacer(modifier = Modifier.height(8.dp))
+            BasicText(
+                if (thumb == null) item.name else "",
+                modifier = Modifier.fillMaxWidth(),
+                style = nameStyle,
+                maxLines = 2,
+                minLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        BasicText(
-            item.name,
-            modifier = Modifier.fillMaxWidth(),
-            style = (if (item.isDir) PaperInkType.bodyStrong else PaperInkType.body).copy(color = textTint, textAlign = TextAlign.Center),
-            maxLines = 2,
-            minLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (thumb != null) {
+            Column(modifier = Modifier.matchParentSize().padding(4.dp)) {
+                TileThumbnail(thumb, item, isSelected, Modifier.fillMaxWidth().weight(1f))
+                Spacer(modifier = Modifier.height(4.dp))
+                BasicText(
+                    item.name,
+                    modifier = Modifier.fillMaxWidth(),
+                    style = nameStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
+
+@Composable
+private fun TileThumbnail(thumb: Bitmap, item: DecodedRow, isSelected: Boolean, modifier: Modifier) {
+    val selPal = FileCategoryColors.uiAccentPalette(LocalPaperInkColors.current.isDark)
+    Box(
+        modifier = modifier.clip(PaperInkShapes.chip),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            bitmap = thumb.asImageBitmap(),
+            contentDescription = item.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (item.category == FileCategory.VIDEO) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(2.dp)
+                    .size(16.dp)
+                    .background(Color.Black.copy(alpha = 0.65f), PaperInkShapes.pill),
+                contentAlignment = Alignment.Center,
+            ) {
+                PlayIcon(tint = Color.White, size = 10.dp)
+            }
+        }
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(selPal.bg.copy(alpha = 0.36f)),
+            )
+        }
+    }
+}
+
+private val TileIconSize = 36.dp
 
 private val SelectedRowShape = RoundedCornerShape(10.dp)
 
