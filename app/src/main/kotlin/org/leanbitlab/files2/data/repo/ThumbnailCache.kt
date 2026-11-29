@@ -1,12 +1,15 @@
 package org.leanbitlab.files2.data.repo
 
+import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import android.util.LruCache
+import android.util.Size
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -18,6 +21,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -35,12 +39,16 @@ object ThumbnailCache {
         }
     }
 
-    private const val MAX_PARALLEL_LOADS = 3
+    private const val IMAGE_SLOTS = 2
+    private const val VIDEO_SLOTS = 1
+    private const val SYSTEM_BOX_SCALE = 2
     private const val MAX_FAILURES = 500
     private const val DISK_DIR = "thumbnails"
 
     /** Waiters are suspended, so a tile that leaves the screen cancels before doing any work. */
-    private val loadPermits = Semaphore(MAX_PARALLEL_LOADS)
+    /** Separate slots, so slow video decoders never hold up images. */
+    internal val imagePermits = Semaphore(IMAGE_SLOTS)
+    internal val videoPermits = Semaphore(VIDEO_SLOTS)
     private val failures = LruCache<String, Boolean>(MAX_FAILURES)
     private var disk: ThumbnailDiskCache? = null
 
@@ -83,19 +91,21 @@ object ThumbnailCache {
         get(key) ?: if (failures.get(key) != null) {
             null
         } else {
-            loadPermits.withPermit {
+            // Saved copies are cheap to read, so they never wait for a decode slot.
+            readSaved(context, key) ?: (if (isVideo) videoPermits else imagePermits).withPermit {
                 ensureActive()
-                get(key) ?: loadUncached(context, key, path, isVideo, targetPx)
+                get(key) ?: decode(context, key, path, isVideo, targetPx)
             }
         }
     }
 
-    private fun loadUncached(context: Context, key: String, path: String, isVideo: Boolean, targetPx: Int): Bitmap? {
-        val store = diskFor(context)
-        val saved = store.read(key)
-        val bitmap = saved ?: try {
+    private fun readSaved(context: Context, key: String): Bitmap? =
+        diskFor(context).read(key)?.also { put(key, it) }
+
+    private fun decode(context: Context, key: String, path: String, isVideo: Boolean, targetPx: Int): Bitmap? {
+        val bitmap = try {
             if (isVideo) {
-                decodeVideoThumbnail(context, path, targetPx)
+                systemVideoThumbnail(context, path, targetPx) ?: decodeVideoThumbnail(context, path, targetPx)
             } else {
                 decodeImageThumbnail(context, path, targetPx)
             }
@@ -107,8 +117,36 @@ object ThumbnailCache {
             return null
         }
         put(key, bitmap)
-        if (saved == null) saveScope.launch { store.write(key, bitmap) }
+        val store = diskFor(context)
+        saveScope.launch { store.write(key, bitmap) }
         return bitmap
+    }
+
+    /**
+     * Android's media library thumbnail. Null (use the frame decoder instead) below Android 10,
+     * for files the library does not list, and when the system cannot make one.
+     */
+    private fun systemVideoThumbnail(context: Context, path: String, targetPx: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || path.startsWith("saf:")) return null
+        return try {
+            val uri = mediaStoreVideoUri(context, path) ?: return null
+            // A larger box than the tile: the result fits inside it, so tall videos would be soft.
+            val box = targetPx * SYSTEM_BOX_SCALE
+            fitToTarget(context.contentResolver.loadThumbnail(uri, Size(box, box), null), targetPx)
+        } catch (_: IOException) {
+            null
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
+
+    private fun mediaStoreVideoUri(context: Context, path: String): Uri? {
+        val videos = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        @Suppress("DEPRECATION") // DATA is still the way to look up a file by its path.
+        val where = "${MediaStore.Video.Media.DATA} = ?"
+        return context.contentResolver
+            .query(videos, arrayOf(MediaStore.Video.Media._ID), where, arrayOf(path), null)
+            ?.use { if (it.moveToFirst()) ContentUris.withAppendedId(videos, it.getLong(0)) else null }
     }
 
     /** Downscales until the shorter side matches [targetPx]; very wide images are capped on the long side. */

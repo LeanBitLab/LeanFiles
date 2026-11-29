@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -113,6 +115,44 @@ class ThumbnailCacheTest {
 
         assertNotNull(ThumbnailCache.loadThumbnail(context, path, isVideo = false, stamp = "disk-a"))
         assertNull(ThumbnailCache.loadThumbnail(context, path, isVideo = false, stamp = "disk-b"))
+    }
+
+    @Test
+    fun savedThumbnail_loadsWhileEverySlotIsBusy() = runBlocking {
+        val path = pngFile("busy.png", 400, 400).absolutePath
+        assertNotNull(ThumbnailCache.loadThumbnail(context, path, isVideo = false, stamp = "busy"))
+        ThumbnailCache.awaitSaves()
+        ThumbnailCache.clear()
+
+        holdingAll(ThumbnailCache.imagePermits) {
+            holdingAll(ThumbnailCache.videoPermits) {
+                assertNotNull(withTimeout(5_000) { ThumbnailCache.loadThumbnail(context, path, isVideo = false, stamp = "busy") })
+            }
+        }
+    }
+
+    @Test
+    fun busyVideoSlot_doesNotBlockImages() = runBlocking {
+        val path = pngFile("free.png", 400, 400).absolutePath
+        holdingAll(ThumbnailCache.videoPermits) {
+            assertNotNull(withTimeout(5_000) { ThumbnailCache.loadThumbnail(context, path, isVideo = false, stamp = "free") })
+        }
+    }
+
+    @Test
+    fun slots_areTwoForImagesAndOneForVideos() {
+        assertEquals(2, ThumbnailCache.imagePermits.availablePermits)
+        assertEquals(1, ThumbnailCache.videoPermits.availablePermits)
+    }
+
+    private suspend fun holdingAll(slots: Semaphore, block: suspend () -> Unit) {
+        var held = 0
+        while (slots.tryAcquire()) held++
+        try {
+            block()
+        } finally {
+            repeat(held) { slots.release() }
+        }
     }
 
     @Test
