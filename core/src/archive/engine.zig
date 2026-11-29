@@ -12,13 +12,11 @@ pub const ArchiveFormat = enum(u32) {
 };
 
 pub fn detectFormat(path: []const u8) ArchiveFormat {
-    const file = std.fs.openFileAbsolute(path, .{ .mode = .read_only }) catch {
-        return detectFromExtension(path);
-    };
-    defer file.close();
+    const fd = platform.openRead(path) catch return detectFromExtension(path);
+    defer platform.sys.close(fd);
 
     var header: [512]u8 = undefined;
-    const n = file.read(&header) catch 0;
+    const n = platform.sys.read(fd, &header) catch 0;
     if (n >= 4 and std.mem.eql(u8, header[0..4], &std.zip.local_file_header_sig)) return .zip;
     if (n >= 2 and header[0] == 0x1F and header[1] == 0x8B) return .tar_gz;
     if (n >= 6 and std.mem.eql(u8, header[0..6], "\xFD7zXZ\x00")) return .tar_xz;
@@ -42,14 +40,14 @@ pub fn dispatchArchiveList(payload: []const u8, out_buf: []u8) platform.CoreErro
     const path = payload[8 .. 8 + path_len];
 
     const fmt = detectFormat(path);
-    const file = std.fs.openFileAbsolute(path, .{ .mode = .read_only }) catch |e| return platform.mapOpenError(e);
-    defer file.close();
+    const fd = try platform.openRead(path);
+    defer platform.sys.close(fd);
 
     const len = try switch (fmt) {
-        .zip => zip_mod.listZip(file, out_buf),
-        .tar => tar_mod.listTar(file, false, false, out_buf),
-        .tar_gz => tar_mod.listTar(file, true, false, out_buf),
-        .tar_xz => tar_mod.listTar(file, false, true, out_buf),
+        .zip => zip_mod.listZip(fd, out_buf),
+        .tar => tar_mod.listTar(fd, false, false, out_buf),
+        .tar_gz => tar_mod.listTar(fd, true, false, out_buf),
+        .tar_xz => tar_mod.listTar(fd, false, true, out_buf),
         .unknown => error.ERR_UNSUPPORTED,
     };
     return @as(u64, @intCast(len));
@@ -69,14 +67,14 @@ pub fn dispatchArchiveExtract(
     const dest_dir = payload[12 + a_len .. 12 + a_len + d_len];
 
     const fmt = detectFormat(archive_path);
-    const file = std.fs.openFileAbsolute(archive_path, .{ .mode = .read_only }) catch |e| return platform.mapOpenError(e);
-    defer file.close();
+    const fd = try platform.openRead(archive_path);
+    defer platform.sys.close(fd);
 
     return switch (fmt) {
-        .zip => zip_mod.extractZip(file, dest_dir, cancel_flag, slab),
-        .tar => tar_mod.extractTar(file, dest_dir, false, false, cancel_flag, slab),
-        .tar_gz => tar_mod.extractTar(file, dest_dir, true, false, cancel_flag, slab),
-        .tar_xz => tar_mod.extractTar(file, dest_dir, false, true, cancel_flag, slab),
+        .zip => zip_mod.extractZip(fd, dest_dir, cancel_flag, slab),
+        .tar => tar_mod.extractTar(fd, dest_dir, false, false, cancel_flag, slab),
+        .tar_gz => tar_mod.extractTar(fd, dest_dir, true, false, cancel_flag, slab),
+        .tar_xz => tar_mod.extractTar(fd, dest_dir, false, true, cancel_flag, slab),
         .unknown => error.ERR_UNSUPPORTED,
     };
 }
@@ -99,8 +97,8 @@ pub fn dispatchArchiveCreate(
     const item_count = std.mem.readInt(u32, payload[12 + dest_len ..][0..4], .little);
     var off = 16 + dest_len;
 
-    var items = std.ArrayList([]const u8).init(std.heap.page_allocator);
-    defer items.deinit();
+    var items: std.ArrayList([]const u8) = .empty;
+    defer items.deinit(std.heap.page_allocator);
 
     var c: u32 = 0;
     while (c < item_count) : (c += 1) {
@@ -108,7 +106,7 @@ pub fn dispatchArchiveCreate(
         const i_len = std.mem.readInt(u32, payload[off..][0..4], .little);
         off += 4;
         if (off + i_len > payload.len) return error.ERR_INVALID_ARG;
-        items.append(payload[off .. off + i_len]) catch return error.ERR_NOSPC;
+        items.append(std.heap.page_allocator, payload[off .. off + i_len]) catch return error.ERR_NOSPC;
         off += i_len;
     }
 
@@ -125,11 +123,11 @@ test "oracle_archive_zip_and_tar_roundtrip" {
     defer tmp.cleanup();
 
     var base_buf: [std.posix.PATH_MAX]u8 = undefined;
-    const base_path = try tmp.dir.realpath(".", &base_buf);
+    const base_path = base_buf[0..try tmp.dir.realPathFile(std.testing.io, ".", &base_buf)];
 
     var f1_buf: [std.posix.PATH_MAX]u8 = undefined;
     const f1_path = try std.fmt.bufPrint(&f1_buf, "{s}/file1.txt", .{base_path});
-    try tmp.dir.writeFile(.{ .sub_path = "file1.txt", .data = "hello leanfiles2 archive world" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "file1.txt", .data = "hello leanfiles2 archive world" });
 
     var zip_buf: [std.posix.PATH_MAX]u8 = undefined;
     const zip_path = try std.fmt.bufPrint(&zip_buf, "{s}/test.zip", .{base_path});
@@ -139,8 +137,8 @@ test "oracle_archive_zip_and_tar_roundtrip" {
     try std.testing.expect(zip_bytes > 0);
 
     // List ZIP
-    const zip_file = try std.fs.openFileAbsolute(zip_path, .{ .mode = .read_only });
-    defer zip_file.close();
+    const zip_file = try platform.openRead(zip_path);
+    defer platform.sys.close(zip_file);
     var list_buf: [1024]u8 = undefined;
     const listed_len = try zip_mod.listZip(zip_file, &list_buf);
     try std.testing.expect(listed_len > 24);
@@ -150,12 +148,12 @@ test "oracle_archive_zip_and_tar_roundtrip" {
     // Extract ZIP
     var ext_dir_buf: [std.posix.PATH_MAX]u8 = undefined;
     const ext_dir_path = try std.fmt.bufPrint(&ext_dir_buf, "{s}/ext_zip", .{base_path});
-    try tmp.dir.makeDir("ext_zip");
+    try tmp.dir.createDir(std.testing.io, "ext_zip", .default_dir);
     const extracted = try zip_mod.extractZip(zip_file, ext_dir_path, null, null);
     try std.testing.expectEqual(@as(u64, 1), extracted);
 
     var read_buf: [64]u8 = undefined;
-    const read_content = try tmp.dir.readFile("ext_zip/file1.txt", &read_buf);
+    const read_content = try tmp.dir.readFile(std.testing.io, "ext_zip/file1.txt", &read_buf);
     try std.testing.expectEqualStrings("hello leanfiles2 archive world", read_content);
 
     // Test TAR.GZ roundtrip
@@ -164,15 +162,15 @@ test "oracle_archive_zip_and_tar_roundtrip" {
     const tgz_bytes = try tar_mod.createTar(&items, tgz_path, true, 6, null, null);
     try std.testing.expect(tgz_bytes > 0);
 
-    const tgz_file = try std.fs.openFileAbsolute(tgz_path, .{ .mode = .read_only });
-    defer tgz_file.close();
+    const tgz_file = try platform.openRead(tgz_path);
+    defer platform.sys.close(tgz_file);
     var tgz_ext_buf: [std.posix.PATH_MAX]u8 = undefined;
     const tgz_ext_path = try std.fmt.bufPrint(&tgz_ext_buf, "{s}/ext_tgz", .{base_path});
-    try tmp.dir.makeDir("ext_tgz");
+    try tmp.dir.createDir(std.testing.io, "ext_tgz", .default_dir);
     const tgz_ext = try tar_mod.extractTar(tgz_file, tgz_ext_path, true, false, null, null);
     try std.testing.expectEqual(@as(u64, 1), tgz_ext);
 
     var tgz_read_buf: [64]u8 = undefined;
-    const tgz_content = try tmp.dir.readFile("ext_tgz/file1.txt", &tgz_read_buf);
+    const tgz_content = try tmp.dir.readFile(std.testing.io, "ext_tgz/file1.txt", &tgz_read_buf);
     try std.testing.expectEqualStrings("hello leanfiles2 archive world", tgz_content);
 }

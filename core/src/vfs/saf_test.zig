@@ -2,8 +2,14 @@ const std = @import("std");
 const proto = @import("../generated/proto.zig");
 const saf = @import("saf.zig");
 
+fn appendInt(comptime T: type, buf: *std.array_list.Managed(u8), value: T) !void {
+    var bytes: [@sizeOf(T)]u8 = undefined;
+    std.mem.writeInt(T, &bytes, value, .little);
+    try buf.appendSlice(&bytes);
+}
+
 fn writeTestEntry(
-    buf: *std.ArrayList(u8),
+    buf: *std.array_list.Managed(u8),
     doc_id: []const u8,
     name: []const u8,
     mime: []const u8,
@@ -11,21 +17,20 @@ fn writeTestEntry(
     size: i64,
     mtime: i64,
 ) !void {
-    const w = buf.writer();
-    try w.writeInt(u16, @intCast(doc_id.len), .little);
-    try w.writeAll(doc_id);
-    try w.writeInt(u16, @intCast(name.len), .little);
-    try w.writeAll(name);
-    try w.writeInt(u16, @intCast(mime.len), .little);
-    try w.writeAll(mime);
-    try w.writeInt(u32, if (is_dir) 1 else 0, .little);
-    try w.writeInt(i64, size, .little);
-    try w.writeInt(i64, mtime, .little);
+    try appendInt(u16, buf, @intCast(doc_id.len));
+    try buf.appendSlice(doc_id);
+    try appendInt(u16, buf, @intCast(name.len));
+    try buf.appendSlice(name);
+    try appendInt(u16, buf, @intCast(mime.len));
+    try buf.appendSlice(mime);
+    try appendInt(u32, buf, if (is_dir) 1 else 0);
+    try appendInt(i64, buf, size);
+    try appendInt(i64, buf, mtime);
 }
 
 test "saf basic wire format parse and SoA snapshot creation" {
     const T = std.testing;
-    var cursor_payload = std.ArrayList(u8).init(T.allocator);
+    var cursor_payload: std.array_list.Managed(u8) = .init(T.allocator);
     defer cursor_payload.deinit();
 
     // Reserve 16-byte header
@@ -51,7 +56,7 @@ test "saf basic wire format parse and SoA snapshot creation" {
 
 test "saf invalid magic rejection" {
     const T = std.testing;
-    var buf = [_]u8{0} ** 32;
+    var buf = @as([32]u8, @splat(0));
     std.mem.writeInt(u32, buf[0..4], 0xDEADBEEF, .little);
     std.mem.writeInt(u32, buf[4..8], 0, .little);
     std.mem.writeInt(u32, buf[8..12], 0, .little);
@@ -64,7 +69,7 @@ test "saf invalid magic rejection" {
 
 test "saf entry count overflow rejection (> 16384 entries)" {
     const T = std.testing;
-    var buf = [_]u8{0} ** 16;
+    var buf = @as([16]u8, @splat(0));
     std.mem.writeInt(u32, buf[0..4], saf.MAGIC, .little);
     std.mem.writeInt(u32, buf[4..8], saf.MAX_INTERNED_ENTRIES + 1, .little);
     std.mem.writeInt(u32, buf[8..12], 0, .little);
@@ -77,7 +82,7 @@ test "saf entry count overflow rejection (> 16384 entries)" {
 
 test "saf docId arena byte overflow rejection (> 512 KB)" {
     const T = std.testing;
-    var cursor_payload = std.ArrayList(u8).init(T.allocator);
+    var cursor_payload: std.array_list.Managed(u8) = .init(T.allocator);
     defer cursor_payload.deinit();
 
     try cursor_payload.appendNTimes(0, saf.HEADER_BYTES);

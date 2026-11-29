@@ -35,8 +35,8 @@ pub const TrashResult = struct {
 
 fn generateUniqueId() u64 {
     var seed: u64 = 0;
-    std.posix.getrandom(std.mem.asBytes(&seed)) catch {
-        seed = @intCast(std.time.nanoTimestamp());
+    platform.sys.getrandom(std.mem.asBytes(&seed)) catch {
+        seed = @intCast(platform.sys.nanoTimestamp());
     };
     if (seed == 0) seed = 1;
     return seed;
@@ -61,7 +61,7 @@ pub fn ensureNoMedia(trash_dir_fd: std.posix.fd_t) void {
         var b: [std.posix.PATH_MAX]u8 = undefined;
         const z = platform.toZ(&b, ".nomedia") catch return;
         const fd = std.posix.openatZ(trash_dir_fd, z, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true, .CLOEXEC = true }, 0o644) catch return;
-        std.posix.close(fd);
+        platform.sys.close(fd);
     }
 }
 
@@ -95,14 +95,14 @@ pub fn serializeSidecar(
     hdr: *const SidecarHeader,
     src_path: []const u8,
 ) platform.CoreError!u32 {
-    var crc = std.hash.crc.Crc32Iscsi.init();
+    var crc = std.hash.crc.@"CRC-32/ISCSI".init();
     crc.update(std.mem.asBytes(hdr));
     crc.update(src_path);
     const checksum = crc.final();
 
-    _ = std.posix.write(fd, std.mem.asBytes(hdr)) catch |e| return platform.mapOpenError(e);
-    _ = std.posix.write(fd, src_path) catch |e| return platform.mapOpenError(e);
-    _ = std.posix.write(fd, std.mem.asBytes(&checksum)) catch |e| return platform.mapOpenError(e);
+    _ = platform.sys.write(fd, std.mem.asBytes(hdr)) catch |e| return platform.mapOpenError(e);
+    _ = platform.sys.write(fd, src_path) catch |e| return platform.mapOpenError(e);
+    _ = platform.sys.write(fd, std.mem.asBytes(&checksum)) catch |e| return platform.mapOpenError(e);
     return checksum;
 }
 
@@ -117,27 +117,27 @@ pub fn trashEntry(
     if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
 
     var src_p = try platform.resolveParentOat(src_path);
-    defer src_p.parent.close();
+    defer src_p.parent.close(platform.io);
 
-    const st = platform.fstatAtRaw(src_p.parent.fd, src_p.basename, false) catch |e| return platform.mapOpenError(e);
+    const st = platform.fstatAtRaw(src_p.parent.handle, src_p.basename, false) catch |e| return platform.mapOpenError(e);
 
     var tdir_buf: [std.fs.max_path_bytes]u8 = undefined;
     const trash_dir_path = try resolveTrashDir(src_path, trash_dir_override, &tdir_buf);
 
     var trash_p = platform.resolveParentOat(trash_dir_path) catch return error.ERR_ACCES;
-    defer trash_p.parent.close();
+    defer trash_p.parent.close(platform.io);
 
-    const trash_st = platform.fstatAtRaw(trash_p.parent.fd, trash_p.basename, false) catch |e| switch (e) {
+    const trash_st = platform.fstatAtRaw(trash_p.parent.handle, trash_p.basename, false) catch |e| switch (e) {
         error.FileNotFound => blk: {
-            try platform.mkdirAtRaw(trash_p.parent.fd, trash_p.basename, 0o700);
-            break :blk platform.fstatAtRaw(trash_p.parent.fd, trash_p.basename, false) catch |err| return platform.mapOpenError(err);
+            try platform.mkdirAtRaw(trash_p.parent.handle, trash_p.basename, 0o700);
+            break :blk platform.fstatAtRaw(trash_p.parent.handle, trash_p.basename, false) catch |err| return platform.mapOpenError(err);
         },
         else => return platform.mapOpenError(e),
     };
     if (trash_st.dev != st.dev) return error.ERR_XDEV;
 
-    const trash_fd = try platform.openAtNoFollow(trash_p.parent.fd, trash_p.basename, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0);
-    defer std.posix.close(trash_fd);
+    const trash_fd = try platform.openAtNoFollow(trash_p.parent.handle, trash_p.basename, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0);
+    defer platform.sys.close(trash_fd);
     ensureNoMedia(trash_fd);
 
     var sidecar_flags: u16 = 0;
@@ -158,7 +158,7 @@ pub fn trashEntry(
     @memcpy(payload_name_buf[16..24], ".payload");
     const payload_name = payload_name_buf[0..24];
 
-    const now_ms = std.time.milliTimestamp();
+    const now_ms = platform.sys.milliTimestamp();
     const hdr = SidecarHeader{
         .magic = MAGIC,
         .version = VERSION,
@@ -177,20 +177,20 @@ pub fn trashEntry(
     const sc_fd = try platform.openAtNoFollow(trash_fd, sidecar_name, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true }, 0o600);
     var sc_closed = false;
     errdefer if (chaos_boundary == 0) {
-        if (!sc_closed) std.posix.close(sc_fd);
+        if (!sc_closed) platform.sys.close(sc_fd);
         platform.unlinkAtRaw(trash_fd, sidecar_name, false) catch {};
     };
 
     _ = try serializeSidecar(sc_fd, &hdr, src_path);
 
     try platform.fsyncFd(sc_fd);
-    std.posix.close(sc_fd);
+    platform.sys.close(sc_fd);
     sc_closed = true;
     platform.fsyncDir(trash_fd);
 
     if (chaos_boundary == 2) return error.ERR_IO;
 
-    try platform.renameAtRaw(src_p.parent.fd, src_p.basename, trash_fd, payload_name);
+    try platform.renameAtRaw(src_p.parent.handle, src_p.basename, trash_fd, payload_name);
 
     if (chaos_boundary == 3) return error.ERR_IO;
 
@@ -198,7 +198,7 @@ pub fn trashEntry(
 
     if (chaos_boundary == 4) return error.ERR_IO;
 
-    platform.fsyncDir(src_p.parent.fd);
+    platform.fsyncDir(src_p.parent.handle);
 
     if (chaos_boundary == 5) return error.ERR_IO;
 
@@ -214,9 +214,9 @@ pub fn trashEntry(
 
 pub fn restoreEntry(trash_dir_path: []const u8, trash_id: u64, dst_path_override: ?[]const u8) platform.CoreError!void {
     var trash_p = try platform.resolveParentOat(trash_dir_path);
-    defer trash_p.parent.close();
-    const trash_fd = try platform.openAtNoFollow(trash_p.parent.fd, trash_p.basename, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0);
-    defer std.posix.close(trash_fd);
+    defer trash_p.parent.close(platform.io);
+    const trash_fd = try platform.openAtNoFollow(trash_p.parent.handle, trash_p.basename, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0);
+    defer platform.sys.close(trash_fd);
 
     var hex_id_buf: [16]u8 = undefined;
     const id_str = hexU64(&hex_id_buf, trash_id);
@@ -230,7 +230,7 @@ pub fn restoreEntry(trash_dir_path: []const u8, trash_id: u64, dst_path_override
     const payload_name = pl_buf[0..24];
 
     const sc_fd = try platform.openAtNoFollow(trash_fd, sidecar_name, .{ .ACCMODE = .RDONLY }, 0);
-    defer std.posix.close(sc_fd);
+    defer platform.sys.close(sc_fd);
 
     var hdr: SidecarHeader = undefined;
     const n_hdr = std.posix.read(sc_fd, std.mem.asBytes(&hdr)) catch |e| return platform.mapOpenError(e);
@@ -246,7 +246,7 @@ pub fn restoreEntry(trash_dir_path: []const u8, trash_id: u64, dst_path_override
     const n_crc = std.posix.read(sc_fd, std.mem.asBytes(&expected_crc)) catch |e| return platform.mapOpenError(e);
     if (n_crc != 4) return error.ERR_IO;
 
-    var crc = std.hash.crc.Crc32Iscsi.init();
+    var crc = std.hash.crc.@"CRC-32/ISCSI".init();
     crc.update(std.mem.asBytes(&hdr));
     crc.update(path_store[0..hdr.path_len]);
     if (crc.final() != expected_crc) return error.ERR_IO;
@@ -256,31 +256,31 @@ pub fn restoreEntry(trash_dir_path: []const u8, trash_id: u64, dst_path_override
 
     const target_path = dst_path_override orelse path_store[0..hdr.path_len];
     var dst_p = try platform.resolveParentOat(target_path);
-    defer dst_p.parent.close();
+    defer dst_p.parent.close(platform.io);
 
-    if (platform.fstatAtRaw(dst_p.parent.fd, dst_p.basename, false)) |_| {
+    if (platform.fstatAtRaw(dst_p.parent.handle, dst_p.basename, false)) |_| {
         return error.ERR_EXISTS;
     } else |_| {}
 
-    try platform.renameAtRaw(trash_fd, payload_name, dst_p.parent.fd, dst_p.basename);
-    platform.fsyncDir(dst_p.parent.fd);
+    try platform.renameAtRaw(trash_fd, payload_name, dst_p.parent.handle, dst_p.basename);
+    platform.fsyncDir(dst_p.parent.handle);
     try platform.unlinkAtRaw(trash_fd, sidecar_name, false);
     platform.fsyncDir(trash_fd);
 }
 
 pub fn reconcileTrash(trash_dir_path: []const u8) platform.CoreError!struct { recovered: u32, stale_sidecars_pruned: u32, orphan_payloads: u32 } {
     var trash_p = try platform.resolveParentOat(trash_dir_path);
-    defer trash_p.parent.close();
-    const trash_fd = try platform.openAtNoFollow(trash_p.parent.fd, trash_p.basename, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0);
-    var dir = std.fs.Dir{ .fd = trash_fd };
-    defer dir.close();
+    defer trash_p.parent.close(platform.io);
+    const trash_fd = try platform.openAtNoFollow(trash_p.parent.handle, trash_p.basename, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0);
+    var dir = std.Io.Dir{ .handle = trash_fd };
+    defer dir.close(platform.io);
 
     var recovered: u32 = 0;
     var pruned: u32 = 0;
     var orphans: u32 = 0;
 
     var iter = dir.iterate();
-    while (iter.next() catch return error.ERR_IO) |entry| {
+    while (iter.next(platform.io) catch return error.ERR_IO) |entry| {
         if (std.mem.endsWith(u8, entry.name, ".lftrash")) {
             const prefix = entry.name[0 .. entry.name.len - 8];
             var p_name_buf: [64]u8 = undefined;
@@ -288,10 +288,10 @@ pub fn reconcileTrash(trash_dir_path: []const u8) platform.CoreError!struct { re
             @memcpy(p_name_buf[0..prefix.len], prefix);
             @memcpy(p_name_buf[prefix.len .. prefix.len + 8], ".payload");
             const p_name = p_name_buf[0 .. prefix.len + 8];
-            if (platform.fstatAtRaw(dir.fd, p_name, false)) |_| {
+            if (platform.fstatAtRaw(dir.handle, p_name, false)) |_| {
                 recovered += 1;
             } else |_| {
-                platform.unlinkAtRaw(dir.fd, entry.name, false) catch {};
+                platform.unlinkAtRaw(dir.handle, entry.name, false) catch {};
                 pruned += 1;
             }
         } else if (std.mem.endsWith(u8, entry.name, ".payload")) {
@@ -301,7 +301,7 @@ pub fn reconcileTrash(trash_dir_path: []const u8) platform.CoreError!struct { re
             @memcpy(sc_name_buf[0..prefix.len], prefix);
             @memcpy(sc_name_buf[prefix.len .. prefix.len + 8], ".lftrash");
             const sc_name = sc_name_buf[0 .. prefix.len + 8];
-            if (platform.fstatAtRaw(dir.fd, sc_name, false)) |_| {} else |_| {
+            if (platform.fstatAtRaw(dir.handle, sc_name, false)) |_| {} else |_| {
                 orphans += 1;
             }
         }

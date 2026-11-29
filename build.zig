@@ -43,7 +43,7 @@ const pinned_ndk_version = "28.0.13004108";
 
 pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
-    const ndk_root = findPinnedNdk(b.allocator) catch @panic("Android NDK 28.0.13004108 not found");
+    const ndk_root = findPinnedNdk(b);
     const sysroot = b.fmt("{s}/toolchains/llvm/prebuilt/linux-x86_64/sysroot", .{ndk_root});
     const inc_dir = b.fmt("{s}/usr/include", .{sysroot});
 
@@ -60,31 +60,36 @@ pub fn build(b: *std.Build) void {
             \\crt_dir={s}
             \\msvc_lib_dir=
             \\kernel32_lib_dir=
-            \\gcc_dir=
+            \\cc_dir={s}
+            \\darwin_sdk_dir=
             \\
-        , .{ inc_dir, arch_inc_dir, crt_dir });
+        , .{ inc_dir, arch_inc_dir, crt_dir, crt_dir });
 
         const libc_file = wf.add(b.fmt("libc_{s}.conf", .{abi.jni_name}), libc_conf);
 
-        const lib = b.addSharedLibrary(.{
+        const lib = b.addLibrary(.{
+            .linkage = .dynamic,
             .name = "lfcore",
-            .root_source_file = b.path("core/src/root.zig"),
-            .target = target,
-            .optimize = optimize,
-            .strip = false,
-            .pic = true,
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("core/src/root.zig"),
+                .target = target,
+                .optimize = optimize,
+                .strip = false,
+                .pic = true,
+                .link_libc = true,
+            }),
         });
+        lib.root_module.addImport("ndk_c", jniModule(b, target, optimize, inc_dir, arch_inc_dir));
 
         // Mandatory 16 KB ELF alignment and reproducible build ID removal (UQ-003).
         lib.link_z_max_page_size = 16384;
         lib.build_id = .none;
-        lib.version_script = b.path("core/lfcore.version");
+        lib.setVersionScript(b.path("core/lfcore.version"));
         lib.setLibCFile(libc_file);
-        lib.linkLibC();
-        lib.addIncludePath(.{ .cwd_relative = inc_dir });
-        lib.addLibraryPath(.{ .cwd_relative = crt_dir });
-        lib.linkSystemLibrary("log");
-        lib.linkSystemLibrary("android");
+        lib.root_module.addIncludePath(.{ .cwd_relative = inc_dir });
+        lib.root_module.addLibraryPath(.{ .cwd_relative = crt_dir });
+        lib.root_module.linkSystemLibrary("log", .{});
+        lib.root_module.linkSystemLibrary("android", .{});
         lib.forceUndefinedSymbol("JNI_OnLoad");
         lib.forceUndefinedSymbol("Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit");
         lib.forceUndefinedSymbol("Java_org_leanbitlab_files2_generated_NativeBridge_nativeSubmit");
@@ -99,9 +104,13 @@ pub fn build(b: *std.Build) void {
         b.getInstallStep().dependOn(&install_sym.step);
 
         // Emit stripped .so into app/src/main/jniLibs/<abi>/liblfcore.so for packaging.
-        const stripped = lib.addObjCopy(.{ .strip = .debug_and_symbols });
+        // zig objcopy cannot strip ELF in 0.17; use llvm-strip from the pinned NDK.
+        const strip = b.addSystemCommand(&.{b.fmt("{s}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip", .{ndk_root})});
+        strip.addArgs(&.{ "--strip-all", "-o" });
+        const stripped = strip.addOutputFileArg("liblfcore.so");
+        strip.addFileArg(lib.getEmittedBin());
         const copy_jni = b.addInstallFileWithDir(
-            stripped.getOutput(),
+            stripped,
             .{ .custom = "../app/src/main/jniLibs" },
             b.fmt("{s}/liblfcore.so", .{abi.jni_name}),
         );
@@ -110,9 +119,7 @@ pub fn build(b: *std.Build) void {
 
     const codegen_exe = b.addExecutable(.{
         .name = "codegen",
-        .root_source_file = b.path("codegen/main.zig"),
-        .target = b.graph.host,
-        .optimize = .Debug,
+        .root_module = hostModule(b, "codegen/main.zig", .Debug),
     });
     const run_codegen = b.addRunArtifact(codegen_exe);
     const codegen_step = b.step("codegen", "Generate Zig, Kotlin, docs, and MANIFEST.json from spec/*.json");
@@ -120,36 +127,28 @@ pub fn build(b: *std.Build) void {
 
     const fixtures_exe = b.addExecutable(.{
         .name = "gen_fixtures",
-        .root_source_file = b.path("core/src/gen_fixtures.zig"),
-        .target = b.graph.host,
-        .optimize = .Debug,
+        .root_module = hostModule(b, "core/src/gen_fixtures.zig", .Debug),
     });
+    fixtures_exe.root_module.link_libc = true;
+    fixtures_exe.root_module.addImport("ndk_c", jniModule(b, b.graph.host, .Debug, b.fmt("{s}/usr/include", .{sysroot}), b.fmt("{s}/usr/include/x86_64-linux-android", .{sysroot})));
     const run_fixtures = b.addRunArtifact(fixtures_exe);
     const fixtures_step = b.step("gen-fixtures", "Regenerate binary test fixtures via production sidecar writer");
     fixtures_step.dependOn(&run_fixtures.step);
 
-    const host_tests = b.addTest(.{
-        .root_source_file = b.path("core/src/root.zig"),
-        .target = b.graph.host,
-        .optimize = optimize,
-    });
     const host_ndk_inc = b.fmt("{s}/usr/include", .{sysroot});
-    host_tests.addIncludePath(.{ .cwd_relative = host_ndk_inc });
+    const host_arch_inc = b.fmt("{s}/x86_64-linux-android", .{host_ndk_inc});
+
+    const host_tests = b.addTest(.{ .root_module = hostModule(b, "core/src/root.zig", optimize) });
+    host_tests.root_module.link_libc = true;
+    host_tests.root_module.addImport("ndk_c", jniModule(b, b.graph.host, optimize, host_ndk_inc, host_arch_inc));
     const run_host_tests = b.addRunArtifact(host_tests);
 
-    const codegen_tests = b.addTest(.{
-        .root_source_file = b.path("codegen/main.zig"),
-        .target = b.graph.host,
-        .optimize = .Debug,
-    });
+    const codegen_tests = b.addTest(.{ .root_module = hostModule(b, "codegen/main.zig", .Debug) });
     const run_codegen_tests = b.addRunArtifact(codegen_tests);
 
-    const release_tests = b.addTest(.{
-        .root_source_file = b.path("core/src/root.zig"),
-        .target = b.graph.host,
-        .optimize = .ReleaseFast,
-    });
-    release_tests.addIncludePath(.{ .cwd_relative = host_ndk_inc });
+    const release_tests = b.addTest(.{ .root_module = hostModule(b, "core/src/root.zig", .ReleaseFast) });
+    release_tests.root_module.link_libc = true;
+    release_tests.root_module.addImport("ndk_c", jniModule(b, b.graph.host, .ReleaseFast, host_ndk_inc, host_arch_inc));
     const run_release_tests = b.addRunArtifact(release_tests);
 
     const test_step = b.step("test", "Run native and codegen unit tests on host");
@@ -158,10 +157,36 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_release_tests.step);
 }
 
-fn findPinnedNdk(allocator: std.mem.Allocator) ![]const u8 {
-    if (std.process.getEnvVarOwned(allocator, "ANDROID_NDK_HOME")) |path| return path else |_| {}
-    const android_home = std.process.getEnvVarOwned(allocator, "ANDROID_HOME") catch
-        try allocator.dupe(u8, "/home/user/Android/Sdk");
-    defer allocator.free(android_home);
-    return std.fs.path.join(allocator, &.{ android_home, "ndk", pinned_ndk_version });
+fn hostModule(b: *std.Build, path: []const u8, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = b.path(path),
+        .target = b.graph.host,
+        .optimize = optimize,
+    });
+}
+
+/// NDK declarations (jni.h, bionic struct stat) from the pinned sysroot headers.
+fn jniModule(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+    inc_dir: []const u8,
+    arch_inc_dir: []const u8,
+) *std.Build.Module {
+    const translate = b.addTranslateC(.{
+        .root_source_file = b.path("core/src/platform/ndk_c.h"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = false,
+    });
+    translate.addSystemIncludePath(.{ .cwd_relative = inc_dir });
+    translate.addSystemIncludePath(.{ .cwd_relative = arch_inc_dir });
+    return translate.createModule();
+}
+
+fn findPinnedNdk(b: *std.Build) []const u8 {
+    const env = &b.graph.environ_map;
+    if (env.get("ANDROID_NDK_HOME")) |path| return path;
+    const android_home = env.get("ANDROID_HOME") orelse "/home/user/Android/Sdk";
+    return b.pathJoin(&.{ android_home, "ndk", pinned_ndk_version });
 }

@@ -1,19 +1,18 @@
 const std = @import("std");
+const platform = @import("../platform/probe.zig");
 const proto = @import("../generated/proto.zig");
 const ring = @import("ring.zig");
 const host = @import("host.zig");
 
-pub const c = @cImport({
-    @cInclude("jni.h");
-});
+pub const c = @import("ndk_c");
 
 var g_vm: ?*c.JavaVM = null;
 var g_host_obj: c.jobject = null;
 var g_on_host_call: c.jmethodID = null;
 var g_bridge: ?ring.BridgeState = null;
-var g_init_lock: std.Thread.Mutex = .{};
+var g_init_lock: std.Io.Mutex = .init;
 
-pub export fn JNI_OnLoad(vm: ?*c.JavaVM, reserved: ?*anyopaque) callconv(.C) c.jint {
+pub export fn JNI_OnLoad(vm: ?*c.JavaVM, reserved: ?*anyopaque) callconv(.c) c.jint {
     _ = reserved;
     if (vm == null) return c.JNI_ERR;
     g_vm = vm;
@@ -29,7 +28,7 @@ pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit(
     host_callback_obj: c.jobject,
     header_version: c.jint,
     header_bytes: c.jint,
-) callconv(.C) c.jlong {
+) callconv(.c) c.jlong {
     _ = thiz;
     const env = env_opt orelse return 0;
     const fns = env.*.*;
@@ -56,8 +55,8 @@ pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit(
     if (req_ptr_opt == null or resp_ptr_opt == null) return 0;
     if (req_cap < proto.REQ_ARENA_BYTES or resp_cap < proto.RESP_REGION_BYTES) return 0;
 
-    g_init_lock.lock();
-    defer g_init_lock.unlock();
+    g_init_lock.lockUncancelable(platform.io);
+    defer g_init_lock.unlock(platform.io);
 
     if (g_host_obj != null) {
         fns.DeleteGlobalRef.?(env, g_host_obj);
@@ -86,7 +85,7 @@ pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit(
     return @intCast(@intFromPtr(&g_bridge.?));
 }
 
-pub fn invokeHostCall(call_id: i64, kind: i32, offset: i32, len: i32) callconv(.C) i32 {
+pub fn invokeHostCall(call_id: i64, kind: i32, offset: i32, len: i32) callconv(.c) i32 {
     const vm = g_vm orelse return -1;
     const host_obj = g_host_obj orelse return -1;
     const method_id = g_on_host_call orelse return -1;
@@ -106,14 +105,14 @@ pub fn invokeHostCall(call_id: i64, kind: i32, offset: i32, len: i32) callconv(.
 }
 
 // inv:BR-001 @CriticalNative static primitive-only entry point (no JNIEnv, no jobject)
-pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeSubmit(len: c.jint) callconv(.C) c.jlong {
+pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeSubmit(len: c.jint) callconv(.c) c.jlong {
     if (len < 0) return @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG);
     const bridge = &(g_bridge orelse return @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG));
     return bridge.submit(@intCast(len));
 }
 
 // inv:BR-001 @CriticalNative static primitive-only entry point (no JNIEnv, no jobject)
-pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeRelease(req_id: c.jlong) callconv(.C) void {
+pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeRelease(req_id: c.jlong) callconv(.c) void {
     if (req_id <= 0) return;
     const bridge = &(g_bridge orelse return);
     bridge.release(@intCast(req_id));
@@ -125,7 +124,7 @@ pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeHostComple
     call_id: c.jlong,
     status: c.jint,
     len: c.jint,
-) callconv(.C) void {
+) callconv(.c) void {
     _ = env;
     _ = thiz;
     if (call_id <= 0) return;

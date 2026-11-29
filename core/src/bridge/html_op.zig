@@ -66,17 +66,17 @@ pub fn handle(state: anytype, slot: u6, req_id: u64, payload: []const u8) i64 {
 
 fn parseDocxMode(alloc: std.mem.Allocator, mode: u32, body: []const u8, out_slice: []u8) !usize {
     if (mode == MODE_DOCX_BYTES) {
-        var fbs = std.io.fixedBufferStream(body);
-        return dp.parseDocxStream(alloc, &fbs, out_slice);
+        return dp.parseDocxStream(alloc, .{ .bytes = body }, out_slice);
     }
     var res = try platform.resolveParentOat(body);
-    defer res.parent.close();
-    const st = platform.fstatAtRaw(res.parent.fd, res.basename, true) catch |e| return platform.mapOpenError(e);
+    defer res.parent.close(platform.io);
+    const st = platform.fstatAtRaw(res.parent.handle, res.basename, true) catch |e| return platform.mapOpenError(e);
     if (st.is_dir) return error.ERR_INVALID_ARG;
-    const fd = try platform.openAtNoFollow(res.parent.fd, res.basename, .{ .ACCMODE = .RDONLY }, 0);
-    var file = std.fs.File{ .handle = fd };
-    defer file.close();
-    return dp.parseDocxStream(alloc, file, out_slice);
+    const fd = try platform.openAtNoFollow(res.parent.handle, res.basename, .{ .ACCMODE = .RDONLY }, 0);
+    defer platform.sys.close(fd);
+    var read_buf: [4096]u8 = undefined;
+    var reader = try platform.fileReader(fd, &read_buf);
+    return dp.parseDocxStream(alloc, .{ .file = &reader }, out_slice);
 }
 
 fn mapDocxErr(e: anyerror) proto.ErrorCode {
@@ -93,12 +93,11 @@ fn mapDocxErr(e: anyerror) proto.ErrorCode {
 
 fn readPosixBounded(alloc: std.mem.Allocator, path_bytes: []const u8) platform.CoreError!struct { buf: []u8, truncated: bool } {
     var res = try platform.resolveParentOat(path_bytes);
-    defer res.parent.close();
-    const st = platform.fstatAtRaw(res.parent.fd, res.basename, true) catch |e| return platform.mapOpenError(e);
+    defer res.parent.close(platform.io);
+    const st = platform.fstatAtRaw(res.parent.handle, res.basename, true) catch |e| return platform.mapOpenError(e);
     if (st.is_dir) return error.ERR_INVALID_ARG;
-    const fd = try platform.openAtNoFollow(res.parent.fd, res.basename, .{ .ACCMODE = .RDONLY }, 0);
-    var file = std.fs.File{ .handle = fd };
-    defer file.close();
+    const fd = try platform.openAtNoFollow(res.parent.handle, res.basename, .{ .ACCMODE = .RDONLY }, 0);
+    defer platform.sys.close(fd);
 
     var cap: usize = @intCast(@min(@as(u64, @intCast(@max(st.size, 0))), @as(u64, MAX_HTML_INPUT_BYTES + 1)));
     if (cap == 0) cap = 4096;
@@ -108,7 +107,7 @@ fn readPosixBounded(alloc: std.mem.Allocator, path_bytes: []const u8) platform.C
     var total: usize = 0;
     while (total < MAX_HTML_INPUT_BYTES) {
         if (total == buf.len) break;
-        const n = file.read(buf[total..]) catch return error.ERR_IO;
+        const n = platform.sys.read(fd, buf[total..]) catch return error.ERR_IO;
         if (n == 0) break;
         total += n;
     }

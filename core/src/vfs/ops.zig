@@ -20,40 +20,40 @@ pub const DeleteFlags = struct {
 pub fn mkdir(path_bytes: []const u8, wal_opt: ?*wal.Wal, seq: u64) platform.CoreError!void {
     if (wal_opt) |w| try w.append(.intent, seq, path_bytes, true);
     var res = try platform.resolveParentOat(path_bytes);
-    defer res.parent.close();
-    try platform.mkdirAtRaw(res.parent.fd, res.basename, 0o755);
+    defer res.parent.close(platform.io);
+    try platform.mkdirAtRaw(res.parent.handle, res.basename, 0o755);
     if (wal_opt) |w| try w.append(.done, seq, path_bytes, false);
 }
 
 pub fn deleteEntry(flags: u32, path_bytes: []const u8, wal_opt: ?*wal.Wal, seq: u64, cancel_flag: ?*const std.atomic.Value(bool)) platform.CoreError!void {
     if (wal_opt) |w| try w.append(.intent, seq, path_bytes, true);
     var res = try platform.resolveParentOat(path_bytes);
-    defer res.parent.close();
-    const st = platform.fstatAtRaw(res.parent.fd, res.basename, false) catch |e| return platform.mapOpenError(e);
+    defer res.parent.close(platform.io);
+    const st = platform.fstatAtRaw(res.parent.handle, res.basename, false) catch |e| return platform.mapOpenError(e);
     if (!st.is_dir) {
-        try platform.unlinkAtRaw(res.parent.fd, res.basename, false);
+        try platform.unlinkAtRaw(res.parent.handle, res.basename, false);
     } else if ((flags & DeleteFlags.RECURSIVE) == 0) {
-        try platform.unlinkAtRaw(res.parent.fd, res.basename, true);
+        try platform.unlinkAtRaw(res.parent.handle, res.basename, true);
     } else {
-        try deleteRecursiveInternal(res.parent.fd, res.basename, cancel_flag);
+        try deleteRecursiveInternal(res.parent.handle, res.basename, cancel_flag);
     }
     if (wal_opt) |w| try w.append(.done, seq, path_bytes, false);
 }
 
 fn deleteRecursiveInternal(parent_fd: std.posix.fd_t, name: []const u8, cancel_flag: ?*const std.atomic.Value(bool)) platform.CoreError!void {
     const fd = try platform.openAtNoFollow(parent_fd, name, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0);
-    var dir = std.fs.Dir{ .fd = fd };
-    defer dir.close();
+    var dir = std.Io.Dir{ .handle = fd };
+    defer dir.close(platform.io);
 
     var iter = dir.iterate();
     var count: usize = 0;
-    while (iter.next() catch return error.ERR_IO) |entry| {
+    while (iter.next(platform.io) catch return error.ERR_IO) |entry| {
         if ((count & 63) == 0 and cancel_flag != null and cancel_flag.?.load(.acquire)) return error.ERR_CANCELLED;
         count += 1;
         if (entry.kind == .directory) {
-            try deleteRecursiveInternal(dir.fd, entry.name, cancel_flag);
+            try deleteRecursiveInternal(dir.handle, entry.name, cancel_flag);
         } else {
-            try platform.unlinkAtRaw(dir.fd, entry.name, false);
+            try platform.unlinkAtRaw(dir.handle, entry.name, false);
         }
     }
     try platform.unlinkAtRaw(parent_fd, name, true);
@@ -62,11 +62,11 @@ fn deleteRecursiveInternal(parent_fd: std.posix.fd_t, name: []const u8, cancel_f
 pub fn renameEntry(flags: u32, src_path: []const u8, dst_path: []const u8, wal_opt: ?*wal.Wal, seq: u64, cancel_flag: ?*const std.atomic.Value(bool)) platform.CoreError!void {
     if (wal_opt) |w| try w.append(.intent, seq, src_path, true);
     var src_p = try platform.resolveParentOat(src_path);
-    defer src_p.parent.close();
+    defer src_p.parent.close(platform.io);
     var dst_p = try platform.resolveParentOat(dst_path);
-    defer dst_p.parent.close();
+    defer dst_p.parent.close(platform.io);
 
-    platform.renameAtRaw(src_p.parent.fd, src_p.basename, dst_p.parent.fd, dst_p.basename) catch |err| {
+    platform.renameAtRaw(src_p.parent.handle, src_p.basename, dst_p.parent.handle, dst_p.basename) catch |err| {
         if (err == error.ERR_XDEV) {
             _ = try transferFile(TransferFlags.MOVE | flags, src_path, dst_path, wal_opt, seq, cancel_flag, null);
             return;
@@ -78,31 +78,31 @@ pub fn renameEntry(flags: u32, src_path: []const u8, dst_path: []const u8, wal_o
 
 pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8, wal_opt: ?*wal.Wal, seq: u64, cancel_flag: ?*const std.atomic.Value(bool), slab_opt: ?[]u8) platform.CoreError!u64 {
     var src_p = try platform.resolveParentOat(src_path);
-    defer src_p.parent.close();
+    defer src_p.parent.close(platform.io);
     var dst_p = try platform.resolveParentOat(dst_path);
-    defer dst_p.parent.close();
+    defer dst_p.parent.close(platform.io);
 
-    const src_fd = try platform.openAtNoFollow(src_p.parent.fd, src_p.basename, .{ .ACCMODE = .RDONLY }, 0);
-    defer std.posix.close(src_fd);
+    const src_fd = try platform.openAtNoFollow(src_p.parent.handle, src_p.basename, .{ .ACCMODE = .RDONLY }, 0);
+    defer platform.sys.close(src_fd);
     const src_st = try platform.fstatFd(src_fd);
     if (src_st.is_dir) return error.ERR_INVALID_ARG;
     const src_size: u64 = if (src_st.size > 0) @intCast(src_st.size) else 0;
 
     if ((mode_flags & TransferFlags.NO_CLOBBER) != 0) {
-        if (platform.fstatAtRaw(dst_p.parent.fd, dst_p.basename, false)) |_| {
+        if (platform.fstatAtRaw(dst_p.parent.handle, dst_p.basename, false)) |_| {
             return error.ERR_EXISTS;
         } else |_| {}
     }
 
-    const free_bytes = try platform.availSpaceBytes(dst_p.parent.fd);
+    const free_bytes = try platform.availSpaceBytes(dst_p.parent.handle);
     if (free_bytes < src_size) return error.ERR_NOSPC;
 
     if (wal_opt) |w| try w.append(.intent, seq, dst_path, true);
 
     var part_buf: [std.posix.PATH_MAX]u8 = undefined;
     const part_name = std.fmt.bufPrint(&part_buf, ".lfpart.{x}.{s}", .{ seq, dst_p.basename[0..@min(dst_p.basename.len, 200)] }) catch return error.ERR_INVALID_ARG;
-    const part_fd = try platform.openAtNoFollow(dst_p.parent.fd, part_name, .{ .ACCMODE = .RDWR, .CREAT = true }, 0o644);
-    defer std.posix.close(part_fd);
+    const part_fd = try platform.openAtNoFollow(dst_p.parent.handle, part_name, .{ .ACCMODE = .RDWR, .CREAT = true }, 0o644);
+    defer platform.sys.close(part_fd);
 
     var buf: [65536]u8 = undefined;
     var hasher_src = std.crypto.hash.Blake3.init(.{});
@@ -122,20 +122,20 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
             hasher_dst.update(buf[0..n_src]);
             read_so_far += n_src;
         }
-        _ = std.posix.lseek_SET(src_fd, transferred) catch return error.ERR_IO;
-        _ = std.posix.lseek_SET(part_fd, transferred) catch return error.ERR_IO;
+        platform.sys.seekTo(src_fd, transferred) catch return error.ERR_IO;
+        platform.sys.seekTo(part_fd, transferred) catch return error.ERR_IO;
     } else if (part_st.size > src_size) {
-        std.posix.ftruncate(part_fd, 0) catch return error.ERR_IO;
+        platform.sys.ftruncate(part_fd, 0) catch return error.ERR_IO;
     }
 
     var h = holt_mod.Holt{ .tau_level = 0.35, .tau_trend = 1.0 };
-    var last_tick_ns = std.time.nanoTimestamp();
+    var last_tick_ns = platform.sys.nanoTimestamp();
     if (slab_opt) |sl| writeSlab(sl, transferred, src_size, 0, 0xFFFFFFFF, 1);
 
     while (true) {
         if (cancel_flag) |cf| {
             if (cf.load(.acquire)) {
-                if ((mode_flags & TransferFlags.KEEP_PARTIAL) != 0) try platform.fsyncFd(part_fd) else platform.unlinkAtRaw(dst_p.parent.fd, part_name, false) catch {};
+                if ((mode_flags & TransferFlags.KEEP_PARTIAL) != 0) try platform.fsyncFd(part_fd) else platform.unlinkAtRaw(dst_p.parent.handle, part_name, false) catch {};
                 return error.ERR_CANCELLED;
             }
         }
@@ -144,14 +144,14 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
         hasher_src.update(buf[0..n]);
         var written: usize = 0;
         while (written < n) {
-            const w = std.posix.write(part_fd, buf[written..n]) catch |e| return platform.mapOpenError(e);
+            const w = platform.sys.write(part_fd, buf[written..n]) catch |e| return platform.mapOpenError(e);
             if (w == 0) return error.ERR_IO;
             written += w;
         }
         hasher_dst.update(buf[0..n]);
         transferred += n;
 
-        const now_ns = std.time.nanoTimestamp();
+        const now_ns = platform.sys.nanoTimestamp();
         const dt_s = @as(f64, @floatFromInt(now_ns - last_tick_ns)) / 1_000_000_000.0;
         if (dt_s >= 0.05) {
             h.update(@floatFromInt(transferred), dt_s);
@@ -174,11 +174,11 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
     if (!std.mem.eql(u8, &d_src, &d_dst)) return error.ERR_IO;
 
     try platform.fsyncFd(part_fd);
-    try platform.renameAtRaw(dst_p.parent.fd, part_name, dst_p.parent.fd, dst_p.basename);
-    try platform.fsyncFd(dst_p.parent.fd);
+    try platform.renameAtRaw(dst_p.parent.handle, part_name, dst_p.parent.handle, dst_p.basename);
+    try platform.fsyncFd(dst_p.parent.handle);
     if (slab_opt) |sl| writeSlab(sl, transferred, src_size, 0, 0, 3);
 
-    if ((mode_flags & TransferFlags.MOVE) != 0) try platform.unlinkAtRaw(src_p.parent.fd, src_p.basename, false);
+    if ((mode_flags & TransferFlags.MOVE) != 0) try platform.unlinkAtRaw(src_p.parent.handle, src_p.basename, false);
     if (wal_opt) |w| try w.append(.done, seq, dst_path, false);
     return transferred;
 }
@@ -271,8 +271,8 @@ test "inv:FS-001, inv:FS-004, inv:FS-005, inv:FS-006 file mutation engine" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     var base_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const base_path = try tmp.dir.realpath(".", &base_buf);
-    var wal_file = try wal.Wal.openAt(tmp.dir.fd, "ops.wal");
+    const base_path = base_buf[0..try tmp.dir.realPathFile(std.testing.io, ".", &base_buf)];
+    var wal_file = try wal.Wal.openAt(tmp.dir.handle, "ops.wal");
     defer wal_file.close();
     var b1: [std.fs.max_path_bytes]u8 = undefined;
     var b2: [std.fs.max_path_bytes]u8 = undefined;
@@ -280,14 +280,14 @@ test "inv:FS-001, inv:FS-004, inv:FS-005, inv:FS-006 file mutation engine" {
     try mkdir(test_dir, &wal_file, 1);
     const f1 = try std.fmt.bufPrint(&b1, "{s}/test_mkdir/file1.txt", .{base_path});
     const f2 = try std.fmt.bufPrint(&b2, "{s}/test_mkdir/file2.txt", .{base_path});
-    try tmp.dir.writeFile(.{ .sub_path = "test_mkdir/file1.txt", .data = "leanfiles2 mutation engine test content" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "test_mkdir/file1.txt", .data = "leanfiles2 mutation engine test content" });
     var slab: [64]u8 = undefined;
     const copied = try transferFile(0, f1, f2, &wal_file, 2, null, &slab);
     try std.testing.expectEqual(@as(u64, 39), copied);
     try std.testing.expectEqual(@as(u64, 39), std.mem.readInt(u64, slab[0..8], .little));
     try std.testing.expectEqual(@as(u32, 3), std.mem.readInt(u32, slab[28..32], .little));
     var vbuf: [100]u8 = undefined;
-    try std.testing.expectEqualSlices(u8, "leanfiles2 mutation engine test content", try tmp.dir.readFile("test_mkdir/file2.txt", &vbuf));
+    try std.testing.expectEqualSlices(u8, "leanfiles2 mutation engine test content", try tmp.dir.readFile(std.testing.io, "test_mkdir/file2.txt", &vbuf));
     const f3 = try std.fmt.bufPrint(&b1, "{s}/test_mkdir/file3.txt", .{base_path});
     try renameEntry(0, f2, f3, &wal_file, 3, null);
     try deleteEntry(0, f3, &wal_file, 4, null);

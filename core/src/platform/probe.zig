@@ -1,6 +1,10 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const proto = @import("../generated/proto.zig");
+pub const sys = @import("sys.zig");
+
+/// Blocking Io for locks, events and file handles (see io.zig).
+pub const io = @import("io.zig").io;
 
 pub const CapBits = struct {
     pub const STATX: u64 = 1 << 0;
@@ -52,17 +56,18 @@ pub fn toErrorCode(err: CoreError) proto.ErrorCode {
     };
 }
 
-var caps_once = std.once(initCaps);
+var caps_lock: std.Io.Mutex = .init;
+var caps_ready = false;
 var cached_caps: u64 = 0;
 
 fn initCaps() void {
     var bits: u64 = 0;
     if (builtin.os.tag == .linux) {
         var stx = std.mem.zeroes(std.os.linux.Statx);
-        const rc = std.os.linux.statx(std.posix.AT.FDCWD, ".", 0, std.os.linux.STATX_BASIC_STATS, &stx);
-        if (std.os.linux.E.init(rc) == .SUCCESS) bits |= CapBits.STATX;
+        const rc = std.os.linux.statx(std.posix.AT.FDCWD, ".", 0, std.os.linux.STATX.BASIC_STATS, &stx);
+        if (std.os.linux.errno(rc) == .SUCCESS) bits |= CapBits.STATX;
         const cfr_rc = std.os.linux.syscall6(.copy_file_range, @as(usize, @bitCast(@as(isize, -1))), 0, @as(usize, @bitCast(@as(isize, -1))), 0, 0, 0);
-        if (std.os.linux.E.init(cfr_rc) != .NOSYS and std.os.linux.E.init(cfr_rc) != .PERM) bits |= CapBits.COPY_FILE_RANGE;
+        if (std.os.linux.errno(cfr_rc) != .NOSYS and std.os.linux.errno(cfr_rc) != .PERM) bits |= CapBits.COPY_FILE_RANGE;
     }
     if (builtin.abi.isAndroid()) bits |= CapBits.ANDROID_TARGET;
     cached_caps = bits;
@@ -70,12 +75,17 @@ fn initCaps() void {
 
 /// Probe kernel syscall support once; safe fallback under API 23 kernels and seccomp.
 pub fn probeCapabilities() u64 {
-    caps_once.call();
+    caps_lock.lockUncancelable(io);
+    defer caps_lock.unlock(io);
+    if (!caps_ready) {
+        initCaps();
+        caps_ready = true;
+    }
     return cached_caps;
 }
 
 pub fn faultSeed() ?u64 {
-    const raw = std.posix.getenv("LF_FAULT_SEED") orelse return null;
+    const raw = std.mem.span(sys.getenv("LF_FAULT_SEED") orelse return null);
     return std.fmt.parseInt(u64, raw, 10) catch null;
 }
 
@@ -109,29 +119,28 @@ pub fn toZ(buf: *[std.posix.PATH_MAX]u8, s: []const u8) CoreError![*:0]const u8 
     return @ptrCast(buf);
 }
 
-fn statToPosix(st: std.posix.Stat) PosixStat {
-    const mt = st.mtime();
-    const sec_ms: i64 = @as(i64, @intCast(mt.sec)) * 1000;
-    const nsec_ms: i64 = @divFloor(@as(i64, @intCast(mt.nsec)), 1_000_000);
-    const mode: u32 = @intCast(st.mode);
+fn statToPosix(st: sys.Stat) PosixStat {
+    const sec_ms: i64 = @as(i64, @intCast(st.st_mtim.tv_sec)) * 1000;
+    const nsec_ms: i64 = @divFloor(@as(i64, @intCast(st.st_mtim.tv_nsec)), 1_000_000);
+    const mode: u32 = @intCast(st.st_mode);
     const fmt = mode & std.posix.S.IFMT;
     return .{
-        .dev = @intCast(st.dev),
-        .size = @intCast(st.size),
+        .dev = @intCast(st.st_dev),
+        .size = @intCast(st.st_size),
         .mtime_ms = sec_ms + nsec_ms,
         .mode = mode,
-        .uid = @intCast(st.uid),
+        .uid = @intCast(st.st_uid),
         .is_dir = fmt == std.posix.S.IFDIR,
         .is_symlink = fmt == std.posix.S.IFLNK,
     };
 }
 
 /// Open a directory from raw non-UTF-8 POSIX bytes without NUL bytes.
-pub fn openDirRaw(path_bytes: []const u8) CoreError!std.fs.Dir {
+pub fn openDirRaw(path_bytes: []const u8) CoreError!std.Io.Dir {
     var path_z: [std.posix.PATH_MAX]u8 = undefined;
     const z = try toZ(&path_z, path_bytes);
-    const fd = std.posix.openZ(z, .{ .ACCMODE = .RDONLY, .DIRECTORY = true, .CLOEXEC = true }, 0) catch |e| return mapOpenError(e);
-    return .{ .fd = fd };
+    const fd = sys.openZ(z, .{ .ACCMODE = .RDONLY, .DIRECTORY = true, .CLOEXEC = true }, 0) catch |e| return mapOpenError(e);
+    return .{ .handle = fd };
 }
 
 pub fn fstatAtRaw(dir_fd: std.posix.fd_t, name: []const u8, follow_symlink: bool) !PosixStat {
@@ -141,16 +150,16 @@ pub fn fstatAtRaw(dir_fd: std.posix.fd_t, name: []const u8, follow_symlink: bool
     @memcpy(name_z[0..name.len], name);
     name_z[name.len] = 0;
     const flags: u32 = if (follow_symlink) 0 else std.posix.AT.SYMLINK_NOFOLLOW;
-    return statToPosix(try std.posix.fstatatZ(dir_fd, @ptrCast(&name_z), flags));
+    return statToPosix(try sys.fstatatZ(dir_fd, @ptrCast(&name_z), flags));
 }
 
 pub fn fstatFd(fd: std.posix.fd_t) CoreError!PosixStat {
-    const st = std.posix.fstat(fd) catch |e| return mapOpenError(e);
+    const st = sys.fstat(fd) catch |e| return mapOpenError(e);
     return statToPosix(st);
 }
 
 pub const ParentResolve = struct {
-    parent: std.fs.Dir,
+    parent: std.Io.Dir,
     basename: []const u8,
 };
 
@@ -168,25 +177,25 @@ pub fn resolveParentOat(path_bytes: []const u8) CoreError!ParentResolve {
     const parent_path = if (slash == 0) "/" else trimmed[0..slash];
     var parent_z: [std.posix.PATH_MAX]u8 = undefined;
     const z = try toZ(&parent_z, parent_path);
-    const parent_fd = std.posix.openZ(z, .{ .ACCMODE = .RDONLY, .DIRECTORY = true, .CLOEXEC = true }, 0) catch |e| return mapOpenError(e);
-    return .{ .parent = .{ .fd = parent_fd }, .basename = base };
+    const parent_fd = sys.openZ(z, .{ .ACCMODE = .RDONLY, .DIRECTORY = true, .CLOEXEC = true }, 0) catch |e| return mapOpenError(e);
+    return .{ .parent = .{ .handle = parent_fd }, .basename = base };
 }
 
 pub fn mkdirAtRaw(dir_fd: std.posix.fd_t, name: []const u8, mode: std.posix.mode_t) CoreError!void {
     var b: [std.posix.PATH_MAX]u8 = undefined;
-    std.posix.mkdiratZ(dir_fd, try toZ(&b, name), mode) catch |e| return mapOpenError(e);
+    sys.mkdiratZ(dir_fd, try toZ(&b, name), mode) catch |e| return mapOpenError(e);
 }
 
 pub fn renameAtRaw(old_fd: std.posix.fd_t, old_name: []const u8, new_fd: std.posix.fd_t, new_name: []const u8) CoreError!void {
     var ob: [std.posix.PATH_MAX]u8 = undefined;
     var nb: [std.posix.PATH_MAX]u8 = undefined;
-    std.posix.renameatZ(old_fd, try toZ(&ob, old_name), new_fd, try toZ(&nb, new_name)) catch |e| return mapOpenError(e);
+    sys.renameatZ(old_fd, try toZ(&ob, old_name), new_fd, try toZ(&nb, new_name)) catch |e| return mapOpenError(e);
 }
 
 pub fn unlinkAtRaw(dir_fd: std.posix.fd_t, name: []const u8, is_dir: bool) CoreError!void {
     var b: [std.posix.PATH_MAX]u8 = undefined;
     const flags: u32 = if (is_dir) std.posix.AT.REMOVEDIR else 0;
-    std.posix.unlinkatZ(dir_fd, try toZ(&b, name), flags) catch |e| return mapOpenError(e);
+    sys.unlinkatZ(dir_fd, try toZ(&b, name), flags) catch |e| return mapOpenError(e);
 }
 
 pub fn openAtNoFollow(dir_fd: std.posix.fd_t, name: []const u8, flags: std.posix.O, mode: std.posix.mode_t) CoreError!std.posix.fd_t {
@@ -194,17 +203,17 @@ pub fn openAtNoFollow(dir_fd: std.posix.fd_t, name: []const u8, flags: std.posix
     var f = flags;
     f.NOFOLLOW = true;
     f.CLOEXEC = true;
-    return std.posix.openatZ(dir_fd, try toZ(&b, name), f, mode) catch |e| return mapOpenError(e);
+    return sys.openatZ(dir_fd, try toZ(&b, name), f, mode) catch |e| return mapOpenError(e);
 }
 
 pub fn fsyncFd(fd: std.posix.fd_t) CoreError!void {
-    std.posix.fsync(fd) catch |e| return mapOpenError(e);
+    sys.fsync(fd) catch |e| return mapOpenError(e);
 }
 
 pub fn fsyncDir(fd: std.posix.fd_t) void {
     // Directory fsync on Android FUSE (/storage/emulated/0) can return EINVAL, ENOSYS, or EACCES.
     // Invariant: directory fsync failure on FUSE is non-fatal.
-    std.posix.fsync(fd) catch {};
+    sys.fsync(fd) catch {};
 }
 
 const KernelStatFs = extern struct {
@@ -244,13 +253,13 @@ pub fn availSpaceBytes(fd: std.posix.fd_t) CoreError!u64 {
     if (@sizeOf(usize) == 4) {
         var st: KernelStatFs64 = undefined;
         const rc = std.os.linux.syscall3(.fstatfs64, ufd, @sizeOf(KernelStatFs64), @intFromPtr(&st));
-        if (std.os.linux.E.init(rc) != .SUCCESS) return error.ERR_IO;
+        if (std.os.linux.errno(rc) != .SUCCESS) return error.ERR_IO;
         const unit: u64 = if (st.f_frsize > 0) st.f_frsize else st.f_bsize;
         return st.f_bavail *| unit;
     } else {
         var st: KernelStatFs = undefined;
         const rc = std.os.linux.syscall2(.fstatfs, ufd, @intFromPtr(&st));
-        if (std.os.linux.E.init(rc) != .SUCCESS) return error.ERR_IO;
+        if (std.os.linux.errno(rc) != .SUCCESS) return error.ERR_IO;
         const unit: u64 = @intCast(if (st.f_frsize > 0) st.f_frsize else st.f_bsize);
         return st.f_bavail *| unit;
     }
@@ -264,6 +273,12 @@ test "platform capability probe and openDirRaw error mapping" {
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    const avail = try availSpaceBytes(tmp.dir.fd);
+    const avail = try availSpaceBytes(tmp.dir.handle);
     try std.testing.expect(avail > 0);
 }
+
+const files = @import("files.zig");
+pub const fileReader = files.fileReader;
+pub const openRead = files.openRead;
+pub const createTruncate = files.createTruncate;
+pub const ensureDir = files.ensureDir;

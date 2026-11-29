@@ -6,11 +6,11 @@ const ring = @import("ring.zig");
 
 pub const KIND_SAF_LIST: i32 = 1;
 
-pub const HostUpcallFn = *const fn (call_id: i64, kind: i32, offset: i32, len: i32) callconv(.C) i32;
+pub const HostUpcallFn = *const fn (call_id: i64, kind: i32, offset: i32, len: i32) callconv(.c) i32;
 
 pub var host_upcall_fn: ?HostUpcallFn = null;
 
-var host_events: [ring.RING_SLOTS]std.Thread.ResetEvent = [_]std.Thread.ResetEvent{.{}} ** ring.RING_SLOTS;
+var host_events: [ring.RING_SLOTS]std.Io.Event = @as([ring.RING_SLOTS]std.Io.Event, @splat(.unset));
 var host_status: [ring.RING_SLOTS]std.atomic.Value(i32) = blk: {
     var arr: [ring.RING_SLOTS]std.atomic.Value(i32) = undefined;
     for (&arr) |*v| v.* = std.atomic.Value(i32).init(0);
@@ -26,7 +26,7 @@ pub fn hostComplete(req_id: u64, status: i32, len: u32) void {
     const slot: u6 = @intCast(req_id & 63);
     host_status[slot].store(status, .release);
     host_len[slot].store(len, .release);
-    host_events[slot].set();
+    host_events[slot].set(platform.io);
 }
 
 pub fn executeSafList(
@@ -60,7 +60,7 @@ pub fn executeSafList(
         return state.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.ERR_IO), 0, 0);
     }
 
-    host_events[slot].wait();
+    host_events[slot].waitUncancelable(platform.io);
 
     const status = host_status[slot].load(.acquire);
     const cursor_len = host_len[slot].load(.acquire);
@@ -95,16 +95,16 @@ test "AC-SAF-03: host upcall round-trip under 200 us" {
     const resp = try alloc.alloc(u8, proto.RESP_REGION_BYTES);
     defer alloc.free(resp);
 
-    const fds = try std.posix.pipe2(.{ .NONBLOCK = true });
-    defer std.posix.close(fds[0]);
-    defer std.posix.close(fds[1]);
+    const fds = try platform.sys.pipeNonBlocking();
+    defer platform.sys.close(fds[0]);
+    defer platform.sys.close(fds[1]);
 
     var state = try ring.BridgeState.init(req, resp, fds[1]);
     defer state.deinit();
 
     const Mock = struct {
         var resp_buf: []u8 = undefined;
-        fn upcall(call_id: i64, kind: i32, offset: i32, len: i32) callconv(.C) i32 {
+        fn upcall(call_id: i64, kind: i32, offset: i32, len: i32) callconv(.c) i32 {
             _ = kind; _ = len;
             const u_off: usize = @intCast(offset);
             const out_offset = std.mem.readInt(u32, resp_buf[u_off + 4 ..][0..4], .little);
@@ -131,14 +131,14 @@ test "AC-SAF-03: host upcall round-trip under 200 us" {
     @memcpy(req[32 .. 32 + uri.len], uri);
 
     const iters: u64 = 200;
-    const start_ns = std.time.nanoTimestamp();
+    const start_ns = platform.sys.nanoTimestamp();
     var i: u64 = 0;
     while (i < iters) : (i += 1) {
         const rid = state.submit(32 + uri.len);
         try std.testing.expect(rid > 0);
         state.release(@intCast(rid));
     }
-    const elapsed_ns = std.time.nanoTimestamp() - start_ns;
+    const elapsed_ns = platform.sys.nanoTimestamp() - start_ns;
     const avg_us = @divTrunc(@divTrunc(elapsed_ns, @as(i128, iters)), 1000);
     try std.testing.expect(avg_us < 200);
 }

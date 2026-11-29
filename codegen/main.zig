@@ -118,10 +118,11 @@ const BudgetsSpec = struct {
     },
 };
 
+/// Build tool: single-threaded blocking I/O is all it needs.
+const io = std.Io.Threaded.global_single_threaded.io();
+
 pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    var arena_impl = std.heap.ArenaAllocator.init(gpa.allocator());
+    var arena_impl = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena_impl.deinit();
     const alloc = arena_impl.allocator();
 
@@ -145,7 +146,7 @@ pub fn main() !void {
 fn computeSpecHash(alloc: std.mem.Allocator) ![64]u8 {
     var hasher = std.crypto.hash.sha2.Sha256.init(.{});
     for (SpecFiles) |path| {
-        const bytes = try std.fs.cwd().readFileAlloc(alloc, path, 1024 * 1024);
+        const bytes = try std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(1024 * 1024));
         hasher.update(path);
         hasher.update("\n");
         hasher.update(bytes);
@@ -156,18 +157,16 @@ fn computeSpecHash(alloc: std.mem.Allocator) ![64]u8 {
 }
 
 fn parseSpec(comptime T: type, alloc: std.mem.Allocator, path: []const u8) !T {
-    const bytes = try std.fs.cwd().readFileAlloc(alloc, path, 1024 * 1024);
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(1024 * 1024));
     const parsed = try std.json.parseFromSlice(T, alloc, bytes, .{});
     return parsed.value;
 }
 
 fn writeGeneratedFile(path: []const u8, content: []const u8) !void {
     if (std.fs.path.dirname(path)) |dir| {
-        try std.fs.cwd().makePath(dir);
+        try std.Io.Dir.cwd().createDirPath(io, dir);
     }
-    const file = try std.fs.cwd().createFile(path, .{ .truncate = true });
-    defer file.close();
-    try file.writeAll(content);
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = content });
 }
 
 fn opConstName(alloc: std.mem.Allocator, id: []const u8) ![]const u8 {
@@ -186,8 +185,8 @@ fn emitProtoZig(
     ops_spec: OpsSpec,
     entities_spec: EntitiesSpec,
 ) !void {
-    var buf = std.ArrayList(u8).init(alloc);
-    const w = buf.writer();
+    var buf: std.Io.Writer.Allocating = .init(alloc);
+    const w = &buf.writer;
     try w.print("// @generated spec-hash:{s} DO NOT EDIT\nconst std = @import(\"std\");\n\n", .{hash});
     const c = entities_spec.constants;
     try w.print(
@@ -234,12 +233,12 @@ fn emitProtoZig(
             .{ st.name, st.size_bytes },
         );
     }
-    try writeGeneratedFile("core/src/generated/proto.zig", buf.items);
+    try writeGeneratedFile("core/src/generated/proto.zig", buf.written());
 }
 
 fn emitErrorsKt(alloc: std.mem.Allocator, hash: [64]u8, errors_spec: ErrorsSpec) !void {
-    var buf = std.ArrayList(u8).init(alloc);
-    const w = buf.writer();
+    var buf: std.Io.Writer.Allocating = .init(alloc);
+    const w = &buf.writer;
     try w.print("// @generated spec-hash:{s} DO NOT EDIT\npackage org.leanbitlab.files2.generated\n\nobject Errors {{\n", .{hash});
     for (errors_spec.codes) |err| {
         try w.print("    const val {s}: Int = {d}\n", .{ err.name, err.code });
@@ -249,12 +248,12 @@ fn emitErrorsKt(alloc: std.mem.Allocator, hash: [64]u8, errors_spec: ErrorsSpec)
         try w.print("        {s} -> \"{s}\"\n", .{ err.name, err.name });
     }
     try w.writeAll("        else -> \"ERR_UNKNOWN($code)\"\n    }\n}\n");
-    try writeGeneratedFile("app/src/main/kotlin/org/leanbitlab/files2/generated/Errors.kt", buf.items);
+    try writeGeneratedFile("app/src/main/kotlin/org/leanbitlab/files2/generated/Errors.kt", buf.written());
 }
 
 fn emitCapabilitiesKt(alloc: std.mem.Allocator, hash: [64]u8, caps: CapabilitiesSpec) !void {
-    var buf = std.ArrayList(u8).init(alloc);
-    const w = buf.writer();
+    var buf: std.Io.Writer.Allocating = .init(alloc);
+    const w = &buf.writer;
     try w.print(
         \\// @generated spec-hash:{s} DO NOT EDIT
         \\package org.leanbitlab.files2.generated
@@ -286,12 +285,12 @@ fn emitCapabilitiesKt(alloc: std.mem.Allocator, hash: [64]u8, caps: Capabilities
         try w.print("    fun {s}(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk >= {d}\n", .{ feat.name, feat.min_api });
     }
     try w.writeAll("}\n");
-    try writeGeneratedFile("app/src/main/kotlin/org/leanbitlab/files2/generated/Capabilities.kt", buf.items);
+    try writeGeneratedFile("app/src/main/kotlin/org/leanbitlab/files2/generated/Capabilities.kt", buf.written());
 }
 
 fn emitNativeBridgeKt(alloc: std.mem.Allocator, hash: [64]u8, ops_spec: OpsSpec, entities_spec: EntitiesSpec, jni_spec: JniSpec) !void {
-    var buf = std.ArrayList(u8).init(alloc);
-    const w = buf.writer();
+    var buf: std.Io.Writer.Allocating = .init(alloc);
+    const w = &buf.writer;
     const c = entities_spec.constants;
     try w.print(
         \\// @generated spec-hash:{s} DO NOT EDIT
@@ -369,7 +368,7 @@ fn emitNativeBridgeKt(alloc: std.mem.Allocator, hash: [64]u8, ops_spec: OpsSpec,
         \\}
         \\
     );
-    try writeGeneratedFile("app/src/main/kotlin/org/leanbitlab/files2/generated/NativeBridge.kt", buf.items);
+    try writeGeneratedFile("app/src/main/kotlin/org/leanbitlab/files2/generated/NativeBridge.kt", buf.written());
 }
 
 fn formatProguardRules(w: anytype, hash: []const u8, jni_spec: JniSpec) !void {
@@ -420,9 +419,9 @@ fn formatProguardRules(w: anytype, hash: []const u8, jni_spec: JniSpec) !void {
 }
 
 fn emitProguardRules(alloc: std.mem.Allocator, hash: [64]u8, jni_spec: JniSpec) !void {
-    var buf = std.ArrayList(u8).init(alloc);
-    try formatProguardRules(buf.writer(), &hash, jni_spec);
-    try writeGeneratedFile("app/proguard-rules-generated.pro", buf.items);
+    var buf: std.Io.Writer.Allocating = .init(alloc);
+    try formatProguardRules(&buf.writer, &hash, jni_spec);
+    try writeGeneratedFile("app/proguard-rules-generated.pro", buf.written());
 }
 
 fn emitApiMd(
@@ -434,8 +433,8 @@ fn emitApiMd(
     caps: CapabilitiesSpec,
     budgets: BudgetsSpec,
 ) !void {
-    var buf = std.ArrayList(u8).init(alloc);
-    const w = buf.writer();
+    var buf: std.Io.Writer.Allocating = .init(alloc);
+    const w = &buf.writer;
     try w.print("<!-- @generated spec-hash:{s} DO NOT EDIT -->\n# LeanFiles2 Generated Bridge & Spec API\n\n", .{hash});
     try w.writeAll("## Operations\n\n| Op ID | Opcode | Cancel Max | Invariants |\n|---|---|---|---|\n");
     for (ops_spec.ops) |op| {
@@ -464,12 +463,12 @@ fn emitApiMd(
             caps.preview_sdk,
         },
     );
-    try writeGeneratedFile("docs/api.md", buf.items);
+    try writeGeneratedFile("docs/api.md", buf.written());
 }
 
 fn emitManifest(alloc: std.mem.Allocator, hash: [64]u8, errors_spec: ErrorsSpec, ops_spec: OpsSpec, budgets: BudgetsSpec) !void {
-    var buf = std.ArrayList(u8).init(alloc);
-    const w = buf.writer();
+    var buf: std.Io.Writer.Allocating = .init(alloc);
+    const w = &buf.writer;
     try w.print(
         \\{{
         \\  "generated": true,
@@ -499,7 +498,7 @@ fn emitManifest(alloc: std.mem.Allocator, hash: [64]u8, errors_spec: ErrorsSpec,
         budgets.phase0.dex_methods_max,
         budgets.phase0.arm64_so_bytes_max,
     });
-    try writeGeneratedFile("MANIFEST.json", buf.items);
+    try writeGeneratedFile("MANIFEST.json", buf.written());
 }
 
 test "spec hash and json specs parse cleanly" {
@@ -521,9 +520,9 @@ test "codegen keep rules match jni spec" {
     const alloc = arena_impl.allocator();
     const jni = try parseSpec(JniSpec, alloc, "spec/jni.json");
 
-    var buf = std.ArrayList(u8).init(alloc);
-    try formatProguardRules(buf.writer(), "test-hash", jni);
-    const rules = buf.items;
+    var buf: std.Io.Writer.Allocating = .init(alloc);
+    try formatProguardRules(&buf.writer, "test-hash", jni);
+    const rules = buf.written();
 
     for (jni.interfaces) |iface| {
         try std.testing.expect(std.mem.indexOf(u8, rules, iface.name) != null);

@@ -1,33 +1,50 @@
 const std = @import("std");
 const platform = @import("../platform/probe.zig");
 const security = @import("security.zig");
+const deflate = @import("deflate.zig");
+const ensureDir = platform.ensureDir;
 
 pub const TAR_MAGIC: u32 = 0x4152434C; // "ARCL"
 
-pub fn listTar(file: std.fs.File, is_gzip: bool, is_xz: bool, out_buf: []u8) platform.CoreError!usize {
-    file.seekTo(0) catch return error.ERR_IO;
-
-    var name_buf: [std.posix.PATH_MAX]u8 = undefined;
-    var link_buf: [std.posix.PATH_MAX]u8 = undefined;
-    const opts = std.tar.IteratorOptions{
-        .file_name_buffer = &name_buf,
-        .link_name_buffer = &link_buf,
-    };
+/// Runs `consumer.run` over the (optionally decompressed) tar stream in `fd`.
+fn withTarReader(fd: platform.sys.fd_t, is_gzip: bool, is_xz: bool, consumer: anytype) platform.CoreError!u64 {
+    var read_buf: [4096]u8 = undefined;
+    var file = try platform.fileReader(fd, &read_buf);
 
     if (is_gzip) {
-        var gz = std.compress.gzip.decompressor(file.reader());
-        return listTarGeneric(gz.reader(), opts, 3, out_buf);
+        var window: [std.compress.flate.max_window_len]u8 = undefined;
+        var gz = std.compress.flate.Decompress.init(&file.interface, .gzip, &window);
+        return consumer.run(&gz.reader);
     } else if (is_xz) {
-        var xz = std.compress.xz.decompress(std.heap.page_allocator, file.reader()) catch return error.ERR_INVALID_ARG;
+        const gpa = std.heap.page_allocator;
+        const buffer = gpa.alloc(u8, 4096) catch return error.ERR_NOSPC;
+        var xz = std.compress.xz.Decompress.init(&file.interface, gpa, buffer) catch {
+            gpa.free(buffer);
+            return error.ERR_INVALID_ARG;
+        };
         defer xz.deinit();
-        return listTarGeneric(xz.reader(), opts, 4, out_buf);
+        return consumer.run(&xz.reader);
     } else {
-        return listTarGeneric(file.reader(), opts, 2, out_buf);
+        return consumer.run(&file.interface);
     }
 }
 
-fn listTarGeneric(reader: anytype, opts: std.tar.IteratorOptions, format_id: u32, out_buf: []u8) platform.CoreError!usize {
-    var iter = std.tar.iterator(reader, opts);
+pub fn listTar(fd: platform.sys.fd_t, is_gzip: bool, is_xz: bool, out_buf: []u8) platform.CoreError!usize {
+    const List = struct {
+        format_id: u32,
+        out: []u8,
+        fn run(self: @This(), reader: *std.Io.Reader) platform.CoreError!u64 {
+            return try listTarGeneric(reader, self.format_id, self.out);
+        }
+    };
+    const format_id: u32 = if (is_gzip) 3 else if (is_xz) 4 else 2;
+    return @intCast(try withTarReader(fd, is_gzip, is_xz, List{ .format_id = format_id, .out = out_buf }));
+}
+
+fn listTarGeneric(reader: *std.Io.Reader, format_id: u32, out_buf: []u8) platform.CoreError!usize {
+    var name_buf: [std.posix.PATH_MAX]u8 = undefined;
+    var link_buf: [std.posix.PATH_MAX]u8 = undefined;
+    var iter = std.tar.Iterator.init(reader, .{ .file_name_buffer = &name_buf, .link_name_buffer = &link_buf });
     var count: u32 = 0;
     var total_uncomp: u64 = 0;
     var off: usize = 24;
@@ -68,16 +85,8 @@ fn listTarGeneric(reader: anytype, opts: std.tar.IteratorOptions, format_id: u32
     return off;
 }
 
-fn ensureDir(path: []const u8) void {
-    var i: usize = 1;
-    while (i < path.len) : (i += 1) {
-        if (path[i] == '/') std.fs.makeDirAbsolute(path[0..i]) catch {};
-    }
-    std.fs.makeDirAbsolute(path) catch {};
-}
-
 pub fn extractTar(
-    file: std.fs.File,
+    fd: platform.sys.fd_t,
     dest_root: []const u8,
     is_gzip: bool,
     is_xz: bool,
@@ -85,35 +94,26 @@ pub fn extractTar(
     slab: ?[]u8,
 ) platform.CoreError!u64 {
     ensureDir(dest_root);
-    file.seekTo(0) catch return error.ERR_IO;
-
-    var name_buf: [std.posix.PATH_MAX]u8 = undefined;
-    var link_buf: [std.posix.PATH_MAX]u8 = undefined;
-    const opts = std.tar.IteratorOptions{
-        .file_name_buffer = &name_buf,
-        .link_name_buffer = &link_buf,
+    const Extract = struct {
+        dest_root: []const u8,
+        cancel_flag: ?*const std.atomic.Value(bool),
+        slab: ?[]u8,
+        fn run(self: @This(), reader: *std.Io.Reader) platform.CoreError!u64 {
+            return extractTarGeneric(reader, self.dest_root, self.cancel_flag, self.slab);
+        }
     };
-
-    if (is_gzip) {
-        var gz = std.compress.gzip.decompressor(file.reader());
-        return extractTarGeneric(gz.reader(), opts, dest_root, cancel_flag, slab);
-    } else if (is_xz) {
-        var xz = std.compress.xz.decompress(std.heap.page_allocator, file.reader()) catch return error.ERR_INVALID_ARG;
-        defer xz.deinit();
-        return extractTarGeneric(xz.reader(), opts, dest_root, cancel_flag, slab);
-    } else {
-        return extractTarGeneric(file.reader(), opts, dest_root, cancel_flag, slab);
-    }
+    return withTarReader(fd, is_gzip, is_xz, Extract{ .dest_root = dest_root, .cancel_flag = cancel_flag, .slab = slab });
 }
 
 fn extractTarGeneric(
-    reader: anytype,
-    opts: std.tar.IteratorOptions,
+    reader: *std.Io.Reader,
     dest_root: []const u8,
     cancel_flag: ?*const std.atomic.Value(bool),
     slab: ?[]u8,
 ) platform.CoreError!u64 {
-    var iter = std.tar.iterator(reader, opts);
+    var name_buf: [std.posix.PATH_MAX]u8 = undefined;
+    var link_buf: [std.posix.PATH_MAX]u8 = undefined;
+    var iter = std.tar.Iterator.init(reader, .{ .file_name_buffer = &name_buf, .link_name_buffer = &link_buf });
     var resolved_buf: [std.posix.PATH_MAX]u8 = undefined;
     var extracted_count: u64 = 0;
     var extracted_bytes: u64 = 0;
@@ -130,26 +130,28 @@ fn extractTarGeneric(
             // Security check: inv:SEC-002 Symlink escape prevention
             try security.validateSymlinkTarget(dest_root, entry.link_name);
             var parent_res = try platform.resolveParentOat(full_path);
-            defer parent_res.parent.close();
+            defer parent_res.parent.close(platform.io);
             var target_z: [std.posix.PATH_MAX]u8 = undefined;
             const tz = try platform.toZ(&target_z, entry.link_name);
             var base_z: [std.posix.PATH_MAX]u8 = undefined;
             const bz = try platform.toZ(&base_z, parent_res.basename);
-            _ = std.posix.symlinkatZ(tz, parent_res.parent.fd, bz) catch {};
+            _ = platform.sys.symlinkatZ(tz, parent_res.parent.handle, bz) catch {};
             extracted_count += 1;
         } else {
             if (std.fs.path.dirname(full_path)) |parent_dir| ensureDir(parent_dir);
-            var dest_file = std.fs.createFileAbsolute(full_path, .{ .truncate = true }) catch |e| return platform.mapOpenError(e);
-            defer dest_file.close();
+            const out_fd = try platform.createTruncate(full_path);
+            defer platform.sys.close(out_fd);
 
             var chunk: [65536]u8 = undefined;
             var rem = entry.size;
             while (rem > 0) {
                 if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
-                const to_read = @min(rem, chunk.len);
-                const n = entry.read(chunk[0..to_read]) catch return error.ERR_IO;
+                const to_read: usize = @intCast(@min(rem, chunk.len));
+                const n = reader.readSliceShort(chunk[0..to_read]) catch return error.ERR_IO;
                 if (n == 0) break;
-                dest_file.writeAll(chunk[0..n]) catch return error.ERR_IO;
+                // The iterator skips whatever the caller leaves unread.
+                iter.unread_file_bytes -= n;
+                platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
                 rem -= n;
                 extracted_bytes += n;
             }
@@ -175,32 +177,34 @@ pub fn createTar(
     cancel_flag: ?*const std.atomic.Value(bool),
     slab: ?[]u8,
 ) platform.CoreError!u64 {
-    var dest_file = std.fs.createFileAbsolute(dest_path, .{ .truncate = true }) catch |e| return platform.mapOpenError(e);
-    defer dest_file.close();
+    const dest_fd = try platform.createTruncate(dest_path);
+    defer platform.sys.close(dest_fd);
+    const dest: std.Io.File = .{ .handle = dest_fd, .flags = .{ .nonblocking = false } };
+    var out_buf: [4096]u8 = undefined;
+    var out = dest.writerStreaming(platform.io, &out_buf);
 
     if (is_gzip) {
-        const gz_opt = std.compress.gzip.Options{
-            .level = if (level <= 3) .fast else if (level >= 9) .best else .default,
-        };
-        var gz = std.compress.gzip.compressor(dest_file.writer(), gz_opt) catch return error.ERR_IO;
-        const count = try createTarGeneric(items, gz.writer(), cancel_flag, slab);
+        const flate = std.compress.flate;
+        var window: [flate.max_window_len]u8 = undefined;
+        var gz = flate.Compress.init(&out.interface, &window, .gzip, deflate.options(level)) catch return error.ERR_IO;
+        _ = try createTarGeneric(items, &gz.writer, cancel_flag, slab);
         gz.finish() catch return error.ERR_IO;
-        _ = count;
     } else {
-        _ = try createTarGeneric(items, dest_file.writer(), cancel_flag, slab);
+        _ = try createTarGeneric(items, &out.interface, cancel_flag, slab);
     }
+    out.interface.flush() catch return error.ERR_IO;
 
-    const st = dest_file.stat() catch return error.ERR_IO;
-    return st.size;
+    const st = try platform.fstatFd(dest_fd);
+    return @intCast(st.size);
 }
 
 fn createTarGeneric(
     items: []const []const u8,
-    writer: anytype,
+    writer: *std.Io.Writer,
     cancel_flag: ?*const std.atomic.Value(bool),
     slab: ?[]u8,
 ) platform.CoreError!u64 {
-    var tar_w = std.tar.writer(writer);
+    var tar_w: std.tar.Writer = .{ .underlying_writer = writer };
     var processed: u32 = 0;
     var written_bytes: u64 = 0;
 
@@ -208,12 +212,14 @@ fn createTarGeneric(
         if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
 
         const base_name = std.fs.path.basename(item_path);
-        const src_file = std.fs.openFileAbsolute(item_path, .{ .mode = .read_only }) catch continue;
-        defer src_file.close();
+        const src_fd = platform.openRead(item_path) catch continue;
+        defer platform.sys.close(src_fd);
 
-        const st = src_file.stat() catch continue;
-        tar_w.writeFileStream(base_name, @intCast(st.size), src_file.reader(), .{}) catch return error.ERR_IO;
-        written_bytes += st.size;
+        var read_buf: [4096]u8 = undefined;
+        var src = platform.fileReader(src_fd, &read_buf) catch continue;
+        const size = src.size orelse continue;
+        tar_w.writeFileStream(base_name, size, &src.interface, .{}) catch return error.ERR_IO;
+        written_bytes += size;
 
         processed += 1;
         if (slab) |s| if (s.len >= 36) {
@@ -223,7 +229,7 @@ fn createTarGeneric(
         };
     }
 
-    tar_w.finish() catch return error.ERR_IO;
+    tar_w.finishPedantically() catch return error.ERR_IO;
 
     if (slab) |s| if (s.len >= 32) std.mem.writeInt(u32, s[28..32], 3, .little);
     return processed;

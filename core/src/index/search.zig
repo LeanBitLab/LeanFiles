@@ -32,16 +32,17 @@ pub fn searchDir(
 ) platform.CoreError!u32 {
     if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
     var root_dir = try platform.openDirRaw(path_bytes);
-    defer root_dir.close();
+    defer root_dir.close(platform.io);
 
-    var sf = std.heap.stackFallback(4096, backing_alloc);
-    var arena = std.heap.ArenaAllocator.init(sf.get());
+    var sf_buf: [4096]u8 = undefined;
+    var sf = std.heap.BufferFirstAllocator.init(&sf_buf, backing_alloc);
+    var arena = std.heap.ArenaAllocator.init(sf.allocator());
     defer arena.deinit();
     const alloc = arena.allocator();
 
-    var entries = std.ArrayListUnmanaged(SearchEntry){};
-    var name_blob = std.ArrayListUnmanaged(u8){};
-    var meta_blob = std.ArrayListUnmanaged(u8){};
+    var entries = std.ArrayListUnmanaged(SearchEntry).empty;
+    var name_blob = std.ArrayListUnmanaged(u8).empty;
+    var meta_blob = std.ArrayListUnmanaged(u8).empty;
 
     const q_bloom = trigram.computeBloom(query);
     var scanned: usize = 0;
@@ -56,10 +57,10 @@ pub fn searchDir(
         cancel_flag: ?*const std.atomic.Value(bool),
         scanned: *usize,
 
-        fn crawl(self: @This(), dir: std.fs.Dir, prefix: []const u8, depth: usize) platform.CoreError!void {
+        fn crawl(self: @This(), dir: std.Io.Dir, prefix: []const u8, depth: usize) platform.CoreError!void {
             if (depth > 12) return;
             var iter = dir.iterate();
-            while (iter.next() catch return error.ERR_IO) |ent| {
+            while (iter.next(platform.io) catch return error.ERR_IO) |ent| {
                 if ((self.scanned.* & 63) == 0) {
                     if (self.cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
                 }
@@ -70,7 +71,7 @@ pub fn searchDir(
                 const matched = trigram.matchesQuery(ent.name, self.query, c_bloom, self.q_bloom);
 
                 var is_dir = ent.kind == .directory;
-                const st = platform.fstatAtRaw(dir.fd, ent.name, false) catch null;
+                const st = platform.fstatAtRaw(dir.handle, ent.name, false) catch null;
                 if (st) |s| is_dir = s.is_dir;
 
                 if (matched) {
@@ -108,9 +109,9 @@ pub fn searchDir(
                 }
 
                 if (is_dir and depth < 8) {
-                    const sub_fd = platform.openAtNoFollow(dir.fd, ent.name, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0) catch continue;
-                    var sub_dir = std.fs.Dir{ .fd = sub_fd };
-                    defer sub_dir.close();
+                    const sub_fd = platform.openAtNoFollow(dir.handle, ent.name, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0) catch continue;
+                    var sub_dir = std.Io.Dir{ .handle = sub_fd };
+                    defer sub_dir.close(platform.io);
                     const next_prefix = if (prefix.len == 0)
                         ent.name
                     else
@@ -184,12 +185,12 @@ test "searchDir finds matching files in nested tree" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.makePath("sub/nested");
-    try tmp.dir.writeFile(.{ .sub_path = "sub/nested/target_search_file.txt", .data = "found me" });
-    try tmp.dir.writeFile(.{ .sub_path = "sub/unrelated.bin", .data = "ignored" });
+    try tmp.dir.createDirPath(std.testing.io, "sub/nested");
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "sub/nested/target_search_file.txt", .data = "found me" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "sub/unrelated.bin", .data = "ignored" });
 
     var path_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const abs = try tmp.dir.realpath(".", &path_buf);
+    const abs = path_buf[0..try tmp.dir.realPathFile(std.testing.io, ".", &path_buf)];
 
     const out = try std.testing.allocator.alloc(u8, 65536);
     defer std.testing.allocator.free(out);

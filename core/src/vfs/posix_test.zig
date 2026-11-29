@@ -10,8 +10,8 @@ test "inv:FS-001 exact generation and permRev stability (D1)" {
     defer tmp.cleanup();
 
     var path_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const abs_path = try tmp.dir.realpath(".", &path_buf);
-    try tmp.dir.writeFile(.{ .sub_path = "f1.txt", .data = "123" });
+    const abs_path = path_buf[0..try tmp.dir.realPathFile(std.testing.io, ".", &path_buf)];
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "f1.txt", .data = "123" });
 
     const out = try std.testing.allocator.alloc(u8, 65536);
     defer std.testing.allocator.free(out);
@@ -27,7 +27,7 @@ test "inv:FS-001 exact generation and permRev stability (D1)" {
     try std.testing.expectEqual(len1, len2);
 
     // (b) create a file within the same mtime second -> generation MUST change
-    try tmp.dir.writeFile(.{ .sub_path = "f2.txt", .data = "456" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "f2.txt", .data = "456" });
     const len3 = try posix.listDir(out, std.testing.allocator, 1, 0, 0, abs_path, null);
     const hdr3 = std.mem.bytesToValue(proto.SnapshotHeader, out[0..@sizeOf(proto.SnapshotHeader)]);
     try std.testing.expect(hdr3.generation != hdr1.generation);
@@ -51,11 +51,11 @@ test "inv:FS-003 posix list_dir preserves arbitrary non-UTF-8 filename bytes los
     defer tmp.cleanup();
     const raw_bad_name = "\xff\xfe\x80_bad_name.bin";
     const sub_name = ".hidden_dir";
-    try tmp.dir.writeFile(.{ .sub_path = raw_bad_name, .data = "abcde" });
-    try tmp.dir.makeDir(sub_name);
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = raw_bad_name, .data = "abcde" });
+    try tmp.dir.createDir(std.testing.io, sub_name, .default_dir);
 
     var path_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const abs_path = try tmp.dir.realpath(".", &path_buf);
+    const abs_path = path_buf[0..try tmp.dir.realPathFile(std.testing.io, ".", &path_buf)];
     const out = try std.testing.allocator.alloc(u8, 65536);
     defer std.testing.allocator.free(out);
 

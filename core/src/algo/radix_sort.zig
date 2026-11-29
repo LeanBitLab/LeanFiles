@@ -89,7 +89,7 @@ pub fn sortPerm(items: []const SortItem, perm: []u32, scratch: []u32, keys: []u6
     for (0..8) |pass| {
         if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
         const shift: u6 = @intCast(pass * 8);
-        var counts = [_]u32{0} ** 256;
+        var counts = @as([256]u32, @splat(0));
         for (src) |idx| counts[@as(u8, @truncate(keys[idx] >> shift))] += 1;
         var max_c: u32 = 0;
         for (counts) |c| if (c > max_c) { max_c = c; };

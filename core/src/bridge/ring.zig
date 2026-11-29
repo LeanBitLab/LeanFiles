@@ -12,7 +12,7 @@ pub const SMALL_SLOT_BYTES: usize = 8192;
 pub const SNAPSHOT_BASE: usize = HEADER_RESERVE_BYTES + RING_SLOTS * SMALL_SLOT_BYTES;
 
 pub const RingHeader = extern struct {
-    ring_head: u32, active_slot: u32 = 0xFFFFFFFF, active_req_id_lo: u32 = 0, active_req_id_hi: u32 = 0, _pad0: [48]u8 = [_]u8{0} ** 48,
+    ring_head: u32, active_slot: u32 = 0xFFFFFFFF, active_req_id_lo: u32 = 0, active_req_id_hi: u32 = 0, _pad0: [48]u8 = @splat(0),
     ring_tail: u32, _pad1: [60]u8,
     pending_wakeups: u32, _pad2: [60]u8,
 };
@@ -30,11 +30,11 @@ pub const BridgeState = struct {
     ring: *[RING_SLOTS]proto.CompletionEntry,
     // Bit (i & 31) of word (i >> 5) == 1 means slot i is free; 0 means in-flight. inv:BR-001
     free_slots: [2]std.atomic.Value(u32),
-    release_lock: std.Thread.Mutex = .{}, snap_lock: std.Thread.Mutex = .{}, cache_lock: std.Thread.Mutex = .{},
-    snap_off: [RING_SLOTS]u32 = [_]u32{0} ** RING_SLOTS, snap_end: [RING_SLOTS]u32 = [_]u32{0} ** RING_SLOTS,
+    release_lock: std.Io.Mutex = .init, snap_lock: std.Io.Mutex = .init, cache_lock: std.Io.Mutex = .init,
+    snap_off: [RING_SLOTS]u32 = @splat(0), snap_end: [RING_SLOTS]u32 = @splat(0),
     snap_cache_gen: [2]u64 = .{ 0, 0 }, snap_cache_buf: [2]?[]u8 = .{ null, null }, snap_cache_cursor: u1 = 0,
     ring_consumed_mask: u64 = 0, next_gen: std.atomic.Value(u32),
-    slot_ring_idx: [RING_SLOTS]u8 = [_]u8{0} ** RING_SLOTS, slot_pushed: [RING_SLOTS]bool = [_]bool{false} ** RING_SLOTS, slot_gen: [RING_SLOTS]u32 = [_]u32{0} ** RING_SLOTS,
+    slot_ring_idx: [RING_SLOTS]u8 = @splat(0), slot_pushed: [RING_SLOTS]bool = @splat(false), slot_gen: [RING_SLOTS]u32 = @splat(0),
     cancel_flags: [RING_SLOTS]std.atomic.Value(bool), native_alloc_count: std.atomic.Value(usize), scroll_alloc_count: std.atomic.Value(usize),
 
     pub fn init(req_arena: []u8, resp_region: []u8, wakeup_fd: std.posix.fd_t) !BridgeState {
@@ -56,8 +56,8 @@ pub const BridgeState = struct {
     }
 
     pub fn deinit(self: *BridgeState) void {
-        self.cache_lock.lock();
-        defer self.cache_lock.unlock();
+        self.cache_lock.lockUncancelable(platform.io);
+        defer self.cache_lock.unlock(platform.io);
         for (&self.snap_cache_buf, 0..) |*slot, i| {
             if (slot.*) |b| std.heap.page_allocator.free(b);
             slot.* = null; self.snap_cache_gen[i] = 0;
@@ -155,22 +155,22 @@ pub const BridgeState = struct {
         const filter_flags = std.mem.readInt(u32, payload[12..16], .little);
         const gap = self.reserveSnapGap(slot);
         if (gap.end <= gap.start) return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.ERR_NOSPC), 0, 0);
-        self.cache_lock.lock();
+        self.cache_lock.lockUncancelable(platform.io);
         const found: ?usize = for (self.snap_cache_gen, 0..) |g, idx| {
             if (g == snap_gen and self.snap_cache_buf[idx] != null) break idx;
         } else null;
         const idx = found orelse {
-            self.cache_lock.unlock();
+            self.cache_lock.unlock(platform.io);
             self.freeSnapGap(slot);
             return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG), 0, 0);
         };
         const wr = posix.sortSnapshot(self.snap_cache_buf[idx].?, self.resp_region[gap.start..gap.end], std.heap.page_allocator, sort_mode, filter_flags, &self.cancel_flags[slot]) catch |e| {
-            self.cache_lock.unlock();
+            self.cache_lock.unlock(platform.io);
             self.freeSnapGap(slot);
             return self.finishOp(slot, req_id, @intFromEnum(platform.toErrorCode(e)), 0, 0);
         };
         self.snap_cache_gen[idx] = snap_gen;
-        self.cache_lock.unlock();
+        self.cache_lock.unlock(platform.io);
         self.commitSnapGap(slot, gap.start, wr);
         return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.OK), gap.start, wr);
     }
@@ -179,8 +179,8 @@ pub const BridgeState = struct {
         const copy = std.heap.page_allocator.alloc(u8, bytes.len) catch return;
         @memcpy(copy, bytes);
         _ = self.native_alloc_count.fetchAdd(1, .monotonic);
-        self.cache_lock.lock();
-        defer self.cache_lock.unlock();
+        self.cache_lock.lockUncancelable(platform.io);
+        defer self.cache_lock.unlock(platform.io);
         const idx = self.snap_cache_cursor;
         self.snap_cache_cursor +%= 1;
         if (self.snap_cache_buf[idx]) |old| std.heap.page_allocator.free(old);
@@ -192,8 +192,8 @@ pub const BridgeState = struct {
         const slot: u6 = @intCast(req_id & 63);
         const gen: u32 = @truncate(req_id >> 6);
         if ((req_id >> 6) != gen or self.slot_gen[slot] != gen) return;
-        self.release_lock.lock();
-        defer self.release_lock.unlock();
+        self.release_lock.lockUncancelable(platform.io);
+        defer self.release_lock.unlock(platform.io);
         if (self.slot_pushed[slot]) {
             self.slot_pushed[slot] = false;
             self.ring_consumed_mask |= (@as(u64, 1) << @as(u6, @intCast(self.slot_ring_idx[slot] & 63)));
@@ -229,8 +229,8 @@ pub const BridgeState = struct {
 
     pub fn reserveSnapGap(self: *BridgeState, slot: u6) struct { start: u32, end: u32 } {
         const Iv = struct { s: u32, e: u32 };
-        self.snap_lock.lock();
-        defer self.snap_lock.unlock();
+        self.snap_lock.lockUncancelable(platform.io);
+        defer self.snap_lock.unlock(platform.io);
         var items: [RING_SLOTS]Iv = undefined;
         var count: usize = 0;
         for (0..RING_SLOTS) |i| if (self.snap_end[i] > self.snap_off[i]) {
@@ -251,14 +251,14 @@ pub const BridgeState = struct {
     }
 
     pub fn commitSnapGap(self: *BridgeState, slot: u6, start: u32, written: u32) void {
-        self.snap_lock.lock(); defer self.snap_lock.unlock();
+        self.snap_lock.lockUncancelable(platform.io); defer self.snap_lock.unlock(platform.io);
         self.snap_off[slot] = start;
         self.snap_end[slot] = @min(@as(u32, @intCast(self.resp_region.len)), start + ((written + 7) & ~@as(u32, 7)));
     }
 
     pub fn freeSnapGap(self: *BridgeState, slot: u6) void {
         if (self.snap_end[slot] == 0) return;
-        self.snap_lock.lock(); defer self.snap_lock.unlock();
+        self.snap_lock.lockUncancelable(platform.io); defer self.snap_lock.unlock(platform.io);
         self.snap_off[slot] = 0; self.snap_end[slot] = 0;
     }
 
@@ -291,7 +291,7 @@ pub const BridgeState = struct {
                 @atomicStore(u32, &entry.seq, pos +% 1, .release);
                 // Coalesced pipe wakeup: write 1 byte only when transitioning 0 -> 1.
                 if (@atomicRmw(u32, &self.header.pending_wakeups, .Add, 1, .acq_rel) == 0 and self.wakeup_fd >= 0) {
-                    _ = std.posix.write(self.wakeup_fd, &[_]u8{1}) catch {};
+                    _ = platform.sys.write(self.wakeup_fd, &[_]u8{1}) catch {};
                 }
                 return @intFromEnum(proto.ErrorCode.OK);
             } else if (diff < 0) return @intFromEnum(proto.ErrorCode.ERR_RING_FULL) else pos = @atomicLoad(u32, &self.header.ring_tail, .monotonic);

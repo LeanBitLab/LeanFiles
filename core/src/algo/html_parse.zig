@@ -157,7 +157,7 @@ fn flushBlock(st: *Parser, next_kind: BlockKind) void {
         st.pre = (next_kind == .pre);
     }
     if (st.truncated) return;
-    const body = if (st.kind == .pre) std.mem.trim(u8, st.text[0..st.text_len], "\r\n") else std.mem.trimRight(u8, st.text[0..st.text_len], " \t\r\n");
+    const body = if (st.kind == .pre) std.mem.trim(u8, st.text[0..st.text_len], "\r\n") else std.mem.trimEnd(u8, st.text[0..st.text_len], " \t\r\n");
     if (st.kind != .hr and body.len == 0) return;
     var spans_out: usize = 0;
     var span_bytes: usize = 0;
@@ -221,7 +221,7 @@ fn handleTag(st: *Parser, input: []const u8, start: usize) usize {
     const raw = std.mem.trim(u8, input[start + 1 .. gt], " \t\r\n");
     if (raw.len == 0) return gt + 1;
     const is_close = raw[0] == '/';
-    const after_slash = std.mem.trimLeft(u8, if (is_close) raw[1..] else raw, " \t\r\n");
+    const after_slash = std.mem.trimStart(u8, if (is_close) raw[1..] else raw, " \t\r\n");
     var name_end: usize = 0;
     while (name_end < after_slash.len and (std.ascii.isAlphanumeric(after_slash[name_end]) or after_slash[name_end] == '-' or after_slash[name_end] == '_')) : (name_end += 1) {}
     if (name_end == 0) return gt + 1;

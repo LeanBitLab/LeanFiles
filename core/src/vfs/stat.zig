@@ -40,15 +40,15 @@ fn hasExifSupport(basename: []const u8) bool {
 pub fn statPath(path_bytes: []const u8, out_buf: []u8) platform.CoreError!usize {
     if (out_buf.len < 64) return error.ERR_INVALID_ARG;
     var res = try platform.resolveParentOat(path_bytes);
-    defer res.parent.close();
+    defer res.parent.close(platform.io);
 
     var name_z: [std.posix.PATH_MAX]u8 = undefined;
     _ = try platform.toZ(&name_z, res.basename);
 
-    const st = std.posix.fstatatZ(res.parent.fd, @ptrCast(&name_z), std.posix.AT.SYMLINK_NOFOLLOW) catch |e| return platform.mapOpenError(e);
+    const st = platform.sys.fstatatZ(res.parent.handle, @ptrCast(&name_z), std.posix.AT.SYMLINK_NOFOLLOW) catch |e| return platform.mapOpenError(e);
 
-    const is_dir = (st.mode & std.posix.S.IFMT) == std.posix.S.IFDIR;
-    const is_symlink = (st.mode & std.posix.S.IFMT) == std.posix.S.IFLNK;
+    const is_dir = (st.st_mode & std.posix.S.IFMT) == std.posix.S.IFDIR;
+    const is_symlink = (st.st_mode & std.posix.S.IFMT) == std.posix.S.IFLNK;
     const has_exif = !is_dir and hasExifSupport(res.basename);
 
     var flags: u32 = 0;
@@ -59,11 +59,11 @@ pub fn statPath(path_bytes: []const u8, out_buf: []u8) platform.CoreError!usize 
     var symlink_buf: [std.posix.PATH_MAX]u8 = undefined;
     var symlink_target: []const u8 = "";
     if (is_symlink) {
-        symlink_target = std.posix.readlinkatZ(res.parent.fd, @ptrCast(&name_z), &symlink_buf) catch "";
+        symlink_target = platform.sys.readlinkatZ(res.parent.handle, @ptrCast(&name_z), &symlink_buf) catch "";
     }
 
     var mode_buf: [8]u8 = undefined;
-    const octal_mode = std.fmt.bufPrint(&mode_buf, "0{o:0>3}", .{st.mode & 0o7777}) catch "0755";
+    const octal_mode = std.fmt.bufPrint(&mode_buf, "0{o:0>3}", .{st.st_mode & 0o7777}) catch "0755";
     const mime = detectMime(res.basename, is_dir);
 
     const total_needed = 56 + 2 + octal_mode.len + 2 + symlink_target.len + 2 + mime.len;
@@ -72,14 +72,14 @@ pub fn statPath(path_bytes: []const u8, out_buf: []u8) platform.CoreError!usize 
     // Header (56 bytes)
     std.mem.writeInt(u32, out_buf[0..4], STAT_MAGIC, .little);
     std.mem.writeInt(u32, out_buf[4..8], flags, .little);
-    std.mem.writeInt(u64, out_buf[8..16], @intCast(st.size), .little);
-    const blk: u64 = @intCast(st.blocks);
+    std.mem.writeInt(u64, out_buf[8..16], @intCast(st.st_size), .little);
+    const blk: u64 = @intCast(st.st_blocks);
     std.mem.writeInt(u64, out_buf[16..24], blk * 512, .little);
-    std.mem.writeInt(u32, out_buf[24..28], @intCast(st.uid), .little);
-    std.mem.writeInt(u32, out_buf[28..32], @intCast(st.gid), .little);
-    std.mem.writeInt(i64, out_buf[32..40], @intCast(st.mtime().sec), .little);
-    std.mem.writeInt(i64, out_buf[40..48], @intCast(st.atime().sec), .little);
-    std.mem.writeInt(i64, out_buf[48..56], @intCast(st.ctime().sec), .little);
+    std.mem.writeInt(u32, out_buf[24..28], @intCast(st.st_uid), .little);
+    std.mem.writeInt(u32, out_buf[28..32], @intCast(st.st_gid), .little);
+    std.mem.writeInt(i64, out_buf[32..40], @intCast(st.st_mtim.tv_sec), .little);
+    std.mem.writeInt(i64, out_buf[40..48], @intCast(st.st_atim.tv_sec), .little);
+    std.mem.writeInt(i64, out_buf[48..56], @intCast(st.st_ctim.tv_sec), .little);
 
     // Variable fields
     var off: usize = 56;
@@ -106,10 +106,10 @@ pub fn statPath(path_bytes: []const u8, out_buf: []u8) platform.CoreError!usize 
 pub fn hashFile(path_bytes: []const u8, cancel_flag: ?*const std.atomic.Value(bool), out_digest: []u8) platform.CoreError!usize {
     if (out_digest.len < 32) return error.ERR_INVALID_ARG;
     var res = try platform.resolveParentOat(path_bytes);
-    defer res.parent.close();
+    defer res.parent.close(platform.io);
 
-    const fd = platform.openAtNoFollow(res.parent.fd, res.basename, .{ .ACCMODE = .RDONLY }, 0) catch |e| return platform.mapOpenError(e);
-    defer std.posix.close(fd);
+    const fd = platform.openAtNoFollow(res.parent.handle, res.basename, .{ .ACCMODE = .RDONLY }, 0) catch |e| return platform.mapOpenError(e);
+    defer platform.sys.close(fd);
 
     var hasher = std.crypto.hash.Blake3.init(.{});
     var buf: [65536]u8 = undefined;
@@ -130,11 +130,11 @@ pub fn hashFile(path_bytes: []const u8, cancel_flag: ?*const std.atomic.Value(bo
 pub fn dirSize(path_bytes: []const u8, cancel_flag: ?*const std.atomic.Value(bool), out_stats: []u8) platform.CoreError!usize {
     if (out_stats.len < 24) return error.ERR_INVALID_ARG;
     var res = try platform.resolveParentOat(path_bytes);
-    defer res.parent.close();
+    defer res.parent.close(platform.io);
 
-    const fd = platform.openAtNoFollow(res.parent.fd, res.basename, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0) catch |e| return platform.mapOpenError(e);
-    var d = std.fs.Dir{ .fd = fd };
-    defer d.close();
+    const fd = platform.openAtNoFollow(res.parent.handle, res.basename, .{ .ACCMODE = .RDONLY, .DIRECTORY = true }, 0) catch |e| return platform.mapOpenError(e);
+    var d = std.Io.Dir{ .handle = fd };
+    defer d.close(platform.io);
 
     var total_bytes: u64 = 0;
     var file_count: u64 = 0;
@@ -149,7 +149,7 @@ pub fn dirSize(path_bytes: []const u8, cancel_flag: ?*const std.atomic.Value(boo
 }
 
 fn calcDirInternal(
-    dir: std.fs.Dir,
+    dir: std.Io.Dir,
     cancel_flag: ?*const std.atomic.Value(bool),
     total_bytes: *u64,
     file_count: *u64,
@@ -158,7 +158,7 @@ fn calcDirInternal(
     var iter = dir.iterate();
     var check_counter: usize = 0;
 
-    while (iter.next() catch return error.ERR_IO) |entry| {
+    while (iter.next(platform.io) catch return error.ERR_IO) |entry| {
         check_counter += 1;
         if ((check_counter & 15) == 0) { // Check every 16 entries
             if (cancel_flag) |cf| {
@@ -168,13 +168,13 @@ fn calcDirInternal(
 
         if (entry.kind == .directory) {
             dir_count.* += 1;
-            var sub_dir = dir.openDir(entry.name, .{ .iterate = true }) catch continue;
-            defer sub_dir.close();
+            var sub_dir = dir.openDir(platform.io, entry.name, .{ .iterate = true }) catch continue;
+            defer sub_dir.close(platform.io);
             try calcDirInternal(sub_dir, cancel_flag, total_bytes, file_count, dir_count);
         } else if (entry.kind == .file) {
             file_count.* += 1;
-            const st = dir.statFile(entry.name) catch continue;
-            total_bytes.* += st.size;
+            const st = platform.fstatAtRaw(dir.handle, entry.name, true) catch continue;
+            total_bytes.* += @intCast(st.size);
         }
     }
 }
@@ -184,11 +184,11 @@ test "oracle_stat_and_blake3_properties" {
     defer tmp.cleanup();
 
     var base_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const base_path = try tmp.dir.realpath(".", &base_buf);
+    const base_path = base_buf[0..try tmp.dir.realPathFile(std.testing.io, ".", &base_buf)];
 
     var file_buf: [std.fs.max_path_bytes]u8 = undefined;
     const file_path = try std.fmt.bufPrint(&file_buf, "{s}/test_file.txt", .{base_path});
-    try tmp.dir.writeFile(.{ .sub_path = "test_file.txt", .data = "hello world leanfiles2 properties" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "test_file.txt", .data = "hello world leanfiles2 properties" });
 
     var out_buf: [512]u8 = undefined;
     const written = try statPath(file_path, &out_buf);
@@ -214,9 +214,9 @@ test "oracle_stat_and_blake3_properties" {
     // Test directory sizing
     var dir_buf: [std.fs.max_path_bytes]u8 = undefined;
     const sub_dir_path = try std.fmt.bufPrint(&dir_buf, "{s}/test_dir", .{base_path});
-    try tmp.dir.makeDir("test_dir");
-    try tmp.dir.writeFile(.{ .sub_path = "test_dir/sub1.txt", .data = "12345" });
-    try tmp.dir.writeFile(.{ .sub_path = "test_dir/sub2.txt", .data = "67890" });
+    try tmp.dir.createDir(std.testing.io, "test_dir", .default_dir);
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "test_dir/sub1.txt", .data = "12345" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "test_dir/sub2.txt", .data = "67890" });
 
     var dir_stats: [24]u8 = undefined;
     const s_len = try dirSize(sub_dir_path, null, &dir_stats);

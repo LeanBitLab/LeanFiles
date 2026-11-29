@@ -36,7 +36,7 @@ pub const Fenwick = struct {
 test "fenwick differential vs naive" {
     var buf: [201]i64 = undefined;
     var f = Fenwick.init(&buf);
-    var naive = [_]i64{0} ** 201;
+    var naive = @as([201]i64, @splat(0));
     var prng = std.Random.DefaultPrng.init(11);
     const r = prng.random();
     for (0..4000) |_| {

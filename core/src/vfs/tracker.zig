@@ -1,4 +1,5 @@
 const std = @import("std");
+const platform = @import("../platform/probe.zig");
 
 pub const DirTrackerEntry = struct {
     path_hash: u64 = 0,
@@ -9,8 +10,8 @@ pub const DirTrackerEntry = struct {
     last_filter_flags: u32 = 0,
 };
 
-var tracker_mutex = std.Thread.Mutex{};
-var tracker_entries: [64]DirTrackerEntry = [_]DirTrackerEntry{.{}} ** 64;
+var tracker_mutex: std.Io.Mutex = .init;
+var tracker_entries: [64]DirTrackerEntry = @as([64]DirTrackerEntry, @splat(.{}));
 var monotonic_gen: u64 = 1;
 
 pub fn computeContentHash(ids: []const u8, sizes: []const u8, mtimes: []const u8, flags: []const u8, names: []const u8) u64 {
@@ -25,8 +26,8 @@ pub fn computeContentHash(ids: []const u8, sizes: []const u8, mtimes: []const u8
 }
 
 pub fn evaluateGeneration(path_bytes: []const u8, content_hash: u64, sort_mode: u32, filter_flags: u32) struct { generation: u64, perm_rev: u32 } {
-    tracker_mutex.lock();
-    defer tracker_mutex.unlock();
+    tracker_mutex.lockUncancelable(platform.io);
+    defer tracker_mutex.unlock(platform.io);
 
     const p_hash = std.hash.Wyhash.hash(0, path_bytes);
     const slot = @as(usize, @intCast(p_hash & 63));
@@ -62,8 +63,8 @@ pub fn evaluateGeneration(path_bytes: []const u8, content_hash: u64, sort_mode: 
 }
 
 pub fn bumpPermRev(generation: u64) u32 {
-    tracker_mutex.lock();
-    defer tracker_mutex.unlock();
+    tracker_mutex.lockUncancelable(platform.io);
+    defer tracker_mutex.unlock(platform.io);
 
     for (&tracker_entries) |*entry| {
         if (entry.generation == generation) {
@@ -75,8 +76,8 @@ pub fn bumpPermRev(generation: u64) u32 {
 }
 
 pub fn resetForTest() void {
-    tracker_mutex.lock();
-    defer tracker_mutex.unlock();
+    tracker_mutex.lockUncancelable(platform.io);
+    defer tracker_mutex.unlock(platform.io);
     @memset(&tracker_entries, DirTrackerEntry{});
     monotonic_gen = 1;
 }

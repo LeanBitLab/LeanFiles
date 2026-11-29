@@ -1,13 +1,14 @@
 const std = @import("std");
+const platform = @import("../platform/probe.zig");
 const dp = @import("docx_parse.zig");
 const hp = @import("html_parse.zig");
 
 const ZipEntrySpec = struct { name: []const u8, data: []const u8 };
 
 fn buildStoreZip(alloc: std.mem.Allocator, entries: []const ZipEntrySpec) ![]u8 {
-    var out = std.ArrayList(u8).init(alloc);
+    var out: std.array_list.Managed(u8) = .init(alloc);
     errdefer out.deinit();
-    var cd = std.ArrayList(u8).init(alloc);
+    var cd: std.array_list.Managed(u8) = .init(alloc);
     defer cd.deinit();
 
     for (entries) |e| {
@@ -71,7 +72,7 @@ fn buildStoreZip(alloc: std.mem.Allocator, entries: []const ZipEntrySpec) ![]u8 
 
 /// Independent oracle extracting plain text inside <w:t> elements from document.xml.
 fn naiveDocxWtOracle(alloc: std.mem.Allocator, xml: []const u8) ![]u8 {
-    var out = std.ArrayList(u8).init(alloc);
+    var out: std.array_list.Managed(u8) = .init(alloc);
     var i: usize = 0;
     while (std.mem.indexOfPos(u8, xml, i, "<w:t")) |start| {
         const gt = std.mem.indexOfScalarPos(u8, xml, start + 4, '>') orelse break;
@@ -105,8 +106,7 @@ test "inv:DOCX-001 docx_parse extracts title, headings, lists, formatting, links
     defer alloc.free(zip_bytes);
 
     var wire: [16384]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(zip_bytes);
-    const wr = try dp.parseDocxStream(alloc, &fbs, &wire);
+    const wr = try dp.parseDocxStream(alloc, .{ .bytes = zip_bytes }, &wire);
     const buf = wire[0..wr];
 
     try T.expectEqual(hp.MAGIC, std.mem.readInt(u32, buf[0..4], .little));
@@ -118,7 +118,7 @@ test "inv:DOCX-001 docx_parse extracts title, headings, lists, formatting, links
     const oracle = try naiveDocxWtOracle(alloc, doc_xml);
     defer alloc.free(oracle);
     var pos: usize = 14 + tlen;
-    var joined = std.ArrayList(u8).init(alloc);
+    var joined: std.array_list.Managed(u8) = .init(alloc);
     defer joined.deinit();
     var b: u32 = 0;
     while (b < 3) : (b += 1) {
@@ -145,6 +145,18 @@ test "inv:DOCX-001 docx_parse extracts title, headings, lists, formatting, links
     // Invalid non-docx archive without word/document.xml fails cleanly.
     const bad_zip = try buildStoreZip(alloc, &.{.{ .name = "other.txt", .data = "hi" }});
     defer alloc.free(bad_zip);
-    var bad_fbs = std.io.fixedBufferStream(bad_zip);
-    try T.expectError(error.ERR_INVALID_ARG, dp.parseDocxStream(alloc, &bad_fbs, &wire));
+    try T.expectError(error.ERR_INVALID_ARG, dp.parseDocxStream(alloc, .{ .bytes = bad_zip }, &wire));
+
+    // The file-backed source must yield the same wire bytes as the in-memory one.
+    var tmp = T.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(T.io, .{ .sub_path = "doc.docx", .data = zip_bytes });
+    var file = try tmp.dir.openFile(T.io, "doc.docx", .{});
+    defer file.close(T.io);
+    var read_buf: [64]u8 = undefined;
+    var reader = try platform.fileReader(file.handle, &read_buf);
+    var wire_file: [16384]u8 = undefined;
+    const wf_len = try dp.parseDocxStream(alloc, .{ .file = &reader }, &wire_file);
+    const again = try dp.parseDocxStream(alloc, .{ .bytes = zip_bytes }, &wire);
+    try T.expectEqualSlices(u8, wire[0..again], wire_file[0..wf_len]);
 }

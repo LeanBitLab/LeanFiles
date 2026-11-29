@@ -56,7 +56,7 @@ fn formatMeta(buf: []u8, size: i64, mtime_ms: i64, is_dir: bool, is_symlink: boo
     return std.fmt.bufPrint(buf, "{d}.{d} {s} · {d:0>4}-{d:0>2}-{d:0>2}", .{ val / 10, val % 10, units[ui], dt.year, dt.month, dt.day }) catch "";
 }
 
-fn computeFlags(name: []const u8, st: platform.PosixStat, follow_dir: bool, kind: std.fs.File.Kind, uid: u32) u32 {
+fn computeFlags(name: []const u8, st: platform.PosixStat, follow_dir: bool, kind: std.Io.File.Kind, uid: u32) u32 {
     var flags: u32 = 0;
     if (st.is_dir or follow_dir or kind == .directory) flags |= proto.EntryFlags.IS_DIR;
     if (st.is_symlink or kind == .sym_link) flags |= proto.EntryFlags.IS_SYMLINK;
@@ -93,8 +93,9 @@ pub fn sortSnapshot(
     if (snap_bytes.len < @sizeOf(proto.SnapshotHeader)) return error.ERR_INVALID_ARG;
     const hdr = std.mem.bytesToValue(proto.SnapshotHeader, snap_bytes[0..@sizeOf(proto.SnapshotHeader)]);
     const n: usize = hdr.count;
-    var sf = std.heap.stackFallback(4096, backing_alloc);
-    var arena = std.heap.ArenaAllocator.init(sf.get());
+    var sf_buf: [4096]u8 = undefined;
+    var sf = std.heap.BufferFirstAllocator.init(&sf_buf, backing_alloc);
+    var arena = std.heap.ArenaAllocator.init(sf.allocator());
     defer arena.deinit();
     const alloc = arena.allocator();
     const items = alloc.alloc(radix.SortItem, n) catch return error.ERR_NOSPC;
@@ -129,20 +130,21 @@ pub fn sortSnapshot(
 pub fn listDir(out_buf: []u8, backing_alloc: std.mem.Allocator, parent_id: u64, sort_mode: u32, filter_flags: u32, path_bytes: []const u8, cancel_flag: ?*const std.atomic.Value(bool)) platform.CoreError!u32 {
     if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
     var dir = try platform.openDirRaw(path_bytes);
-    defer dir.close();
-    var sf = std.heap.stackFallback(4096, backing_alloc);
-    var arena = std.heap.ArenaAllocator.init(sf.get());
+    defer dir.close(platform.io);
+    var sf_buf: [4096]u8 = undefined;
+    var sf = std.heap.BufferFirstAllocator.init(&sf_buf, backing_alloc);
+    var arena = std.heap.ArenaAllocator.init(sf.allocator());
     defer arena.deinit();
     const alloc = arena.allocator();
 
-    var entries = std.ArrayListUnmanaged(EntryMeta){};
-    var name_blob = std.ArrayListUnmanaged(u8){};
-    var meta_blob = std.ArrayListUnmanaged(u8){};
+    var entries = std.ArrayListUnmanaged(EntryMeta).empty;
+    var name_blob = std.ArrayListUnmanaged(u8).empty;
+    var meta_blob = std.ArrayListUnmanaged(u8).empty;
 
     const uid = platform.currentUid();
     var iter = dir.iterate();
     var scanned: usize = 0;
-    while (iter.next() catch return error.ERR_IO) |entry| {
+    while (iter.next(platform.io) catch return error.ERR_IO) |entry| {
         if ((scanned & 255) == 0) {
             if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
         }
@@ -152,7 +154,7 @@ pub fn listDir(out_buf: []u8, backing_alloc: std.mem.Allocator, parent_id: u64, 
             continue;
         }
 
-        const st = platform.fstatAtRaw(dir.fd, entry.name, false) catch platform.PosixStat{
+        const st = platform.fstatAtRaw(dir.handle, entry.name, false) catch platform.PosixStat{
             .dev = 0,
             .size = 0,
             .mtime_ms = 0,
@@ -163,7 +165,7 @@ pub fn listDir(out_buf: []u8, backing_alloc: std.mem.Allocator, parent_id: u64, 
         };
         var target_is_dir = st.is_dir;
         if (st.is_symlink) {
-            if (platform.fstatAtRaw(dir.fd, entry.name, true)) |target_st| {
+            if (platform.fstatAtRaw(dir.handle, entry.name, true)) |target_st| {
                 target_is_dir = target_st.is_dir;
             } else |_| {}
         }

@@ -5,8 +5,8 @@ const OracleSpan = struct { start: u32, end: u32, style: u8, href: []const u8 };
 const OracleBlock = struct { kind: hp.BlockKind, text: []const u8, spans: []const OracleSpan };
 
 const DecodedDoc = struct {
-    blocks: std.ArrayList(OracleBlock),
-    spans_mem: std.ArrayList(OracleSpan),
+    blocks: std.array_list.Managed(OracleBlock),
+    spans_mem: std.array_list.Managed(OracleSpan),
     flags: u32,
     title: []const u8,
 };
@@ -22,8 +22,8 @@ fn decodeWire(alloc: std.mem.Allocator, buf: []const u8) !DecodedDoc {
     pos += tlen;
 
     var doc = DecodedDoc{
-        .blocks = std.ArrayList(OracleBlock).init(alloc),
-        .spans_mem = std.ArrayList(OracleSpan).init(alloc),
+        .blocks = .init(alloc),
+        .spans_mem = .init(alloc),
         .flags = flags,
         .title = title,
     };
@@ -59,7 +59,7 @@ fn decodeWire(alloc: std.mem.Allocator, buf: []const u8) !DecodedDoc {
 
 /// Naive independent oracle stripping tags/scripts/styles for plain-text equivalence checks.
 fn naiveStripTextOracle(alloc: std.mem.Allocator, html: []const u8) ![]u8 {
-    var out = std.ArrayList(u8).init(alloc);
+    var out: std.array_list.Managed(u8) = .init(alloc);
     var i: usize = 0;
     var in_ign = false;
     var ign_end: []const u8 = "";
@@ -99,7 +99,7 @@ fn naiveStripTextOracle(alloc: std.mem.Allocator, html: []const u8) ![]u8 {
             i += 1;
         }
     }
-    var norm = std.ArrayList(u8).init(alloc);
+    var norm: std.array_list.Managed(u8) = .init(alloc);
     var sp = false;
     for (out.items) |c| {
         if (c == ' ' or c == '\n' or c == '\r' or c == '\t') {
@@ -164,7 +164,7 @@ test "inv:HTML-001 html_parse matches oracle, preserves structure, spans, and en
     defer d2.spans_mem.deinit();
     const oracle = try naiveStripTextOracle(alloc, simple);
     defer alloc.free(oracle);
-    var joined = std.ArrayList(u8).init(alloc);
+    var joined: std.array_list.Managed(u8) = .init(alloc);
     defer joined.deinit();
     for (d2.blocks.items, 0..) |blk, idx| {
         if (idx > 0) try joined.append(' ');

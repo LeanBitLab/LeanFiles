@@ -111,9 +111,9 @@ pub fn parseCursor(
     defer arena.deinit();
     const alloc = arena.allocator();
 
-    var entries = std.ArrayListUnmanaged(SafEntry){};
-    var name_blob = std.ArrayListUnmanaged(u8){};
-    var meta_blob = std.ArrayListUnmanaged(u8){};
+    var entries = std.ArrayListUnmanaged(SafEntry).empty;
+    var name_blob = std.ArrayListUnmanaged(u8).empty;
+    var meta_blob = std.ArrayListUnmanaged(u8).empty;
 
     var offset: usize = HEADER_BYTES;
     var total_docid_bytes: usize = 0;

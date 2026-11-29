@@ -1,4 +1,7 @@
 const std = @import("std");
+pub const std_options_debug_threaded_io: ?*std.Io.Threaded = null;
+pub const std_options_debug_io: std.Io = @import("platform/io.zig").io;
+pub const panic = std.debug.FullPanic(@import("platform/io.zig").abortPanic);
 const builtin = @import("builtin");
 pub const proto = @import("generated/proto.zig");
 pub const algo = @import("algo/radix_sort.zig");
@@ -59,9 +62,9 @@ test "inv:BR-001 multi-producer MPSC ring, echo < 20 us, and list_dir bridge rou
     const resp = try alloc.alloc(u8, proto.RESP_REGION_BYTES);
     defer alloc.free(resp);
 
-    const fds = try std.posix.pipe2(.{ .NONBLOCK = true });
-    defer std.posix.close(fds[0]);
-    defer std.posix.close(fds[1]);
+    const fds = try platform.sys.pipeNonBlocking();
+    defer platform.sys.close(fds[0]);
+    defer platform.sys.close(fds[1]);
 
     var state = try ring.BridgeState.init(req, resp, fds[1]);
     defer state.deinit();
@@ -71,7 +74,7 @@ test "inv:BR-001 multi-producer MPSC ring, echo < 20 us, and list_dir bridge rou
     std.mem.writeInt(u32, req[0..4], @intFromEnum(proto.OpCode.echo), .little);
     @memcpy(req[16 .. 16 + msg.len], msg);
     const iters: u64 = 1000;
-    const start_ns = std.time.nanoTimestamp();
+    const start_ns = platform.sys.nanoTimestamp();
     var i: u64 = 0;
     while (i < iters) : (i += 1) {
         const rid = state.submit(16 + msg.len);
@@ -81,7 +84,7 @@ test "inv:BR-001 multi-producer MPSC ring, echo < 20 us, and list_dir bridge rou
         try std.testing.expectEqualSlices(u8, msg, resp[entry.offset .. entry.offset + entry.len]);
         state.release(@intCast(rid));
     }
-    try std.testing.expect(@divTrunc(std.time.nanoTimestamp() - start_ns, @as(i128, iters)) < 20_000);
+    try std.testing.expect(@divTrunc(platform.sys.nanoTimestamp() - start_ns, @as(i128, iters)) < 20_000);
 
     // 2. Backpressure: filling all 64 slots triggers ERR_RING_FULL.
     var ids: [ring.RING_SLOTS]u64 = undefined;
@@ -97,10 +100,10 @@ test "inv:BR-001 multi-producer MPSC ring, echo < 20 us, and list_dir bridge rou
     // 3. list_dir + sort_dir round-trip via BridgeState into RespRegion snapshot arena.
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.writeFile(.{ .sub_path = "z_last.txt", .data = "hello" });
-    try tmp.dir.writeFile(.{ .sub_path = "a_first.txt", .data = "hello world!!" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "z_last.txt", .data = "hello" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "a_first.txt", .data = "hello world!!" });
     var path_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const abs_path = try tmp.dir.realpath(".", &path_buf);
+    const abs_path = path_buf[0..try tmp.dir.realPathFile(std.testing.io, ".", &path_buf)];
     std.mem.writeInt(u32, req[0..4], @intFromEnum(proto.OpCode.list_dir), .little);
     std.mem.writeInt(u64, req[16..24], 99, .little);
     std.mem.writeInt(u32, req[24..28], 1, .little);
@@ -144,7 +147,7 @@ test "inv:FS-001..006 mutation opcodes bridge round-trip" {
     defer tmp.cleanup();
 
     var b_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const base = try tmp.dir.realpath(".", &b_buf);
+    const base = b_buf[0..try tmp.dir.realPathFile(std.testing.io, ".", &b_buf)];
 
     var d_buf: [std.fs.max_path_bytes]u8 = undefined;
     const dir_path = try std.fmt.bufPrint(&d_buf, "{s}/bridge_dir", .{base});
@@ -159,7 +162,7 @@ test "inv:FS-001..006 mutation opcodes bridge round-trip" {
     state.release(@intCast(mk_rid));
 
     // 2. transfer (copy) via opcode 9
-    try tmp.dir.writeFile(.{ .sub_path = "bridge_dir/src.txt", .data = "bridge transfer content" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "bridge_dir/src.txt", .data = "bridge transfer content" });
     var s_buf: [std.fs.max_path_bytes]u8 = undefined;
     const src_p = try std.fmt.bufPrint(&s_buf, "{s}/bridge_dir/src.txt", .{base});
     var dst_buf: [std.fs.max_path_bytes]u8 = undefined;
@@ -229,12 +232,12 @@ test "inv:FS-001, inv:BR-003 search opcode bridge round-trip" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    try tmp.dir.makePath("dir1/nested");
-    try tmp.dir.writeFile(.{ .sub_path = "dir1/nested/report_2026.txt", .data = "data" });
-    try tmp.dir.writeFile(.{ .sub_path = "dir1/nested/photo.png", .data = "image" });
+    try tmp.dir.createDirPath(std.testing.io, "dir1/nested");
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "dir1/nested/report_2026.txt", .data = "data" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "dir1/nested/photo.png", .data = "image" });
 
     var p_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const abs = try tmp.dir.realpath(".", &p_buf);
+    const abs = p_buf[0..try tmp.dir.realPathFile(std.testing.io, ".", &p_buf)];
 
     std.mem.writeInt(u32, req[0..4], @intFromEnum(proto.OpCode.search), .little);
     std.mem.writeInt(u32, req[16..20], @intCast(abs.len), .little);
@@ -278,7 +281,6 @@ test "inv:BR-001 multi-thread concurrent producers into MPSC ring" {
     for (threads) |t| t.join();
     try std.testing.expectEqual(@as(u32, 48), @atomicLoad(u32, &state.header.ring_tail, .acquire));
 }
-
 test "inv:BR-001 nativeInit asserts SnapshotHeader version and size" {
     var mock_fns = std.mem.zeroes(jni.c.JNINativeInterface);
     var mock_env_ptr: *const jni.c.JNINativeInterface = &mock_fns;

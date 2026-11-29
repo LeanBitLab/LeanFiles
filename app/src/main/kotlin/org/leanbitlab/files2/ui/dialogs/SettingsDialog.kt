@@ -219,7 +219,7 @@ private fun AboutSettingsContent() {
                 style = PaperInkType.body.copy(color = colors.ink),
             )
             BasicText(
-                "Native Zig core (v0.14.1) with 16 KB ELF alignment, SQLite WAL metadata, memory-mapped trigram search, and zero network access.",
+                "Native Zig core (v0.17.1) with 16 KB ELF alignment, SQLite WAL metadata, memory-mapped trigram search, and zero network access.",
                 style = PaperInkType.meta.copy(color = colors.inkMuted),
             )
         }

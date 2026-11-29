@@ -12,7 +12,7 @@ fn run(pattern: []const u8, text: []const u8, search: bool) Error!usize {
     if (m == 0) return if (search) 0 else text.len;
     if (m > max_pattern) return Error.PatternTooLong;
 
-    var peq = [_]u64{0} ** 256; // 2 KiB stack, never heap
+    var peq = @as([256]u64, @splat(0)); // 2 KiB stack, never heap
     for (pattern, 0..) |c, i| peq[c] |= @as(u64, 1) << @intCast(i);
 
     const top = @as(u64, 1) << @intCast(m - 1);
@@ -80,10 +80,10 @@ test "myers anchor vectors" {
     try T.expectEqual(@as(usize, 3), try distance("abc", ""));
     try T.expectEqual(@as(usize, 3), try distance("", "abc"));
     try T.expectEqual(@as(usize, 0), try bestSubstring("", "abc"));
-    const a64 = "a" ** 64;
+    const a64 = &@as([64]u8, @splat('a'));
     try T.expectEqual(@as(usize, 0), try distance(a64, a64));
-    try T.expectEqual(@as(usize, 64), try distance(a64, "b" ** 64));
-    try T.expectError(Error.PatternTooLong, distance("a" ** 65, "x"));
+    try T.expectEqual(@as(usize, 64), try distance(a64, &@as([64]u8, @splat('b'))));
+    try T.expectError(Error.PatternTooLong, distance(&@as([65]u8, @splat('a')), "x"));
 }
 
 test "myers differential vs DP oracle" {

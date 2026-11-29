@@ -2,7 +2,7 @@
     .name = .leanfiles2,
     .version = "0.1.0",
     .fingerprint = 0x40cb1c40e2db0a01,
-    .minimum_zig_version = "0.14.1",
+    .minimum_zig_version = "0.17.1",
     .dependencies = .{},
     .paths = .{
         "build.zig",
