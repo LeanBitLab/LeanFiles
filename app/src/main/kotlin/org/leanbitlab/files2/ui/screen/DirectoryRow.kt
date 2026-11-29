@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -142,19 +143,21 @@ fun DirectoryTile(
     val textTint = if (isSelected) selPal.text else colors.ink
     val metaTint = if (isSelected) selPal.text.copy(alpha = 0.72f) else colors.inkMuted
     val isMedia = !item.isDir && (item.category == FileCategory.IMAGES || item.category == FileCategory.VIDEO) && itemPath.isNotEmpty()
-    var thumbnail by remember(itemPath) { mutableStateOf(if (isMedia) ThumbnailCache.get(itemPath) else null) }
+    // Covers the widest usual tile side, so wide and tall images stay sharp after cropping.
+    val thumbPx = with(LocalDensity.current) { 96.dp.roundToPx() }
+    val thumbKey = ThumbnailCache.key(itemPath, item.stamp, thumbPx)
+    var thumbnail by remember(thumbKey) { mutableStateOf(if (isMedia) ThumbnailCache.get(thumbKey) else null) }
     val context = LocalContext.current
 
     if (isMedia && thumbnail == null) {
-        LaunchedEffect(itemPath) {
-            val bmp = ThumbnailCache.loadThumbnail(
+        LaunchedEffect(thumbKey) {
+            thumbnail = ThumbnailCache.loadThumbnail(
                 context = context,
                 path = itemPath,
                 isVideo = item.category == FileCategory.VIDEO,
+                targetPx = thumbPx,
+                stamp = item.stamp,
             )
-            if (bmp != null) {
-                thumbnail = bmp
-            }
         }
     }
 

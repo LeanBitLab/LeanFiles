@@ -55,6 +55,8 @@ data class DecodedRow(
     val isSymlink: Boolean,
     val isHidden: Boolean,
     val category: FileCategory = FileCategory.OTHER,
+    /** Size and modification time: changes when the file's content is replaced. */
+    val stamp: String = "",
 )
 
 sealed interface ActiveDialog {

@@ -7,16 +7,27 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.util.LruCache
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import kotlin.math.max
+import kotlin.math.roundToInt
 
+@OptIn(ExperimentalCoroutinesApi::class)
 object ThumbnailCache {
     // 16 MB memory cap
     private const val MAX_CACHE_BYTES = 16 * 1024 * 1024
     private const val TARGET_SIZE_PX = 192
+    private const val MAX_ASPECT = 3
 
     private val cache = object : LruCache<String, Bitmap>(MAX_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int {
@@ -24,28 +35,65 @@ object ThumbnailCache {
         }
     }
 
-    fun get(path: String): Bitmap? = synchronized(cache) {
-        cache.get(path)
+    private const val MAX_PARALLEL_LOADS = 3
+    private const val MAX_FAILURES = 500
+    private const val DISK_DIR = "thumbnails"
+
+    /** Waiters are suspended, so a tile that leaves the screen cancels before doing any work. */
+    private val loadPermits = Semaphore(MAX_PARALLEL_LOADS)
+    private val failures = LruCache<String, Boolean>(MAX_FAILURES)
+    private var disk: ThumbnailDiskCache? = null
+
+    /** Saving runs on its own thread, so it neither delays a tile nor holds a load permit. */
+    private val saveJob = SupervisorJob()
+    private val saveScope = CoroutineScope(saveJob + Dispatchers.IO.limitedParallelism(1))
+
+    internal suspend fun awaitSaves() = saveJob.children.toList().joinAll()
+
+    /** [stamp] changes with the file's size or modification time, so a replaced file misses. */
+    fun key(path: String, stamp: String, targetPx: Int = TARGET_SIZE_PX): String = "$path|$stamp|$targetPx"
+
+    fun get(key: String): Bitmap? = synchronized(cache) {
+        cache.get(key)
     }
 
-    fun put(path: String, bitmap: Bitmap) = synchronized(cache) {
-        cache.put(path, bitmap)
+    fun put(key: String, bitmap: Bitmap) = synchronized(cache) {
+        cache.put(key, bitmap)
     }
 
-    fun clear() = synchronized(cache) {
-        cache.evictAll()
+    /** Clears memory and remembered failures; saved thumbnails stay on disk. */
+    fun clear() {
+        synchronized(cache) { cache.evictAll() }
+        failures.evictAll()
     }
 
+    private fun diskFor(context: Context): ThumbnailDiskCache = synchronized(cache) {
+        disk ?: ThumbnailDiskCache(File(context.applicationContext.cacheDir, DISK_DIR)).also { disk = it }
+    }
+
+    /** [targetPx] is the length the thumbnail's shorter side should cover. */
     suspend fun loadThumbnail(
         context: Context,
         path: String,
         isVideo: Boolean,
         targetPx: Int = TARGET_SIZE_PX,
+        stamp: String = "",
     ): Bitmap? = withContext(Dispatchers.IO) {
-        val cached = get(path)
-        if (cached != null) return@withContext cached
+        val key = key(path, stamp, targetPx)
+        get(key) ?: if (failures.get(key) != null) {
+            null
+        } else {
+            loadPermits.withPermit {
+                ensureActive()
+                get(key) ?: loadUncached(context, key, path, isVideo, targetPx)
+            }
+        }
+    }
 
-        val bitmap = try {
+    private fun loadUncached(context: Context, key: String, path: String, isVideo: Boolean, targetPx: Int): Bitmap? {
+        val store = diskFor(context)
+        val saved = store.read(key)
+        val bitmap = saved ?: try {
             if (isVideo) {
                 decodeVideoThumbnail(context, path, targetPx)
             } else {
@@ -54,12 +102,30 @@ object ThumbnailCache {
         } catch (_: Throwable) {
             null
         }
-
-        if (bitmap != null) {
-            put(path, bitmap)
+        if (bitmap == null) {
+            failures.put(key, true)
+            return null
         }
-        bitmap
+        put(key, bitmap)
+        if (saved == null) saveScope.launch { store.write(key, bitmap) }
+        return bitmap
     }
+
+    /** Downscales until the shorter side matches [targetPx]; very wide images are capped on the long side. */
+    private fun fitToTarget(source: Bitmap, targetPx: Int): Bitmap {
+        val scale = coverScale(source.width, source.height, targetPx)
+        if (scale >= 1f) return source
+        val width = (source.width * scale).roundToInt().coerceAtLeast(1)
+        val height = (source.height * scale).roundToInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(source, width, height, true)
+        if (scaled != source) source.recycle()
+        return scaled
+    }
+
+    private fun coverScale(width: Int, height: Int, targetPx: Int): Float = minOf(
+        targetPx.toFloat() / minOf(width, height),
+        (targetPx * MAX_ASPECT).toFloat() / max(width, height),
+    )
 
     private fun decodeImageThumbnail(context: Context, path: String, targetPx: Int): Bitmap? {
         val isSaf = path.startsWith("saf:")
@@ -77,10 +143,10 @@ object ThumbnailCache {
         }
         if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
 
-        // Calculate inSampleSize
-        val maxDim = max(boundsOpts.outWidth, boundsOpts.outHeight)
+        // Largest power of two that still leaves at least the target size
+        val scale = coverScale(boundsOpts.outWidth, boundsOpts.outHeight, targetPx)
         var sampleSize = 1
-        while (maxDim / (sampleSize * 2) >= targetPx) {
+        while (sampleSize * 2 * scale <= 1f) {
             sampleSize *= 2
         }
 
@@ -95,17 +161,7 @@ object ThumbnailCache {
         } else {
             BitmapFactory.decodeFile(path, decodeOpts)
         }
-        if (decoded != null && (decoded.width > targetPx * 2 || decoded.height > targetPx * 2)) {
-            val scale = (targetPx * 2).toFloat() / max(decoded.width, decoded.height)
-            val sw = (decoded.width * scale).toInt().coerceAtLeast(1)
-            val sh = (decoded.height * scale).toInt().coerceAtLeast(1)
-            val scaled = Bitmap.createScaledBitmap(decoded, sw, sh, true)
-            if (scaled != decoded) {
-                decoded.recycle()
-                return scaled
-            }
-        }
-        return decoded
+        return decoded?.let { fitToTarget(it, targetPx) }
     }
 
     private fun decodeVideoThumbnail(context: Context, path: String, targetPx: Int): Bitmap? {
@@ -119,19 +175,13 @@ object ThumbnailCache {
             } else {
                 retriever.setDataSource(path)
             }
+            val box = targetPx * MAX_ASPECT
             val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                retriever.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, targetPx, targetPx)
+                retriever.getScaledFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, box, box)
             } else {
                 retriever.getFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             }
-            if (frame != null && (frame.width > targetPx || frame.height > targetPx)) {
-                val scale = targetPx.toFloat() / max(frame.width, frame.height)
-                val scaledW = (frame.width * scale).toInt().coerceAtLeast(1)
-                val scaledH = (frame.height * scale).toInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(frame, scaledW, scaledH, true)
-            } else {
-                frame
-            }
+            frame?.let { fitToTarget(it, targetPx) }
         } catch (_: Throwable) {
             null
         } finally {

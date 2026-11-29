@@ -82,9 +82,74 @@ class ThumbnailCacheTest {
         assertTrue(thumb.height <= 300)
 
         // Verify it was placed in cache
-        val fromCache = ThumbnailCache.get(testImageFile.absolutePath)
+        val fromCache = ThumbnailCache.get(ThumbnailCache.key(testImageFile.absolutePath, "", 192))
         assertNotNull(fromCache)
         assertEquals(thumb, fromCache)
+    }
+
+    @Test
+    fun loadThumbnail_shorterSideCoversTarget() = runBlocking {
+        val wide = pngFile("wide.png", 1600, 800)
+        val thumb = ThumbnailCache.loadThumbnail(context, wide.absolutePath, isVideo = false, targetPx = 100)
+        assertEquals(200, thumb?.width)
+        assertEquals(100, thumb?.height)
+    }
+
+    @Test
+    fun loadThumbnail_panoramaIsCappedOnLongSide() = runBlocking {
+        val panorama = pngFile("panorama.png", 2000, 100)
+        val thumb = ThumbnailCache.loadThumbnail(context, panorama.absolutePath, isVideo = false, targetPx = 100)
+        assertEquals(300, thumb?.width)
+    }
+
+    @Test
+    fun loadThumbnail_savedCopySurvivesMemoryClear() = runBlocking {
+        val image = pngFile("saved.png", 400, 400)
+        val path = image.absolutePath
+        assertNotNull(ThumbnailCache.loadThumbnail(context, path, isVideo = false, stamp = "disk-a"))
+        ThumbnailCache.awaitSaves()
+        ThumbnailCache.clear()
+        image.delete()
+
+        assertNotNull(ThumbnailCache.loadThumbnail(context, path, isVideo = false, stamp = "disk-a"))
+        assertNull(ThumbnailCache.loadThumbnail(context, path, isVideo = false, stamp = "disk-b"))
+    }
+
+    @Test
+    fun loadThumbnail_failureIsRememberedUntilStampChanges() = runBlocking {
+        val file = File(tempDir, "later.png").apply { delete() }
+        assertNull(ThumbnailCache.loadThumbnail(context, file.absolutePath, isVideo = false, stamp = "fail-a"))
+        pngFile("later.png", 200, 200)
+
+        assertNull(ThumbnailCache.loadThumbnail(context, file.absolutePath, isVideo = false, stamp = "fail-a"))
+        assertNotNull(ThumbnailCache.loadThumbnail(context, file.absolutePath, isVideo = false, stamp = "fail-b"))
+    }
+
+    @Test
+    fun diskCache_removesLeastRecentlyUsedWhenOverCap() {
+        val dir = File(tempDir, "disk")
+        val bmp = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        val probe = ThumbnailDiskCache(dir)
+        probe.write("probe", bmp)
+        val entryBytes = dir.listFiles().orEmpty().sumOf { it.length() }
+        dir.deleteRecursively()
+
+        val store = ThumbnailDiskCache(dir, maxBytes = entryBytes * 5 / 2)
+        store.write("old", bmp)
+        dir.listFiles().orEmpty().forEach { it.setLastModified(1_000L) }
+        store.write("mid", bmp)
+        store.write("new", bmp)
+
+        assertNull(store.read("old"))
+        assertNotNull(store.read("new"))
+        assertTrue(dir.listFiles().orEmpty().sumOf { it.length() } <= entryBytes * 5 / 2)
+    }
+
+    private fun pngFile(name: String, width: Int, height: Int): File {
+        val file = File(tempDir, name)
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return file
     }
 
     @Test

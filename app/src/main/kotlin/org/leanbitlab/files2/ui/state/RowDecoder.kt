@@ -18,6 +18,7 @@ object RowDecoder {
             isSymlink = (flags and EntryFlag.IS_SYMLINK) != 0,
             isHidden = (flags and EntryFlag.IS_HIDDEN) != 0,
             category = if (isDir) FileCategory.OTHER else FileCategory.of(name),
+            stamp = "${snap.size(row)}:${snap.mtimeMs(row)}",
         )
     }
 
