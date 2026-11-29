@@ -19,11 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -53,23 +49,6 @@ private val SORT_FIELDS = listOf(
 )
 private val MenuShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
 
-private fun Modifier.menuTopSideBorder(color: Color): Modifier = drawBehind {
-    val stroke = 1.dp.toPx()
-    val half = stroke / 2f
-    val r = 12.dp.toPx()
-    val w = size.width
-    val h = size.height
-    val path = Path().apply {
-        moveTo(half, h)
-        lineTo(half, r)
-        arcTo(Rect(half, half, 2 * r - half, 2 * r - half), 180f, 90f, false)
-        lineTo(w - r, half)
-        arcTo(Rect(w - 2 * r + half, half, w - half, 2 * r - half), 270f, 90f, false)
-        lineTo(w - half, h)
-    }
-    drawPath(path, color = color, style = Stroke(width = stroke))
-}
-
 @Composable
 internal fun ViewModeMenu(
     current: ViewMode,
@@ -83,7 +62,6 @@ internal fun ViewModeMenu(
             .width(192.dp)
             .clip(MenuShape)
             .background(colors.surface)
-            .menuTopSideBorder(colors.hairline)
             .padding(vertical = 4.dp),
     ) {
         BasicText(
@@ -121,7 +99,6 @@ internal fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Uni
             .width(192.dp)
             .clip(MenuShape)
             .background(colors.surface)
-            .menuTopSideBorder(colors.hairline)
             .padding(vertical = 4.dp),
     ) {
         Row(

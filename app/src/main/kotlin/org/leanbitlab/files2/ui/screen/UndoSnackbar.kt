@@ -1,7 +1,6 @@
 package org.leanbitlab.files2.ui.screen
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +36,6 @@ fun UndoSnackbar(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .background(pal.bg, PaperInkShapes.chip)
-            .border(1.dp, pal.border, PaperInkShapes.chip)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(
@@ -81,7 +79,6 @@ fun NoticeSnackbar(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .background(colors.surfaceRaised, PaperInkShapes.chip)
-            .border(1.dp, colors.hairline, PaperInkShapes.chip)
             .clickable(role = Role.Button, onClick = onDismiss)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {

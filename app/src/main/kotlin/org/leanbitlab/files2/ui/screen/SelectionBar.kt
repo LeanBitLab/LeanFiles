@@ -1,7 +1,6 @@
 package org.leanbitlab.files2.ui.screen
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -153,7 +152,6 @@ fun PillButton(label: String, filled: Boolean = false, destructive: Boolean = fa
     val mod = if (pal != null) {
         Modifier
             .background(pal.bg, PaperInkShapes.pill)
-            .border(1.dp, pal.border, PaperInkShapes.pill)
     } else {
         Modifier.background(colors.surfaceRaised, PaperInkShapes.pill)
     }

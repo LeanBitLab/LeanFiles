@@ -1,7 +1,6 @@
 package org.leanbitlab.files2.ui.screen
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -159,7 +158,6 @@ fun InkButton(label: String, filled: Boolean = true, onClick: () -> Unit) {
     val mod = if (filled) {
         Modifier
             .background(pal.bg, PaperInkShapes.button)
-            .border(1.dp, pal.border, PaperInkShapes.button)
     } else {
         Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     }
