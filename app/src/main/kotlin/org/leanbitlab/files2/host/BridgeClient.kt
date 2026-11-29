@@ -127,6 +127,12 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
         submit(OpCode.ARCHIVE_LIST, 0) { it.putInt(0); it.putInt(pathBytes.size); it.put(pathBytes) }
             .let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
 
+    override suspend fun parseHtml(input: ByteArray, isRawBytes: Boolean, isDocx: Boolean): Pair<Int, ByteArray?> {
+        val mode = (if (isDocx) 2 else 0) + (if (isRawBytes) 1 else 0)
+        return submit(OpCode.PARSE_HTML, 0) { it.putInt(mode); it.put(input) }
+            .let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
+    }
+
     override suspend fun archiveExtract(
         archiveBytes: ByteArray,
         destDirBytes: ByteArray,

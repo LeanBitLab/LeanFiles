@@ -4,7 +4,7 @@ const platform = @import("../platform/probe.zig");
 const posix = @import("../vfs/posix.zig");
 const vfs_ops = @import("../vfs/ops.zig");
 const search = @import("../index/search.zig");
-const host = @import("host.zig");
+const host = @import("host.zig"); const html_op = @import("html_op.zig");
 
 pub const RING_SLOTS = proto.RING_SLOTS;
 pub const HEADER_RESERVE_BYTES: usize = 4096;
@@ -88,6 +88,7 @@ pub const BridgeState = struct {
             @intFromEnum(proto.OpCode.list_dir) => return self.handleListDir(slot, req_id, payload),
             @intFromEnum(proto.OpCode.sort_dir) => return self.handleSortDir(slot, req_id, payload),
             @intFromEnum(proto.OpCode.search) => return self.handleSearch(slot, req_id, payload),
+            @intFromEnum(proto.OpCode.parse_html) => return html_op.handle(self, slot, req_id, payload),
             @intFromEnum(proto.OpCode.cancel) => {
                 var status: i32 = @intFromEnum(proto.ErrorCode.ERR_NOENT);
                 if (payload.len >= 8) {

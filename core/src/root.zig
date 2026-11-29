@@ -36,6 +36,10 @@ test {
     _ = @import("algo/prefetch.zig"); _ = @import("algo/smith.zig");
     _ = @import("algo/pdf_inspect.zig");
     _ = @import("algo/audio_inspect.zig");
+    _ = @import("algo/html_parse.zig");
+    _ = @import("algo/html_parse_test.zig");
+    _ = @import("algo/docx_parse.zig");
+    _ = @import("algo/docx_parse_test.zig");
 }
 
 test "bridge module and proto contracts compile" {

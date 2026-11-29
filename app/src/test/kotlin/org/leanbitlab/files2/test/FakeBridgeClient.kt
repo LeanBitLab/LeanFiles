@@ -36,5 +36,6 @@ open class FakeBridgeClient : FileBridge {
         items: List<ByteArray>,
         onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
     ): Pair<Int, Long> = Errors.OK to 0L
+    open override suspend fun parseHtml(input: ByteArray, isRawBytes: Boolean, isDocx: Boolean): Pair<Int, ByteArray?> = Errors.OK to null
     open override fun close() {}
 }

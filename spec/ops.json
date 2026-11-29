@@ -12,7 +12,9 @@
     "BR-003",
     "SEC-001",
     "SEC-002",
-    "ARC-001"
+    "ARC-001",
+    "HTML-001",
+    "DOCX-001"
   ],
   "ops": [
     {
@@ -166,6 +168,15 @@
       "result": "u64 final_bytes",
       "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_NOSPC", "ERR_CANCELLED", "ERR_IO", "ERR_UNSUPPORTED"],
       "invariants": ["ARC-001", "BR-001"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.parse_html",
+      "opcode": 18,
+      "args": "u32 flags, bytes path_or_doc_bytes",
+      "result": "HtmlDocHeader + blocks + utf8 text",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_NOSPC", "ERR_SYMLINK_LOOP", "ERR_IO"],
+      "invariants": ["FS-001", "BR-001", "HTML-001", "DOCX-001"],
       "cancel_ms_max": 50
     }
   ]

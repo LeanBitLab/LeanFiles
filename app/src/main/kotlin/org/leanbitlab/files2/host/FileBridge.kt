@@ -31,4 +31,5 @@ interface FileBridge : AutoCloseable {
         items: List<ByteArray>,
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)? = null,
     ): Pair<Int, Long>
+    suspend fun parseHtml(input: ByteArray, isRawBytes: Boolean = false, isDocx: Boolean = false): Pair<Int, ByteArray?>
 }
