@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.ui.icons.ArchiveIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.CopyIcon
@@ -29,6 +30,8 @@ import org.leanbitlab.files2.ui.icons.InfoIcon
 import org.leanbitlab.files2.ui.icons.MoveIcon
 import org.leanbitlab.files2.ui.icons.RenameIcon
 import org.leanbitlab.files2.ui.icons.SelectAllIcon
+import org.leanbitlab.files2.ui.icons.ShareIcon
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -43,6 +46,8 @@ fun SelectionActionBar(
     onMove: () -> Unit,
     onDelete: () -> Unit,
     onInfo: () -> Unit = {},
+    onShare: () -> Unit = {},
+    canShare: Boolean = false,
     onArchive: () -> Unit = {},
     toOtherPane: Boolean = false,
     isTrash: Boolean = false,
@@ -68,18 +73,38 @@ fun SelectionActionBar(
             when {
                 isTrash -> {
                     PillButton(label = "RESTORE", filled = true, onClick = onRestoreSelected)
-                    PillButton(label = "PURGE", onClick = onPurgeSelected)
+                    PillButton(label = "PURGE", destructive = true, onClick = onPurgeSelected)
                 }
                 isArchive -> {
                     PillButton(label = "EXTRACT", filled = true, onClick = onExtractSelected)
                 }
                 else -> {
-                    if (selectedCount == 1) IconAction(label = "Info", onClick = onInfo) { InfoIcon(tint = it) }
-                    IconAction(label = "Rename", onClick = onRename) { RenameIcon(tint = it) }
-                    IconAction(label = if (toOtherPane) "Copy to other pane" else "Copy", onClick = onCopy) { CopyIcon(tint = it) }
-                    IconAction(label = if (toOtherPane) "Move to other pane" else "Cut", onClick = onMove) { MoveIcon(tint = it) }
-                    IconAction(label = "Archive", onClick = onArchive) { ArchiveIcon(tint = it) }
-                    IconAction(label = "Delete", onClick = onDelete) { DeleteIcon(tint = it) }
+                    val infoTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, colors.isDark), colors.isDark)
+                    val shareTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.APPS, colors.isDark), colors.isDark)
+                    val renameTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.CODE, colors.isDark), colors.isDark)
+                    val copyTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.IMAGES, colors.isDark), colors.isDark)
+                    val moveTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.AUDIO, colors.isDark), colors.isDark)
+                    val arcTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.ARCHIVES, colors.isDark), colors.isDark)
+                    val delTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.VIDEO, colors.isDark), colors.isDark)
+                    if (selectedCount == 1) {
+                        IconAction(label = "Info", contentColor = infoTint, onClick = onInfo) { InfoIcon(tint = it) }
+                    }
+                    if (canShare) {
+                        IconAction(label = "Share", contentColor = shareTint, onClick = onShare) { ShareIcon(tint = it) }
+                    }
+                    IconAction(label = "Rename", contentColor = renameTint, onClick = onRename) { RenameIcon(tint = it) }
+                    IconAction(
+                        label = if (toOtherPane) "Copy to other pane" else "Copy",
+                        contentColor = copyTint,
+                        onClick = onCopy,
+                    ) { CopyIcon(tint = it) }
+                    IconAction(
+                        label = if (toOtherPane) "Move to other pane" else "Cut",
+                        contentColor = moveTint,
+                        onClick = onMove,
+                    ) { MoveIcon(tint = it) }
+                    IconAction(label = "Archive", contentColor = arcTint, onClick = onArchive) { ArchiveIcon(tint = it) }
+                    IconAction(label = "Delete", contentColor = delTint, onClick = onDelete) { DeleteIcon(tint = it) }
                 }
             }
         }
@@ -118,12 +143,19 @@ fun ClipboardActionBar(
 }
 
 @Composable
-fun PillButton(label: String, filled: Boolean = false, onClick: () -> Unit) {
+fun PillButton(label: String, filled: Boolean = false, destructive: Boolean = false, onClick: () -> Unit) {
     val colors = LocalPaperInkColors.current
-    val mod = if (filled) {
-        Modifier.background(colors.inverseBg, PaperInkShapes.pill)
+    val pal = when {
+        destructive -> FileCategoryColors.paletteFor(FileCategory.VIDEO, colors.isDark)
+        filled -> FileCategoryColors.uiAccentPalette(colors.isDark)
+        else -> null
+    }
+    val mod = if (pal != null) {
+        Modifier
+            .background(pal.bg, PaperInkShapes.pill)
+            .border(1.dp, pal.border, PaperInkShapes.pill)
     } else {
-        Modifier.background(colors.surface, PaperInkShapes.pill)
+        Modifier.background(colors.surfaceRaised, PaperInkShapes.pill)
     }
     Box(
         modifier = Modifier
@@ -136,7 +168,7 @@ fun PillButton(label: String, filled: Boolean = false, onClick: () -> Unit) {
     ) {
         BasicText(
             text = label,
-            style = PaperInkType.label.copy(color = if (filled) colors.inverseInk else colors.ink),
+            style = PaperInkType.label.copy(color = pal?.text ?: colors.ink),
         )
     }
 }

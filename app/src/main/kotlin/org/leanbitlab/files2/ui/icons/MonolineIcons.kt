@@ -83,13 +83,16 @@ fun UpIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
 fun SortIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
     Canvas(modifier = modifier.size(size)) {
         val sw = strokeWidthPx()
-        drawLine(tint, Offset(sx(4f), sy(7f)), Offset(sx(20f), sy(7f)), strokeWidth = sw)
-        drawLine(tint, Offset(sx(4f), sy(12f)), Offset(sx(15f), sy(12f)), strokeWidth = sw)
-        drawLine(tint, Offset(sx(4f), sy(17f)), Offset(sx(10f), sy(17f)), strokeWidth = sw)
+        drawLine(tint, Offset(sx(6.5f), sy(5f)), Offset(sx(6.5f), sy(19f)), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(tint, Offset(sx(3.5f), sy(16f)), Offset(sx(6.5f), sy(19f)), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(tint, Offset(sx(9.5f), sy(16f)), Offset(sx(6.5f), sy(19f)), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(tint, Offset(sx(12f), sy(7f)), Offset(sx(20.5f), sy(7f)), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(tint, Offset(sx(12f), sy(12f)), Offset(sx(18f), sy(12f)), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(tint, Offset(sx(12f), sy(17f)), Offset(sx(15.5f), sy(17f)), strokeWidth = sw, cap = StrokeCap.Square)
     }
 }
 
-/** View mode glyph: a 2x2 grid, or [lines] equal rows (3 list, 4 compact, 5 dense). */
+/** View mode glyph: a 2x2 grid, or [lines] bulleted rows (3 list, 4 compact, 5 dense). */
 @Composable
 fun ViewModeIcon(tint: Color, grid: Boolean, lines: Int, modifier: Modifier = Modifier, size: Dp = 20.dp) {
     Canvas(modifier = modifier.size(size)) {
@@ -100,7 +103,11 @@ fun ViewModeIcon(tint: Color, grid: Boolean, lines: Int, modifier: Modifier = Mo
             }
         } else {
             val step = 14f / (lines - 1).coerceAtLeast(1)
-            for (i in 0 until lines) drawLine(tint, Offset(sx(4f), sy(5f + i * step)), Offset(sx(20f), sy(5f + i * step)), strokeWidth = sw)
+            for (i in 0 until lines) {
+                val y = sy(5f + i * step)
+                drawLine(tint, Offset(sx(4f), y), Offset(sx(6f), y), strokeWidth = sw, cap = StrokeCap.Square)
+                drawLine(tint, Offset(sx(9.5f), y), Offset(sx(20f), y), strokeWidth = sw, cap = StrokeCap.Square)
+            }
         }
     }
 }

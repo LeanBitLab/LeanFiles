@@ -26,6 +26,8 @@ import org.leanbitlab.files2.generated.Capabilities
 import org.leanbitlab.files2.generated.StorageMode
 import org.leanbitlab.files2.host.AppShortcuts
 import org.leanbitlab.files2.host.BridgeClient
+import org.leanbitlab.files2.host.ExternalUriResolver
+import org.leanbitlab.files2.host.ExternalViewKind
 import org.leanbitlab.files2.ui.screen.DirectoryScreen
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.theme.PaperInkTheme
@@ -83,15 +85,26 @@ class MainActivity : ComponentActivity() {
             val echoReply = bridgeClient.echo(byteArrayOf(1, 2, 3, 4))
             val statsReply = bridgeClient.stats()
             screenModel.state.collect { st ->
-                val snap = st.snapshot
-                if (snap != null && echoReply.status == 0 && statsReply.status == 0) {
+                if (echoReply.status == 0 && statsReply.status == 0) {
                     val modeStr = when (st.storageMode) {
                         StorageMode.ALL_FILES -> "posix_allfiles"
                         StorageMode.SAF_TREE -> "saf"
                         StorageMode.APP_SCOPED -> "app_scoped"
                     }
-                    Log.i("LF_SMOKE", "ready mode=$modeStr gen=${snap.generation} entries=${snap.count} path=${st.currentPathDisplay}")
-                    cancel()
+                    val snap = st.snapshot
+                    if (snap != null) {
+                        Log.i("LF_SMOKE", "ready mode=$modeStr gen=${snap.generation} entries=${snap.count} path=${st.currentPathDisplay}")
+                        cancel()
+                    } else if (st.isHome && !st.isLoading) {
+                        val probeRoot = if (st.hasAllFilesAccess) Environment.getExternalStorageDirectory() else filesDir
+                        val (_, probeSnap) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            bridgeClient.listDir(probeRoot.absolutePath.encodeToByteArray(), 1L, 1, 0)
+                        }
+                        if (probeSnap != null) {
+                            Log.i("LF_SMOKE", "ready mode=$modeStr gen=${probeSnap.generation} entries=${probeSnap.count} path=${st.currentPathDisplay}")
+                            cancel()
+                        }
+                    }
                 }
             }
         }
@@ -102,7 +115,7 @@ class MainActivity : ComponentActivity() {
                 androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
             }
             androidx.compose.runtime.SideEffect {
-                window.decorView.setBackgroundColor(if (dark) 0xFF101216.toInt() else 0xFFF6F7F9.toInt())
+                window.decorView.setBackgroundColor(if (dark) 0xFF121212.toInt() else 0xFFF6F7F9.toInt())
                 insetsController.isAppearanceLightStatusBars = !dark
                 insetsController.isAppearanceLightNavigationBars = !dark
             }
@@ -122,19 +135,35 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleViewerIntent(intent: Intent?, fresh: Boolean) {
-        if (intent != null && (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE)) {
+        if (intent == null) return
+        val fromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
             // Rotation or a relaunch from recents redelivers the same intent: import only once.
-            val fromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
             if (fresh && !fromHistory) importShared(intent)
             return
         }
-        val path = intent?.getStringExtra("open_image") ?: intent?.data?.path
-        if (path != null) {
-            screenModel.dialogCoordinator.showImageViewerDialog(path)
+        val explicitImage = intent.getStringExtra("open_image")
+        if (explicitImage != null) {
+            screenModel.dialogCoordinator.showImageViewerDialog(explicitImage)
+        } else if (fresh && !fromHistory && intent.action == Intent.ACTION_VIEW && intent.data != null) {
+            val target = ExternalUriResolver.resolveViewTarget(intent, contentResolver)
+            if (target != null) {
+                val dc = screenModel.dialogCoordinator
+                when (target.kind) {
+                    ExternalViewKind.IMAGE -> dc.showImageViewerDialog(target.path, target.displayName)
+                    ExternalViewKind.VIDEO -> dc.showVideoViewerDialog(target.path, target.displayName)
+                    ExternalViewKind.AUDIO -> dc.showAudioPlayerDialog(target.path, target.displayName)
+                    ExternalViewKind.PDF -> dc.showPdfViewerDialog(target.path, target.displayName)
+                    ExternalViewKind.DOCX, ExternalViewKind.HTML -> dc.showHtmlViewerDialog(target.path, target.displayName)
+                    ExternalViewKind.TEXT -> dc.showTextViewerDialog(target.path, target.displayName)
+                    ExternalViewKind.ARCHIVE -> if (!target.path.startsWith("content://")) screenModel.openArchiveTab(target.path)
+                    ExternalViewKind.UNSUPPORTED -> screenModel.showTransientNotice("Unsupported file type: ${target.displayName}")
+                }
+            }
         }
-        intent?.getStringExtra("open_text")?.let { screenModel.dialogCoordinator.showTextViewerDialog(it) }
-        intent?.getStringExtra("open_external")?.let { org.leanbitlab.files2.host.ExternalOpener.open(this, it) }
-        intent?.getStringExtra(AppShortcuts.EXTRA_PATH)?.let { target ->
+        intent.getStringExtra("open_text")?.let { screenModel.dialogCoordinator.showTextViewerDialog(it) }
+        intent.getStringExtra("open_external")?.let { org.leanbitlab.files2.host.ExternalOpener.open(this, it) }
+        intent.getStringExtra(AppShortcuts.EXTRA_PATH)?.let { target ->
             when (intent.getStringExtra(AppShortcuts.EXTRA_TOOL)) {
                 AppShortcuts.TOOL_ANALYZE -> screenModel.dialogCoordinator.showAnalyzer(target)
                 AppShortcuts.TOOL_GREP -> screenModel.dialogCoordinator.showGrep(target)
@@ -144,7 +173,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        when (intent?.getStringExtra("viewer_action")) {
+        when (intent.getStringExtra("viewer_action")) {
             "next" -> screenModel.imageViewerController?.next()
             "prev" -> screenModel.imageViewerController?.previous()
             "close" -> screenModel.dialogCoordinator.dismissDialog()
@@ -203,7 +232,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (screenModel.state.value.snapshot == null || screenModel.state.value.hasAllFilesAccess != hasStorageAccess()) {
+        val st = screenModel.state.value
+        if ((!st.isHome && st.snapshot == null) || st.hasAllFilesAccess != hasStorageAccess()) {
             screenModel.refreshAccessAndLoad(hasStorageAccess())
         }
     }

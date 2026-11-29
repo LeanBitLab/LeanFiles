@@ -1,14 +1,17 @@
 package org.leanbitlab.files2.ui.dialogs
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -60,6 +63,8 @@ fun AnalyzerTreemap(node: DirNode, onOpen: (DirNode) -> Unit, onUp: () -> Unit) 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(colors.surface)
+                .statusBarsPadding()
                 .heightIn(min = 44.dp)
                 .clickable(enabled = node.parent != null, role = Role.Button, onClick = onUp)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -73,6 +78,7 @@ fun AnalyzerTreemap(node: DirNode, onOpen: (DirNode) -> Unit, onUp: () -> Unit) 
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
         if (items.isEmpty()) AnalyzerNote("EMPTY") else Canvas(
             modifier = Modifier
                 .fillMaxSize()

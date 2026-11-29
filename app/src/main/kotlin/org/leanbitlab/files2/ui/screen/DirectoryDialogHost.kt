@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.leanbitlab.files2.host.ExternalOpener
 import org.leanbitlab.files2.ui.dialogs.AnalyzerDialog
 import org.leanbitlab.files2.ui.dialogs.ArchiveCreateDialog
 import org.leanbitlab.files2.ui.dialogs.ArchiveExtractDialog
@@ -20,6 +22,7 @@ import org.leanbitlab.files2.ui.dialogs.RenameDialog
 import org.leanbitlab.files2.ui.dialogs.SettingsDialog
 import org.leanbitlab.files2.ui.dialogs.AudioPlayerDialog
 import org.leanbitlab.files2.ui.dialogs.PdfViewerDialog
+import org.leanbitlab.files2.ui.dialogs.HtmlViewerDialog
 import org.leanbitlab.files2.ui.dialogs.TextViewerDialog
 import org.leanbitlab.files2.ui.dialogs.TransferConflictDialog
 import org.leanbitlab.files2.ui.dialogs.TrashDialog
@@ -155,6 +158,22 @@ fun DirectoryDialogHost(
             val c = model.textViewerController
             val textState by c.state.collectAsState()
             TextViewerDialog(state = textState, controller = c, onDismiss = dialogs::dismissTextViewer)
+        }
+        is ActiveDialog.HtmlViewer -> {
+            val context = LocalContext.current
+            val c = model.htmlViewerController
+            val htmlState by c.state.collectAsState()
+            HtmlViewerDialog(
+                state = htmlState,
+                controller = c,
+                onViewSource = { dialogs.showTextViewerDialog(htmlState.path) },
+                onOpenExternal = {
+                    if (!ExternalOpener.open(context, htmlState.path)) {
+                        model.showTransientNotice("No app can open this file")
+                    }
+                },
+                onDismiss = dialogs::dismissDialog,
+            )
         }
         is ActiveDialog.PdfViewer -> {
             model.pdfViewerController?.let { c ->

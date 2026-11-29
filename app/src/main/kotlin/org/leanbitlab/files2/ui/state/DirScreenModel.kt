@@ -40,7 +40,7 @@ class DirScreenModel(
     val sortFilterController = SortFilterController(bridge, metaRepo, scope, _state, rowCache, ::reload)
     val dirPrefsStore get() = sortFilterController.dirPrefsStore
 
-    val tabsController = TabsController(metaRepo, (externalRootDir ?: appFilesDir).absolutePath)
+    val tabsController = TabsController(metaRepo, "home:")
     val trashController = TrashController(bridge, metaRepo, scope)
     val transferController = metaRepo?.let { TransferController(bridge, it.transfers, scope) }
     val transferProgress: StateFlow<ActiveTransferProgress> = transferController?.progress ?: MutableStateFlow(ActiveTransferProgress())
@@ -56,26 +56,26 @@ class DirScreenModel(
     val audioPlayerController = context?.let { AudioPlayerController(it, scope) }
     val pdfViewerController = context?.let { PdfViewerController(it, scope) }
     val textViewerController = TextViewerController(context?.contentResolver, scope)
+    val htmlViewerController = HtmlViewerController(bridge, context?.contentResolver, scope)
     val analyzerController = AnalyzerController(scope)
     val grepController = GrepController(scope)
-    val homeRepository = HomeRepository()
+    private val uiPrefs = context?.getSharedPreferences("lf_ui", android.content.Context.MODE_PRIVATE)
+    val homeRepository = HomeRepository(uiPrefs)
     val dialogCoordinator = DialogCoordinator(
         stateFlow = _state, fileMutationsController = fileMutationsController, trashController = trashController,
-        propertiesController = propertiesController, archiveController = archiveController,
-        imageViewerController = imageViewerController, videoPlayerController = videoPlayerController,
-        audioPlayerController = audioPlayerController, pdfViewerController = pdfViewerController,
-        textViewerController = textViewerController, analyzerController = analyzerController,
+        propertiesController = propertiesController, archiveController = archiveController, imageViewerController = imageViewerController,
+        videoPlayerController = videoPlayerController, audioPlayerController = audioPlayerController, pdfViewerController = pdfViewerController,
+        textViewerController = textViewerController, htmlViewerController = htmlViewerController, analyzerController = analyzerController,
         grepController = grepController, reloadCallback = ::reload, childPathBytes = ::childPathBytes,
     )
 
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
-    private var currentPathBytes: ByteArray = rootPathBytes
+    private var currentPathBytes: ByteArray = "home:".encodeToByteArray()
     val dualPane = DualPaneController(
         bridge, scope, _state, { rootPathBytes },
         sortFilterController::currentSortMode, sortFilterController::currentFilterFlags,
         transferController,
     )
-    private val uiPrefs = context?.getSharedPreferences("lf_ui", android.content.Context.MODE_PRIVATE)
 
     init {
         val saved = uiPrefs?.getString(KEY_VIEW_MODE, null)
@@ -106,9 +106,10 @@ class DirScreenModel(
         val newRootBytes = chosenRoot.absolutePath.encodeToByteArray()
         val rootChanged = !newRootBytes.contentEquals(rootPathBytes)
         rootPathBytes = newRootBytes
+        val isHome = currentPathBytes.decodeToString() == "home:"
         // A pending load (e.g. an open_path intent on cold start) keeps its target; only a failed one falls back to root.
-        val failed = _state.value.snapshot == null && !_state.value.isLoading
-        if (failed || rootChanged) currentPathBytes = newRootBytes
+        val failed = !isHome && _state.value.snapshot == null && !_state.value.isLoading
+        if (failed || (!isHome && rootChanged)) currentPathBytes = newRootBytes
         _state.value = _state.value.copy(storageMode = mode, hasAllFilesAccess = hasAllFiles)
         loadPath(currentPathBytes)
     }
@@ -145,6 +146,7 @@ class DirScreenModel(
     }
 
     fun reload() {
+        if (!_state.value.isHomeCategory) homeRepository.invalidateCache()
         loadPath(currentPathBytes)
         dualPane.reload()
     }
@@ -170,8 +172,9 @@ class DirScreenModel(
         tabsController.updateCurrentTabPath(display)
 
         val savedPrefs = dirPrefsStore.getPrefs(display)
-        val sortField = savedPrefs?.sortField ?: _state.value.sortField
-        val sortDesc = savedPrefs?.sortDesc ?: _state.value.sortDesc
+        val isRecent = display == "home:cat/RECENT"
+        val sortField = savedPrefs?.sortField ?: if (isRecent) SortSpec.FIELD_MTIME else _state.value.sortField
+        val sortDesc = savedPrefs?.sortDesc ?: if (isRecent) true else _state.value.sortDesc
         val showHidden = savedPrefs?.showHidden ?: _state.value.showHidden
 
         val isSaf = display.startsWith("saf:") || display.startsWith("content://")
@@ -201,7 +204,8 @@ class DirScreenModel(
         val virtualDirs = listOfNotNull(externalRootDir?.let { File(it, ".leanfiles_trash") }, File(appFilesDir, ".leanfiles_trash"))
         scope.launch {
             val vRes = VirtualDirectoryHandler.loadVirtualSnapshot(
-                display, virtualDirs, trashController, archiveRepo, homeRepository, externalRootDir ?: appFilesDir,
+                display, virtualDirs, trashController, archiveRepo, homeRepository,
+                externalRootDir ?: appFilesDir, sortMode, filterFlags,
             )
             val (status, snap, errStr) = if (vRes != null) {
                 vRes.fold(
@@ -266,11 +270,7 @@ class DirScreenModel(
         _state.value = _state.value.copy(transientNotice = msg)
         noticeJob = scope.launch { delay(2500); if (_state.value.transientNotice == msg) _state.value = _state.value.copy(transientNotice = null) }
     }
-
-    fun dismissTransientNotice() {
-        noticeJob?.cancel()
-        _state.value = _state.value.copy(transientNotice = null)
-    }
+    fun dismissTransientNotice() { noticeJob?.cancel(); _state.value = _state.value.copy(transientNotice = null) }
 
     private val _themeChoice = MutableStateFlow(
         uiPrefs?.getString(KEY_THEME_CHOICE, null)?.let { name -> runCatching { ThemeChoice.valueOf(name) }.getOrNull() } ?: ThemeChoice.SYSTEM

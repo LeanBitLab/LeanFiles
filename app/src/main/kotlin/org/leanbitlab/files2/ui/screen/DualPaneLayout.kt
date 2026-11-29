@@ -33,12 +33,14 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.ui.icons.ChevronLeftIcon
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.PaneState
 import org.leanbitlab.files2.ui.state.PathCrumb
 import org.leanbitlab.files2.ui.state.RowDecoder
 import org.leanbitlab.files2.ui.state.ViewMode
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -105,8 +107,9 @@ private fun PassivePane(model: DirScreenModel, pane: PaneState) {
 @Composable
 private fun PaneHeader(crumbs: List<PathCrumb>, active: Boolean, onUp: () -> Unit, onFocus: () -> Unit) {
     val colors = LocalPaperInkColors.current
-    val bg = if (active) colors.inverseBg else colors.surface
-    val ink = if (active) colors.inverseInk else colors.ink
+    val activePal = FileCategoryColors.uiAccentPalette(colors.isDark)
+    val bg = if (active) activePal.bg else colors.surface
+    val ink = if (active) activePal.text else colors.ink
     Row(
         modifier = Modifier
             .fillMaxWidth()

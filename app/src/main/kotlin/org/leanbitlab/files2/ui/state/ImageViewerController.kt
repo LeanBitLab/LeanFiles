@@ -30,7 +30,7 @@ class ImageViewerController(
     private var loadJob: Job? = null
 
     fun open(initialPath: String, items: List<ImageFileItem>) {
-        val imageItems = items.filter { ImageFormats.isImageFilename(it.name) }
+        val imageItems = items.filter { it.path == initialPath || ImageFormats.isImageFilename(it.name) }
         val idx = imageItems.indexOfFirst { it.path == initialPath }.coerceAtLeast(0)
         android.util.Log.i("LFViewer", "open initialPath=$initialPath idx=$idx total=${imageItems.size}")
         cache.clear()

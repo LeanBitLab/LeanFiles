@@ -31,7 +31,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.ui.icons.WarningIcon
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -186,17 +188,24 @@ fun DeleteConfirmDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 DialogButton(label = "CANCEL", filled = false, onClick = onDismiss)
                 Spacer(modifier = Modifier.width(10.dp))
-                DialogButton(label = "DELETE", filled = true, onClick = onConfirm)
+                DialogButton(label = "DELETE", filled = true, destructive = true, onClick = onConfirm)
             }
         }
     }
 }
 
 @Composable
-private fun DialogButton(label: String, filled: Boolean, onClick: () -> Unit) {
+private fun DialogButton(label: String, filled: Boolean, destructive: Boolean = false, onClick: () -> Unit) {
     val colors = LocalPaperInkColors.current
-    val mod = if (filled) {
-        Modifier.background(colors.inverseBg, PaperInkShapes.button)
+    val pal = when {
+        destructive -> FileCategoryColors.paletteFor(FileCategory.VIDEO, colors.isDark)
+        filled -> FileCategoryColors.uiAccentPalette(colors.isDark)
+        else -> null
+    }
+    val mod = if (pal != null) {
+        Modifier
+            .background(pal.bg, PaperInkShapes.button)
+            .border(1.dp, pal.border, PaperInkShapes.button)
     } else {
         Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     }
@@ -210,7 +219,7 @@ private fun DialogButton(label: String, filled: Boolean, onClick: () -> Unit) {
     ) {
         BasicText(
             text = label,
-            style = PaperInkType.label.copy(color = if (filled) colors.inverseInk else colors.ink),
+            style = PaperInkType.label.copy(color = pal?.text ?: colors.ink),
         )
     }
 }

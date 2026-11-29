@@ -3,6 +3,7 @@ package org.leanbitlab.files2.ui.theme
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -13,13 +14,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 @Immutable
 data class PaperInkColors(
@@ -55,18 +60,18 @@ private val LightPalette = PaperInkColors(
 )
 
 private val DarkPalette = PaperInkColors(
-    bg = Color(0xFF101216),
-    surface = Color(0xFF181B20),
-    surfaceRaised = Color(0xFF22262E),
-    surfaceSubtle = Color(0xFF2D323C),
-    ink = Color(0xFFF0F2F5),
-    inkMuted = Color(0xFF9EA5B0),
-    inkFaint = Color(0xFF6B7280),
-    hairline = Color(0xFF262A33),
-    inverseBg = Color(0xFFE8EAEE),
-    inverseInk = Color(0xFF101216),
+    bg = Color(0xFF121212),
+    surface = Color(0xFF1B1B1B),
+    surfaceRaised = Color(0xFF252525),
+    surfaceSubtle = Color(0xFF303030),
+    ink = Color(0xFFF0F0F0),
+    inkMuted = Color(0xFFA0A0A0),
+    inkFaint = Color(0xFF707070),
+    hairline = Color(0xFF2A2A2A),
+    inverseBg = Color(0xFFEAEAEA),
+    inverseInk = Color(0xFF121212),
     scrim = Color(0x8F000000),
-    hatch = Color(0xFF22262E),
+    hatch = Color(0xFF242424),
     isDark = true,
 )
 
@@ -101,12 +106,43 @@ enum class ThemeChoice {
     }
 }
 
-private object NoIndication : IndicationNodeFactory {
+private data class PaperInkIndication(private val pressColor: Color) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode {
-        return object : Modifier.Node() {}
+        return PaperInkIndicationNode(interactionSource, pressColor)
     }
-    override fun hashCode(): Int = -1
-    override fun equals(other: Any?): Boolean = other === this
+}
+
+private class PaperInkIndicationNode(
+    private val interactionSource: InteractionSource,
+    private val pressColor: Color,
+) : Modifier.Node(), DrawModifierNode {
+    private var isPressed = false
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            var pressCount = 0
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> pressCount++
+                    is PressInteraction.Release,
+                    is PressInteraction.Cancel,
+                    -> pressCount = (pressCount - 1).coerceAtLeast(0)
+                }
+                val next = pressCount > 0
+                if (next != isPressed) {
+                    isPressed = next
+                    invalidateDraw()
+                }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        if (isPressed) {
+            drawRect(color = pressColor)
+        }
+    }
 }
 
 val LocalPaperInkColors = staticCompositionLocalOf { LightPalette }
@@ -119,7 +155,7 @@ fun PaperInkTheme(
     val colors = if (darkTheme) DarkPalette else LightPalette
     CompositionLocalProvider(
         LocalPaperInkColors provides colors,
-        LocalIndication provides NoIndication,
+        LocalIndication provides PaperInkIndication(colors.ink.copy(alpha = 0.06f)),
         content = content,
     )
 }

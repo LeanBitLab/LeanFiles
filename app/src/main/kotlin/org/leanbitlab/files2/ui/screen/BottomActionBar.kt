@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.ui.icons.ArchiveIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
@@ -38,6 +39,7 @@ import org.leanbitlab.files2.ui.icons.NewFolderIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.state.ViewMode
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -56,26 +58,51 @@ fun BottomActionBar(
     onExtractArchive: () -> Unit = {},
     onEmptyTrash: () -> Unit = {},
 ) {
+    val isDark = LocalPaperInkColors.current.isDark
+    val searchTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.CODE, isDark), isDark)
+    val folderTint = FileCategoryColors.iconStroke(FileCategoryColors.folderPalette(isDark), isDark)
+    val archiveTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.ARCHIVES, isDark), isDark)
+    val trashTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.VIDEO, isDark), isDark)
+    val viewTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.AUDIO, isDark), isDark)
+    val sortTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, isDark), isDark)
+
     FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
         IconAction(label = "Menu", onClick = onOpenDrawer) {
             MenuIcon(tint = it, size = 20.dp)
         }
-        IconAction(label = "Search", onClick = onOpenSearch) {
+        IconAction(
+            label = "Search",
+            contentColor = searchTint,
+            onClick = onOpenSearch,
+        ) {
             SearchIcon(tint = it, size = 20.dp)
         }
         when {
             state.isTrash -> {
-                IconAction(label = "Empty trash", onClick = onEmptyTrash) {
+                IconAction(
+                    label = "Empty trash",
+                    contentColor = trashTint,
+                    onClick = onEmptyTrash,
+                ) {
                     DeleteIcon(tint = it, size = 20.dp)
                 }
             }
             state.isArchive -> {
-                IconAction(label = "Extract archive", onClick = onExtractArchive) {
+                IconAction(
+                    label = "Extract archive",
+                    contentColor = archiveTint,
+                    onClick = onExtractArchive,
+                ) {
                     ArchiveIcon(tint = it, size = 20.dp)
                 }
             }
             else -> {
-                IconAction(label = "New folder", onClick = onNewFolder) {
+                IconAction(
+                    label = "New folder",
+                    enabled = !state.isHome && !state.isHomeCategory,
+                    contentColor = folderTint,
+                    onClick = onNewFolder,
+                ) {
                     NewFolderIcon(tint = it, size = 20.dp)
                 }
             }
@@ -84,9 +111,15 @@ fun BottomActionBar(
             viewMode = state.viewMode,
             showHidden = state.showHidden,
             onToggleHidden = onToggleHidden,
+            contentColor = viewTint,
             onSelect = onSetViewMode,
         )
-        SortMenuButton(field = state.sortField, desc = state.sortDesc, onSelect = onSetSort)
+        SortMenuButton(
+            field = state.sortField,
+            desc = state.sortDesc,
+            contentColor = sortTint,
+            onSelect = onSetSort,
+        )
         IconAction(label = "Close tab", enabled = canCloseTab, onClick = onCloseTab) {
             CloseIcon(tint = it, size = 18.dp)
         }

@@ -1,8 +1,10 @@
 package org.leanbitlab.files2.data.repo
 
+import android.content.SharedPreferences
 import android.os.StatFs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,29 +48,45 @@ data class HomeOverview(
     val scanning: Boolean = false,
 )
 
-class HomeRepository {
-    private val _overview = MutableStateFlow(HomeOverview(scanning = true))
+class HomeRepository(
+    private val prefs: SharedPreferences? = null,
+) {
+    private val _overview = MutableStateFlow(loadCachedOverview(prefs))
     val overview: StateFlow<HomeOverview> = _overview.asStateFlow()
 
     private val cachedFiles = ConcurrentHashMap<HomeCategory, List<File>>()
     private val idToPath = ConcurrentHashMap<Long, String>()
+    @Volatile
+    private var lastScanAtMs: Long = 0L
+    private var refreshJob: Job? = null
 
-    fun refresh(rootDir: File, scope: CoroutineScope) {
-        _overview.value = _overview.value.copy(scanning = true)
-        scope.launch {
+    fun invalidateCache() {
+        lastScanAtMs = 0L
+    }
+
+    fun refresh(rootDir: File, scope: CoroutineScope, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && lastScanAtMs > 0L && now - lastScanAtMs < CACHE_TTL_MS) return
+        if (refreshJob?.isActive == true && !force) return
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
             val result = withContext(Dispatchers.IO) { scanSync(rootDir) }
+            lastScanAtMs = System.currentTimeMillis()
+            saveCachedOverview(prefs, result)
             _overview.value = result
         }
     }
 
-    suspend fun loadCategorySnapshot(displayPath: String, rootDir: File): DirSnapshot {
-        val cat = HomeCategory.fromRoute(displayPath) ?: return VirtualSnapshotBuilder.buildSnapshot(emptyList())
+    suspend fun loadCategoryEntries(displayPath: String, rootDir: File): List<VirtualEntry> {
+        val cat = HomeCategory.fromRoute(displayPath) ?: return emptyList()
         if (cachedFiles.isEmpty()) {
             val result = withContext(Dispatchers.IO) { scanSync(rootDir) }
+            lastScanAtMs = System.currentTimeMillis()
+            saveCachedOverview(prefs, result)
             _overview.value = result
         }
         val files = cachedFiles[cat].orEmpty()
-        val entries = files.mapIndexed { idx, f ->
+        return files.mapIndexed { idx, f ->
             val id = 900_000_000L + cat.ordinal * 1_000_000L + idx
             idToPath[id] = f.absolutePath
             VirtualEntry(
@@ -80,8 +98,10 @@ class HomeRepository {
                 meta = "${TransferFormatters.formatBytes(f.length())} · ${f.parentFile?.name.orEmpty()}",
             )
         }
-        return VirtualSnapshotBuilder.buildSnapshot(entries)
     }
+
+    suspend fun loadCategorySnapshot(displayPath: String, rootDir: File): DirSnapshot =
+        VirtualSnapshotBuilder.buildSnapshot(loadCategoryEntries(displayPath, rootDir))
 
     fun resolvePath(id: Long): String? = idToPath[id]
 
@@ -139,6 +159,37 @@ class HomeRepository {
     }
 
     companion object {
+        private const val KEY_HOME_CACHE = "home_overview_v1"
+        private const val CACHE_TTL_MS = 60_000L
+
+        fun saveCachedOverview(prefs: SharedPreferences?, overview: HomeOverview) {
+            if (prefs == null) return
+            val cats = overview.categories.joinToString(";") { "${it.category.routeKey}:${it.count}:${it.bytes}" }
+            prefs.edit().putString(KEY_HOME_CACHE, "${overview.totalBytes}|${overview.freeBytes}|$cats").apply()
+        }
+
+        fun loadCachedOverview(prefs: SharedPreferences?): HomeOverview {
+            val raw = prefs?.getString(KEY_HOME_CACHE, null) ?: return HomeOverview(scanning = false)
+            val parts = raw.split('|', limit = 3)
+            if (parts.size < 3) return HomeOverview(scanning = false)
+            val total = parts[0].toLongOrNull() ?: 0L
+            val free = parts[1].toLongOrNull() ?: 0L
+            val byKey = HashMap<String, Pair<Int, Long>>()
+            parts[2].split(';').forEach { seg ->
+                val f = seg.split(':')
+                if (f.size == 3) {
+                    val count = f[1].toIntOrNull()
+                    val bytes = f[2].toLongOrNull()
+                    if (count != null && bytes != null) byKey[f[0]] = count to bytes
+                }
+            }
+            val categories = HomeCategory.entries.map { cat ->
+                val (c, b) = byKey[cat.routeKey] ?: (0 to 0L)
+                HomeCategorySummary(cat, c, b)
+            }
+            return HomeOverview(totalBytes = total, freeBytes = free, categories = categories, scanning = false)
+        }
+
         fun readStatFs(dir: File): Pair<Long, Long> {
             return try {
                 val fs = StatFs(dir.absolutePath)

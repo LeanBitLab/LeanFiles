@@ -27,8 +27,9 @@ class TabsController(
     private fun loadInitialTabs(fallbackPath: String) {
         val persisted = repo?.getTabs() ?: emptyList()
         if (persisted.isNotEmpty()) {
+            val homeIdx = persisted.indexOfFirst { it.path == "home:" }
             _tabs.value = persisted
-            _activeTabIndex.value = 0
+            _activeTabIndex.value = if (homeIdx >= 0) homeIdx else 0
         } else {
             val defaultTab = TabItem(
                 tabIndex = 0,

@@ -15,7 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.ui.state.UndoTrashState
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -27,13 +29,15 @@ fun UndoSnackbar(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPaperInkColors.current
+    val pal = FileCategoryColors.paletteFor(FileCategory.ARCHIVES, colors.isDark)
     val fileName = undoState.origPath.substringAfterLast('/').ifEmpty { "Item" }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .background(colors.inverseBg, PaperInkShapes.chip)
+            .background(pal.bg, PaperInkShapes.chip)
+            .border(1.dp, pal.border, PaperInkShapes.chip)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(
@@ -43,13 +47,13 @@ fun UndoSnackbar(
         ) {
             BasicText(
                 text = "TRASHED: $fileName",
-                style = PaperInkType.body.copy(color = colors.inverseInk),
+                style = PaperInkType.body.copy(color = pal.text),
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
                 maxLines = 1,
             )
             Box(
                 modifier = Modifier
-                    .background(colors.inverseInk.copy(alpha = 0.2f), PaperInkShapes.pill)
+                    .background(pal.border.copy(alpha = 0.25f), PaperInkShapes.pill)
                     .clickable(role = Role.Button, onClick = onUndo)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .heightIn(min = 28.dp),
@@ -57,7 +61,7 @@ fun UndoSnackbar(
             ) {
                 BasicText(
                     text = "UNDO",
-                    style = PaperInkType.label.copy(color = colors.inverseInk),
+                    style = PaperInkType.label.copy(color = pal.text),
                 )
             }
         }
@@ -76,13 +80,14 @@ fun NoticeSnackbar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .background(colors.inverseBg, PaperInkShapes.chip)
+            .background(colors.surfaceRaised, PaperInkShapes.chip)
+            .border(1.dp, colors.hairline, PaperInkShapes.chip)
             .clickable(role = Role.Button, onClick = onDismiss)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         BasicText(
             text = message,
-            style = PaperInkType.body.copy(color = colors.inverseInk),
+            style = PaperInkType.body.copy(color = colors.ink),
             modifier = Modifier.fillMaxWidth(),
             maxLines = 2,
         )

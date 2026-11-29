@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.Bookmark
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.data.model.StorageVolume
 import org.leanbitlab.files2.data.repo.HomeCategory
 import org.leanbitlab.files2.data.repo.HomeCategorySummary
@@ -34,10 +35,11 @@ import org.leanbitlab.files2.data.repo.HomeOverview
 import org.leanbitlab.files2.data.repo.HomeRepository
 import org.leanbitlab.files2.ui.icons.ArchiveIcon
 import org.leanbitlab.files2.ui.icons.BookmarkIcon
+import org.leanbitlab.files2.ui.icons.ChevronRightIcon
 import org.leanbitlab.files2.ui.icons.FileSheetIcon
-import org.leanbitlab.files2.ui.icons.FolderIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
 import org.leanbitlab.files2.ui.icons.StorageIcon
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -188,11 +190,15 @@ private fun StorageSummaryCard(
                 Spacer(Modifier.width(10.dp))
                 BasicText(label, style = PaperInkType.label.copy(color = colors.ink))
             }
-            if (totalBytes > 0L) {
-                BasicText(
-                    "${TransferFormatters.formatBytes(freeBytes)} FREE",
-                    style = PaperInkType.meta.copy(color = colors.inkMuted),
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (totalBytes > 0L) {
+                    BasicText(
+                        "${TransferFormatters.formatBytes(usedBytes)} / ${TransferFormatters.formatBytes(totalBytes)}",
+                        style = PaperInkType.meta.copy(color = colors.inkMuted),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                ChevronRightIcon(tint = colors.inkMuted, iconSize = 14.dp)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -203,19 +209,13 @@ private fun StorageSummaryCard(
                 .clip(PaperInkShapes.pill)
                 .background(colors.surfaceRaised),
         ) {
+            val barFill = FileCategoryColors.uiAccentPalette(colors.isDark).border
             Box(
                 modifier = Modifier
                     .fillMaxWidth(usedFraction)
                     .height(6.dp)
                     .clip(PaperInkShapes.pill)
-                    .background(colors.inverseBg),
-            )
-        }
-        if (totalBytes > 0L) {
-            Spacer(Modifier.height(8.dp))
-            BasicText(
-                "${TransferFormatters.formatBytes(usedBytes)} USED OF ${TransferFormatters.formatBytes(totalBytes)}",
-                style = PaperInkType.meta.copy(color = colors.inkMuted),
+                    .background(barFill),
             )
         }
     }
@@ -229,6 +229,16 @@ private fun CategoryTile(
     onClick: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
+    val mappedCategory = when (summary.category) {
+        HomeCategory.IMAGES -> FileCategory.IMAGES
+        HomeCategory.VIDEO -> FileCategory.VIDEO
+        HomeCategory.AUDIO -> FileCategory.AUDIO
+        HomeCategory.DOCUMENTS -> FileCategory.DOCUMENTS
+        HomeCategory.ARCHIVES -> FileCategory.ARCHIVES
+        HomeCategory.APPS -> FileCategory.APPS
+        HomeCategory.RECENT -> FileCategory.OTHER
+    }
+    val palette = FileCategoryColors.paletteFor(mappedCategory, colors.isDark)
     Column(
         modifier = modifier
             .clip(TileShape)
@@ -240,24 +250,32 @@ private fun CategoryTile(
             modifier = Modifier
                 .size(34.dp)
                 .clip(PaperInkShapes.chip)
-                .background(colors.surfaceRaised),
+                .background(palette.bg),
             contentAlignment = Alignment.Center,
         ) {
             when (summary.category) {
-                HomeCategory.ARCHIVES -> ArchiveIcon(tint = colors.ink, size = 18.dp)
-                HomeCategory.RECENT -> SearchIcon(tint = colors.ink, size = 18.dp)
-                HomeCategory.APPS -> FolderIcon(tint = colors.ink, size = 18.dp)
-                else -> FileSheetIcon(tint = colors.ink, extTag = summary.category.routeKey.take(3), size = 18.dp)
+                HomeCategory.ARCHIVES -> ArchiveIcon(tint = palette.text, size = 18.dp)
+                HomeCategory.RECENT -> SearchIcon(tint = palette.text, size = 18.dp)
+                HomeCategory.APPS -> FileSheetIcon(
+                    tint = palette.border,
+                    extTag = "APK",
+                    size = 18.dp,
+                    fill = palette.bg,
+                    extColor = palette.text,
+                )
+                else -> FileSheetIcon(
+                    tint = palette.border,
+                    extTag = summary.category.routeKey.take(3),
+                    size = 18.dp,
+                    fill = palette.bg,
+                    extColor = palette.text,
+                )
             }
         }
         Spacer(Modifier.height(10.dp))
         BasicText(summary.category.label, style = PaperInkType.bodyStrong.copy(color = colors.ink), maxLines = 1)
         Spacer(Modifier.height(2.dp))
-        val meta = if (scanning && summary.count == 0) {
-            "SCANNING"
-        } else {
-            "${summary.count} · ${TransferFormatters.formatBytes(summary.bytes)}"
-        }
+        val meta = "${summary.count} · ${TransferFormatters.formatBytes(summary.bytes)}"
         BasicText(meta, style = PaperInkType.meta.copy(color = colors.inkMuted), maxLines = 1)
     }
 }

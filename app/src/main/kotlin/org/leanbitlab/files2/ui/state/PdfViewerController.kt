@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,15 +35,15 @@ class PdfViewerController(
     private var pfd: ParcelFileDescriptor? = null
     private var loadJob: Job? = null
 
-    fun open(path: String) {
+    fun open(path: String, displayName: String? = null) {
         loadJob?.cancel()
-        val name = path.substringAfterLast('/').ifEmpty { "Document.pdf" }
+        val name = displayName?.ifBlank { null } ?: path.substringAfterLast('/').ifEmpty { "Document.pdf" }
         _state.value = PdfViewerState(path = path, name = name, loading = true)
         loadJob = scope.launch {
             val result = withContext(Dispatchers.IO) {
                 mutex.withLock {
                     closeLocked()
-                    openAndRenderLocked(path, 0)
+                    openAndRenderLocked(path, 0, name)
                 }
             }
             _state.value = result
@@ -63,7 +64,15 @@ class PdfViewerController(
                 mutex.withLock { renderPageLocked(index) }
             }
             _state.value = if (rendered != null) {
-                _state.value.copy(pageIndex = index, bitmap = rendered, loading = false, error = null)
+                _state.value.copy(
+                    pageIndex = index,
+                    bitmap = rendered,
+                    loading = false,
+                    error = null,
+                    zoom = 1f,
+                    offsetX = 0f,
+                    offsetY = 0f,
+                )
             } else {
                 _state.value.copy(loading = false, error = "Unable to render page ${index + 1}")
             }
@@ -72,6 +81,45 @@ class PdfViewerController(
 
     fun setZoom(zoom: Float) {
         _state.value = _state.value.copy(zoom = zoom.coerceIn(1f, 4f))
+    }
+
+    fun updateZoomPan(scale: Float, offset: Offset) {
+        val clamped = scale.coerceIn(1f, 4f)
+        _state.value = _state.value.copy(
+            zoom = clamped,
+            offsetX = if (clamped > 1f) offset.x else 0f,
+            offsetY = if (clamped > 1f) offset.y else 0f,
+        )
+    }
+
+    fun toggleDoubleTapZoom(
+        tapOffset: Offset,
+        viewportW: Float,
+        viewportH: Float,
+        contentW: Float,
+        contentH: Float,
+        fitScale: Float,
+    ) {
+        val cur = _state.value
+        if (cur.zoom > 1.2f) {
+            resetZoom()
+        } else {
+            val target = 2.2f
+            val off = ImageViewerGeometry.calculateDoubleTapOffset(
+                targetScale = target,
+                tapOffset = tapOffset,
+                viewportW = viewportW,
+                viewportH = viewportH,
+                contentW = contentW,
+                contentH = contentH,
+                fitScale = fitScale,
+            )
+            _state.value = cur.copy(zoom = target, offsetX = off.x, offsetY = off.y)
+        }
+    }
+
+    fun resetZoom() {
+        _state.value = _state.value.copy(zoom = 1f, offsetX = 0f, offsetY = 0f)
     }
 
     fun close() {
@@ -86,13 +134,12 @@ class PdfViewerController(
         }
     }
 
-    private fun openAndRenderLocked(path: String, pageIndex: Int): PdfViewerState {
-        val name = path.substringAfterLast('/').ifEmpty { "Document.pdf" }
+    private fun openAndRenderLocked(path: String, pageIndex: Int, name: String): PdfViewerState {
         return try {
-            val fd = if (path.startsWith("content://")) {
-                context.contentResolver.openFileDescriptor(Uri.parse(path), "r")
-            } else {
-                ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
+            val fd = when {
+                path.startsWith("saf:") -> context.contentResolver.openFileDescriptor(Uri.parse(path.removePrefix("saf:")), "r")
+                path.startsWith("content://") -> context.contentResolver.openFileDescriptor(Uri.parse(path), "r")
+                else -> ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
             } ?: return PdfViewerState(path = path, name = name, error = "Cannot open file")
 
             pfd = fd

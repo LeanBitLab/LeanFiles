@@ -81,11 +81,18 @@ object ImageLoaderHelper {
         return Pair(targetW, targetH)
     }
 
+    private fun parseContentUri(path: String): Uri? = when {
+        path.startsWith("saf:") -> Uri.parse(path.removePrefix("saf:"))
+        path.startsWith("content://") -> Uri.parse(path)
+        else -> null
+    }
+
     fun load(context: Context, path: String, viewportW: Int, viewportH: Int): ImageLoadResult {
         return try {
-            val isSaf = path.startsWith("saf:")
-            val uri = if (isSaf) Uri.parse(path.removePrefix("saf:")) else null
-            val isGif = path.substringAfterLast('.', "").equals("gif", ignoreCase = true)
+            val uri = parseContentUri(path)
+            val mime = if (uri != null) runCatching { context.contentResolver.getType(uri) }.getOrNull() else null
+            val isGif = mime.equals("image/gif", ignoreCase = true) ||
+                path.substringAfterLast('.', "").equals("gif", ignoreCase = true)
 
             val res = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 loadModern(context, path, uri, isGif, viewportW, viewportH)
@@ -228,8 +235,7 @@ object ImageLoaderHelper {
 
     fun readExifSummary(context: Context, path: String): ExifSummary? {
         return try {
-            val isSaf = path.startsWith("saf:")
-            val uri = if (isSaf) Uri.parse(path.removePrefix("saf:")) else null
+            val uri = parseContentUri(path)
             val exif = if (uri != null) {
                 context.contentResolver.openInputStream(uri)?.use { ExifInterface(it) }
             } else {

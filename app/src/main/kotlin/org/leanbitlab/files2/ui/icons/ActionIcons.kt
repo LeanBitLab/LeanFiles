@@ -120,3 +120,54 @@ fun SettingsIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
         }
     }
 }
+
+@Composable
+fun ShareIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = sx(1.5f)
+        val r = sx(2.5f)
+        drawCircle(tint, radius = r, center = Offset(sx(18f), sy(5f)), style = Stroke(width = sw))
+        drawCircle(tint, radius = r, center = Offset(sx(6f), sy(12f)), style = Stroke(width = sw))
+        drawCircle(tint, radius = r, center = Offset(sx(18f), sy(19f)), style = Stroke(width = sw))
+        line(tint, 8.2f, 10.7f, 15.8f, 6.3f)
+        line(tint, 8.2f, 13.3f, 15.8f, 17.7f)
+    }
+}
+
+@Composable
+fun TreemapIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        poly(tint, true, 4f, 4f, 20f, 4f, 20f, 20f, 4f, 20f)
+        line(tint, 12f, 4f, 12f, 20f)
+        line(tint, 12f, 12f, 20f, 12f)
+    }
+}
+
+@Composable
+fun BarChartIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        poly(tint, true, 4f, 13f, 8f, 13f, 8f, 20f, 4f, 20f)
+        poly(tint, true, 10f, 5f, 14f, 5f, 14f, 20f, 10f, 20f)
+        poly(tint, true, 16f, 9f, 20f, 9f, 20f, 20f, 16f, 20f)
+    }
+}
+
+@Composable
+fun CategoryGridIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        poly(tint, true, 4f, 4f, 10f, 4f, 10f, 10f, 4f, 10f)
+        poly(tint, true, 14f, 4f, 20f, 4f, 20f, 10f, 14f, 10f)
+        poly(tint, true, 4f, 14f, 10f, 14f, 10f, 20f, 4f, 20f)
+        poly(tint, true, 14f, 14f, 20f, 14f, 20f, 20f, 14f, 20f)
+    }
+}
+
+@Composable
+fun DupesIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        poly(tint, true, 4f, 8f, 15f, 8f, 15f, 20f, 4f, 20f)
+        poly(tint, false, 9f, 8f, 9f, 4f, 20f, 4f, 20f, 16f, 15f, 16f)
+        line(tint, 7.5f, 12.5f, 11.5f, 12.5f)
+        line(tint, 7.5f, 15.5f, 11.5f, 15.5f)
+    }
+}

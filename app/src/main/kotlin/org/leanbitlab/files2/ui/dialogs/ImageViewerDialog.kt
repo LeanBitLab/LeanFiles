@@ -11,9 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -21,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -38,6 +43,7 @@ fun ImageViewerDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
+    val latestState by rememberUpdatedState(state)
 
     BackHandler {
         when {
@@ -75,8 +81,8 @@ fun ImageViewerDialog(
                     .clipToBounds()
                     .pointerInput(state.currentIndex, viewportWPx, viewportHPx, contentW, contentH) {
                         detectLiveViewerGestures(
-                            getScale = { state.zoomPan.scale },
-                            getOffset = { Offset(state.zoomPan.offsetX, state.zoomPan.offsetY) },
+                            getScale = { latestState.zoomPan.scale },
+                            getOffset = { Offset(latestState.zoomPan.offsetX, latestState.zoomPan.offsetY) },
                             viewportW = viewportWPx,
                             viewportH = viewportHPx,
                             contentW = contentW,
@@ -94,7 +100,7 @@ fun ImageViewerDialog(
                                 )
                             },
                             onSingleTap = { tapOffset ->
-                                if (state.zoomPan.scale <= 1.05f) {
+                                if (latestState.zoomPan.scale <= 1.05f) {
                                     val edgeThreshold = viewportWPx * 0.20f
                                     when {
                                         tapOffset.x < edgeThreshold -> controller.previous()
@@ -116,7 +122,9 @@ fun ImageViewerDialog(
                         Image(
                             bitmap = res.bitmap.asImageBitmap(),
                             contentDescription = state.currentItem?.name ?: "Image",
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier
+                                .fillMaxSize()
                                 .graphicsLayer {
                                     scaleX = state.zoomPan.scale
                                     scaleY = state.zoomPan.scale
@@ -129,12 +137,12 @@ fun ImageViewerDialog(
                         AndroidView(
                             factory = { ctx ->
                                 ImageView(ctx).apply {
-                                    adjustViewBounds = true
                                     scaleType = ImageView.ScaleType.FIT_CENTER
                                     setImageDrawable(res.drawable)
                                 }
                             },
                             modifier = Modifier
+                                .fillMaxSize()
                                 .graphicsLayer {
                                     scaleX = state.zoomPan.scale
                                     scaleY = state.zoomPan.scale
@@ -168,24 +176,32 @@ fun ImageViewerDialog(
                 }
             }
 
-            if (state.showChrome) {
-                ImageViewerBottomBar(
-                    state = state,
-                    controller = controller,
-                    onDismiss = onDismiss,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
+            val sheetMaxHeight = (maxHeight * 0.55f).coerceAtLeast(180.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter),
+            ) {
+                if (state.showExifDrawer) {
+                    ImageViewerExifSheet(
+                        exif = state.exif,
+                        onDismiss = controller::toggleExif,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = sheetMaxHeight)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .then(if (!state.showChrome) Modifier.navigationBarsPadding() else Modifier),
+                    )
+                }
 
-            if (state.showExifDrawer) {
-                ImageViewerExifSheet(
-                    exif = state.exif,
-                    onDismiss = controller::toggleExif,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = if (state.showChrome) 64.dp else 0.dp),
-                )
+                if (state.showChrome) {
+                    ImageViewerBottomBar(
+                        state = state,
+                        controller = controller,
+                        onDismiss = onDismiss,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }

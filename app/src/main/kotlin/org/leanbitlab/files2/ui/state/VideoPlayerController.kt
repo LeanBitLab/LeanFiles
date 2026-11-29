@@ -44,13 +44,14 @@ class VideoPlayerController(
         player?.setSurface(surface)
     }
 
-    fun open(path: String) {
+    fun open(path: String, displayName: String? = null) {
         release()
-        val title = if (path.startsWith("saf:")) {
-            Uri.parse(path.removePrefix("saf:")).lastPathSegment ?: "Video"
-        } else {
-            File(path).name
-        }
+        val title = displayName?.ifBlank { null }
+            ?: if (path.startsWith("saf:") || path.startsWith("content://")) {
+                Uri.parse(path.removePrefix("saf:")).lastPathSegment ?: "Video"
+            } else {
+                File(path).name
+            }
 
         _state.value = VideoPlayerState(path = path, title = title, isBuffering = true)
         brightnessHelper.captureOriginal()

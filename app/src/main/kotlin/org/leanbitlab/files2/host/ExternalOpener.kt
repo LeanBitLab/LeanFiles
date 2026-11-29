@@ -7,9 +7,12 @@ import android.net.Uri
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import org.leanbitlab.files2.data.repo.HomeRepository
+import org.leanbitlab.files2.ui.state.DirUiState
+import org.leanbitlab.files2.ui.state.RowDecoder
 import java.io.File
 
-/** Hands files the app cannot view itself to another app via ACTION_VIEW. */
+/** Hands files the app cannot view itself to another app via ACTION_VIEW or ACTION_SEND. */
 object ExternalOpener {
     private const val TAG = "LFOpen"
     private const val FALLBACK_MIME = "*/*"
@@ -33,6 +36,58 @@ object ExternalOpener {
             true
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "no handler for $mime", e)
+            false
+        }
+    }
+
+    fun resolveSelectedFilePaths(state: DirUiState, homeRepository: HomeRepository): List<String> {
+        val snap = state.snapshot ?: return emptyList()
+        if (state.selectedIds.isEmpty()) return emptyList()
+        val cur = state.currentPathDisplay
+        val out = ArrayList<String>()
+        for (row in 0 until snap.count) {
+            val id = snap.id(row)
+            if (!state.selectedIds.contains(id)) continue
+            val item = RowDecoder.decode(row, snap)
+            if (item.isDir) continue
+            val path = if (state.isHomeCategory) {
+                homeRepository.resolvePath(id)
+            } else if (cur == "/") {
+                "/${item.name}"
+            } else {
+                "$cur/${item.name}"
+            }
+            if (path != null) out.add(path)
+        }
+        return out
+    }
+
+    fun share(context: Context, paths: List<String>): Boolean {
+        if (paths.isEmpty()) return false
+        val resolved = runCatching { paths.map { resolve(context, it) } }
+            .onFailure { Log.w(TAG, "share resolve failed", it) }
+            .getOrNull() ?: return false
+        val intent = if (resolved.size == 1) {
+            val (uri, mime) = resolved[0]
+            Intent(Intent.ACTION_SEND)
+                .setType(mime)
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } else {
+            val uris = ArrayList<Uri>(resolved.size)
+            resolved.forEach { uris.add(it.first) }
+            val mimes = resolved.map { it.second }.distinct()
+            val commonMime = if (mimes.size == 1) mimes[0] else FALLBACK_MIME
+            Intent(Intent.ACTION_SEND_MULTIPLE)
+                .setType(commonMime)
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return try {
+            context.startActivity(Intent.createChooser(intent, null))
+            true
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "no share handler", e)
             false
         }
     }

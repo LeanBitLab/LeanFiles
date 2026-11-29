@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,13 +28,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.CategoryTotal
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.data.model.ScanResult
 import org.leanbitlab.files2.data.model.SizedFile
+import org.leanbitlab.files2.ui.icons.BarChartIcon
+import org.leanbitlab.files2.ui.icons.CategoryGridIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
+import org.leanbitlab.files2.ui.icons.DupesIcon
+import org.leanbitlab.files2.ui.icons.InfoIcon
+import org.leanbitlab.files2.ui.icons.StorageIcon
+import org.leanbitlab.files2.ui.icons.TreemapIcon
+import org.leanbitlab.files2.ui.screen.FloatingBar
+import org.leanbitlab.files2.ui.screen.IconAction
 import org.leanbitlab.files2.ui.screen.TransferFormatters
 import org.leanbitlab.files2.ui.state.AnalyzerController
 import org.leanbitlab.files2.ui.state.AnalyzerState
@@ -46,7 +55,7 @@ import org.leanbitlab.files2.ui.theme.PaperInkType
 
 private val AnalyzerCardShape = RoundedCornerShape(14.dp)
 
-/** Full-screen storage analyzer. [onReveal] opens the folder containing a file path. */
+/** Full-screen storage analyzer with bottom-docked console. [onReveal] opens the folder containing a file path. */
 @Composable
 fun AnalyzerDialog(
     state: AnalyzerState,
@@ -56,42 +65,56 @@ fun AnalyzerDialog(
 ) {
     val colors = LocalPaperInkColors.current
     BackHandler {
-        if (state.tab != AnalyzerTab.MAP || !controller.up()) onDismiss()
+        val browsesTree = state.tab == AnalyzerTab.MAP || state.tab == AnalyzerTab.STORAGE
+        if (!browsesTree || !controller.up()) onDismiss()
     }
-    Column(Modifier.fillMaxSize().background(colors.bg).safeDrawingPadding()) {
-        AnalyzerTopBar(state, onDismiss)
-        val result = state.result
-        val error = state.error
-        when {
-            error != null -> AnalyzerNote(error)
-            result == null -> AnalyzerNote("SCANNING")
-            else -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AnalyzerTab.entries.forEach { tab ->
-                        AnalyzerChip(tab.label, on = state.tab == tab) { controller.selectTab(tab) }
+    val hasSurfaceHeader = state.error == null && state.result != null &&
+        (state.tab == AnalyzerTab.STORAGE || state.tab == AnalyzerTab.MAP)
+    Column(Modifier.fillMaxSize().background(colors.bg)) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .then(if (hasSurfaceHeader) Modifier else Modifier.statusBarsPadding()),
+        ) {
+            val result = state.result
+            val error = state.error
+            when {
+                error != null -> AnalyzerNote(error)
+                result == null -> AnalyzerNote("SCANNING STORAGE")
+                else -> when (state.tab) {
+                    AnalyzerTab.STORAGE -> state.node?.let {
+                        AnalyzerStorageList(
+                            node = it,
+                            onOpen = controller::open,
+                            onUp = { controller.up() },
+                            onReveal = onReveal,
+                            onRescan = controller::rescan,
+                        )
                     }
-                }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (state.tab) {
-                        AnalyzerTab.MAP -> state.node?.let { AnalyzerTreemap(it, controller::open) { controller.up() } }
-                        AnalyzerTab.LARGEST -> LargestList(result.largest, onReveal)
-                        AnalyzerTab.TYPES -> TypesList(result)
-                        AnalyzerTab.DUPES -> AnalyzerDupes(state, controller::findDuplicates, onReveal)
-                    }
+                    AnalyzerTab.MAP -> state.node?.let { AnalyzerTreemap(it, controller::open) { controller.up() } }
+                    AnalyzerTab.LARGEST -> LargestList(result.largest, onReveal)
+                    AnalyzerTab.TYPES -> TypesList(result)
+                    AnalyzerTab.DUPES -> AnalyzerDupes(state, controller::findDuplicates, onReveal)
                 }
             }
         }
+        AnalyzerBottomDock(
+            state = state,
+            onSelectTab = controller::selectTab,
+            onRevealFolder = { state.node?.path?.let(onReveal) },
+            onDismiss = onDismiss,
+        )
     }
 }
 
 @Composable
-private fun AnalyzerTopBar(state: AnalyzerState, onDismiss: () -> Unit) {
+private fun AnalyzerBottomDock(
+    state: AnalyzerState,
+    onSelectTab: (AnalyzerTab) -> Unit,
+    onRevealFolder: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val colors = LocalPaperInkColors.current
     val result = state.result
     val meta = buildString {
@@ -99,37 +122,47 @@ private fun AnalyzerTopBar(state: AnalyzerState, onDismiss: () -> Unit) {
         if (result != null && result.skipped > 0) append(" · SKIPPED ${result.skipped}")
         if (state.scanning) append(" · SCANNING")
     }
-    Column {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colors.surface)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(Modifier.weight(1f)) {
-                BasicText(
-                    text = "ANALYZE · ${state.rootPath.substringAfterLast('/').ifEmpty { state.rootPath }}",
-                    style = PaperInkType.label.copy(color = colors.ink),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-                BasicText(meta, style = PaperInkType.meta.copy(color = colors.inkMuted), maxLines = 1)
-            }
-            Spacer(Modifier.width(8.dp))
-            Box(
+            BasicText(
+                text = "ANALYZE · ${state.rootPath.substringAfterLast('/').ifEmpty { state.rootPath }}",
+                style = PaperInkType.label.copy(color = colors.ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+            BasicText(meta, style = PaperInkType.meta.copy(color = colors.inkMuted), maxLines = 1)
+        }
+        FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(PaperInkShapes.pill)
-                    .background(colors.surfaceRaised)
-                    .clickable(role = Role.Button, onClick = onDismiss),
-                contentAlignment = Alignment.Center,
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                CloseIcon(tint = colors.ink, size = 18.dp)
+                AnalyzerTab.entries.forEach { tab ->
+                    AnalyzerTabIcon(tab = tab, on = state.tab == tab) { onSelectTab(tab) }
+                }
+            }
+            Spacer(Modifier.width(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (state.node != null) {
+                    val infoPal = FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, colors.isDark)
+                    val infoTint = FileCategoryColors.iconStroke(infoPal, colors.isDark)
+                    IconAction(label = "Open folder in manager", contentColor = infoTint, onClick = onRevealFolder) {
+                        InfoIcon(tint = it, iconSize = 18.dp)
+                    }
+                }
+                IconAction(label = "Close analyzer", onClick = onDismiss) { CloseIcon(tint = it, size = 18.dp) }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
     }
 }
 
@@ -141,7 +174,7 @@ private fun LargestList(files: List<SizedFile>, onReveal: (String) -> Unit) {
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 16.dp),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
     ) {
         items(files, key = { it.path }) { f ->
             AnalyzerRow(
@@ -160,7 +193,7 @@ private fun TypesList(result: ScanResult) {
     val total = result.totalBytes.coerceAtLeast(1L)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(result.categories, key = { it.category.name }) { c: CategoryTotal ->
@@ -229,20 +262,30 @@ internal fun AnalyzerRow(title: String, subtitle: String, trailing: String, onCl
 }
 
 @Composable
-internal fun AnalyzerChip(label: String, on: Boolean, onClick: () -> Unit) {
+private fun AnalyzerTabIcon(tab: AnalyzerTab, on: Boolean, onClick: () -> Unit) {
     val colors = LocalPaperInkColors.current
-    val mod = if (on) Modifier.background(colors.inverseBg, PaperInkShapes.button)
-    else Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
-    Box(
-        modifier = Modifier
-            .heightIn(min = 36.dp)
-            .clip(PaperInkShapes.button)
-            .then(mod)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(label, style = PaperInkType.label.copy(color = if (on) colors.inverseInk else colors.ink))
+    val pal = when (tab) {
+        AnalyzerTab.STORAGE -> FileCategoryColors.folderPalette(colors.isDark)
+        AnalyzerTab.MAP -> FileCategoryColors.paletteFor(FileCategory.IMAGES, colors.isDark)
+        AnalyzerTab.LARGEST -> FileCategoryColors.paletteFor(FileCategory.APPS, colors.isDark)
+        AnalyzerTab.TYPES -> FileCategoryColors.paletteFor(FileCategory.AUDIO, colors.isDark)
+        AnalyzerTab.DUPES -> FileCategoryColors.paletteFor(FileCategory.ARCHIVES, colors.isDark)
+    }
+    val tint = FileCategoryColors.iconStroke(pal, colors.isDark)
+    val activeBg = lerp(pal.bg, pal.border, if (colors.isDark) 0.28f else 0.20f)
+    IconAction(
+        label = tab.label,
+        contentColor = tint,
+        containerColor = if (on) activeBg else null,
+        onClick = onClick,
+    ) { c ->
+        when (tab) {
+            AnalyzerTab.STORAGE -> StorageIcon(tint = c, size = 19.dp)
+            AnalyzerTab.MAP -> TreemapIcon(tint = c, size = 19.dp)
+            AnalyzerTab.LARGEST -> BarChartIcon(tint = c, size = 19.dp)
+            AnalyzerTab.TYPES -> CategoryGridIcon(tint = c, size = 19.dp)
+            AnalyzerTab.DUPES -> DupesIcon(tint = c, size = 19.dp)
+        }
     }
 }
 

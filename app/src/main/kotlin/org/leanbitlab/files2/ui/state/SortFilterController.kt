@@ -29,11 +29,12 @@ class SortFilterController(
     fun currentFilterFlags(): Int = if (stateFlow.value.showHidden) 0 else 1
 
     fun toggleHidden() {
-        val nextShow = !stateFlow.value.showHidden
-        stateFlow.value = stateFlow.value.copy(showHidden = nextShow)
+        val cur = stateFlow.value
+        val nextShow = !cur.showHidden
+        stateFlow.value = cur.copy(showHidden = nextShow)
         persistCurrentPrefs()
-        val snap = stateFlow.value.snapshot
-        if (snap != null && !nextShow) applyInPlaceSort(snap) else reloadPath()
+        val snap = cur.snapshot
+        if (snap != null && !nextShow && !cur.isVirtual) applyInPlaceSort(snap) else reloadPath()
     }
 
     fun cycleSort() {
@@ -54,7 +55,7 @@ class SortFilterController(
         stateFlow.value = cur.copy(sortField = field, sortDesc = desc)
         persistCurrentPrefs()
         val snap = cur.snapshot
-        if (snap != null) applyInPlaceSort(snap) else reloadPath()
+        if (snap != null && !cur.isVirtual) applyInPlaceSort(snap) else reloadPath()
     }
 
     fun persistCurrentPrefs() {

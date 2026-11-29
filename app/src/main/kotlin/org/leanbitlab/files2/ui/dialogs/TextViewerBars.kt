@@ -18,9 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.data.model.TextViewerState
 import org.leanbitlab.files2.ui.icons.ChevronLeftIcon
 import org.leanbitlab.files2.ui.icons.ChevronRightIcon
@@ -28,41 +30,11 @@ import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.screen.FloatingBar
 import org.leanbitlab.files2.ui.screen.IconAction
 import org.leanbitlab.files2.ui.screen.TransferFormatters
+import org.leanbitlab.files2.ui.theme.CategoryPalette
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
-
-@Composable
-fun TextViewerTopBar(
-    state: TextViewerState,
-) {
-    val colors = LocalPaperInkColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.surface)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    ) {
-        val title = if (state.isEditing && state.isModified) "${state.name} *" else state.name
-        BasicText(
-            text = title,
-            style = PaperInkType.label.copy(color = colors.ink),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val size = TransferFormatters.formatBytes(state.totalBytes)
-        val meta = when {
-            state.hexMode -> "$size · HEX"
-            state.isEditing -> if (state.isModified) "$size · MODIFIED" else "$size · SAVED"
-            else -> "$size · UTF-8"
-        }
-        BasicText(
-            text = meta,
-            style = PaperInkType.meta.copy(color = colors.inkMuted),
-            maxLines = 1,
-        )
-    }
-}
 
 @Composable
 fun TextViewerBottomBar(
@@ -75,63 +47,83 @@ fun TextViewerBottomBar(
     onNext: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
-    FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (state.isEditing) {
-                BarPillButton(
-                    label = "VIEW",
-                    filled = false,
-                    onClick = onToggleEdit,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                BarPillButton(
-                    label = "SAVE",
-                    filled = state.isModified,
-                    enabled = state.isModified && !state.loading,
-                    onClick = onSave,
-                )
-            } else {
-                if (state.canEdit) {
-                    BarPillButton(
-                        label = "EDIT",
-                        filled = false,
-                        onClick = onToggleEdit,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                }
-                BarPillButton(
-                    label = if (state.hexMode) "TEXT" else "HEX",
-                    filled = false,
-                    enabled = state.error == null,
-                    onClick = onToggleHex,
-                )
-            }
+    val title = if (state.isEditing && state.isModified) "${state.name} *" else state.name
+    val size = TransferFormatters.formatBytes(state.totalBytes)
+    val meta = when {
+        state.hexMode -> "$size · HEX"
+        state.isEditing -> if (state.isModified) "$size · MODIFIED" else "$size · SAVED"
+        else -> "$size · UTF-8"
+    }
+    val editPal = FileCategoryColors.uiAccentPalette(colors.isDark)
+    val savePal = FileCategoryColors.paletteFor(FileCategory.IMAGES, colors.isDark)
+    val hexPal = FileCategoryColors.paletteFor(FileCategory.ARCHIVES, colors.isDark)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            BasicText(
+                text = title,
+                style = PaperInkType.label.copy(color = colors.ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+            )
+            BasicText(
+                text = meta,
+                style = PaperInkType.meta.copy(color = colors.inkMuted),
+                maxLines = 1,
+            )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (state.isEditing) {
-                val statusText = if (state.isModified) "MODIFIED" else "SAVED"
-                BasicText(
-                    text = statusText,
-                    style = PaperInkType.meta.copy(color = if (state.isModified) colors.ink else colors.inkMuted),
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-            } else if (state.isPaged) {
-                PageButton(enabled = state.hasPrev && !state.loading, onClick = onPrev) {
-                    ChevronLeftIcon(tint = colors.ink, iconSize = 22.dp)
+        FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (state.isEditing) {
+                    BarPillButton(label = "VIEW", palette = editPal, active = false, onClick = onToggleEdit)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    BarPillButton(
+                        label = "SAVE",
+                        palette = savePal,
+                        active = state.isModified,
+                        enabled = state.isModified && !state.loading,
+                        onClick = onSave,
+                    )
+                } else {
+                    if (state.canEdit) {
+                        BarPillButton(label = "EDIT", palette = editPal, active = true, onClick = onToggleEdit)
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    BarPillButton(
+                        label = if (state.hexMode) "TEXT" else "HEX",
+                        palette = hexPal,
+                        active = state.hexMode,
+                        enabled = state.error == null,
+                        onClick = onToggleHex,
+                    )
                 }
-                val end = state.pageOffset + state.pageLength
-                val pct = if (state.totalBytes > 0L) (end * 100 / state.totalBytes).toInt() else 100
-                BasicText(
-                    text = "$pct%",
-                    style = PaperInkType.meta.copy(color = colors.inkMuted),
-                )
-                PageButton(enabled = state.hasNext && !state.loading, onClick = onNext) {
-                    ChevronRightIcon(tint = colors.ink, iconSize = 22.dp)
-                }
-                Spacer(modifier = Modifier.width(4.dp))
             }
-            IconAction(label = "Close viewer", onClick = onDismiss) {
-                CloseIcon(tint = it, size = 18.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!state.isEditing && state.isPaged) {
+                    PageButton(enabled = state.hasPrev && !state.loading, onClick = onPrev) {
+                        ChevronLeftIcon(tint = colors.ink, iconSize = 22.dp)
+                    }
+                    val end = state.pageOffset + state.pageLength
+                    val pct = if (state.totalBytes > 0L) (end * 100 / state.totalBytes).toInt() else 100
+                    BasicText(
+                        text = "$pct%",
+                        style = PaperInkType.meta.copy(color = colors.inkMuted),
+                    )
+                    PageButton(enabled = state.hasNext && !state.loading, onClick = onNext) {
+                        ChevronRightIcon(tint = colors.ink, iconSize = 22.dp)
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                IconAction(label = "Close viewer", onClick = onDismiss) {
+                    CloseIcon(tint = it, size = 18.dp)
+                }
             }
         }
     }
@@ -140,13 +132,15 @@ fun TextViewerBottomBar(
 @Composable
 private fun BarPillButton(
     label: String,
-    filled: Boolean,
+    palette: CategoryPalette,
+    active: Boolean,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
-    val bg = if (filled) colors.inverseBg else colors.surfaceRaised
-    val fg = if (filled) colors.inverseInk else colors.ink
+    val activeBg = lerp(palette.bg, palette.border, if (colors.isDark) 0.24f else 0.20f)
+    val bg = if (active) activeBg else colors.surfaceRaised
+    val fg = if (active) palette.text else colors.ink
     Box(
         modifier = Modifier
             .heightIn(min = 38.dp)

@@ -36,11 +36,15 @@ class TextViewerController(
     private var job: Job? = null
 
     /** Opens at a line start (content grep hit); Prev then returns to the file start. */
-    fun open(path: String, atOffset: Long = 0L, atLine: Int = 1) {
+    fun open(path: String, atOffset: Long = 0L, atLine: Int = 1, displayName: String? = null) {
         job?.cancel()
         history.clear()
-        val name = if (path.startsWith("saf:")) Uri.decode(path).substringAfterLast('/').substringAfterLast(':')
-        else File(path).name
+        val name = displayName?.ifBlank { null }
+            ?: if (path.startsWith("saf:") || path.startsWith("content://")) {
+                Uri.decode(path).substringAfterLast('/').substringAfterLast(':')
+            } else {
+                File(path).name
+            }
         _state.value = TextViewerState(path = path, name = name, loading = true)
         if (atOffset > 0L) history.add(0L to 1)
         load(offset = atOffset, firstLine = atLine, hex = if (atOffset > 0L) false else null, anchorEnd = false)
@@ -99,9 +103,9 @@ class TextViewerController(
             val result = withContext(ioDispatcher) {
                 runCatching {
                     val bytes = textToSave.toByteArray(Charsets.UTF_8)
-                    if (path.startsWith("saf:")) {
+                    val uri = contentUriOrNull(path)
+                    if (uri != null) {
                         val cr = resolver ?: throw IllegalStateException("No content resolver")
-                        val uri = Uri.parse(path.removePrefix("saf:"))
                         cr.openOutputStream(uri, "wt")?.use { os ->
                             os.write(bytes)
                         } ?: throw FileNotFoundException(path)
@@ -171,12 +175,33 @@ class TextViewerController(
         }
     }
 
-    private fun readPage(path: String, offset: Long, firstLine: Int, hex: Boolean?): Page = openChannel(path).use { ch ->
+    private fun readPage(path: String, offset: Long, firstLine: Int, hex: Boolean?): Page {
+        val uri = contentUriOrNull(path)
+        if (uri != null) {
+            return runCatching { readChannelPage(openChannel(path), offset, firstLine, hex) }
+                .getOrElse { if (offset == 0L) readStreamFirstPage(uri, firstLine, hex) else throw it }
+        }
+        return readChannelPage(openChannel(path), offset, firstLine, hex)
+    }
+
+    private fun readChannelPage(channel: FileChannel, offset: Long, firstLine: Int, hex: Boolean?): Page = channel.use { ch ->
         val total = ch.size()
         val max = if (hex == true) TextPager.HEX_PAGE_BYTES else TextPager.TEXT_PAGE_BYTES
         val (buf, n) = TextPager.read(ch, offset, max)
+        buildPage(buf, n, total, offset, firstLine, hex)
+    }
+
+    private fun readStreamFirstPage(uri: Uri, firstLine: Int, hex: Boolean?): Page {
+        val cr = resolver ?: throw IllegalStateException("No content resolver")
+        val max = TextPager.TEXT_PAGE_BYTES
+        val buf = ByteArray(max)
+        val n = cr.openInputStream(uri)?.use { it.read(buf) }?.coerceAtLeast(0) ?: throw FileNotFoundException(uri.toString())
+        return buildPage(buf, n, n.toLong(), 0L, firstLine, hex)
+    }
+
+    private fun buildPage(buf: ByteArray, n: Int, total: Long, offset: Long, firstLine: Int, hex: Boolean?): Page {
         val hexMode = hex ?: TextPager.isBinary(buf, n)
-        if (hexMode) {
+        return if (hexMode) {
             // Auto-detected binary was read at text page size; trim to the hex page size.
             val len = minOf(n, TextPager.HEX_PAGE_BYTES)
             Page(total, len, true, emptyList(), TextPageBytes(buf, len), firstLine + TextPager.countNewlines(buf, len))
@@ -187,11 +212,16 @@ class TextViewerController(
         }
     }
 
+    private fun contentUriOrNull(path: String): Uri? = when {
+        path.startsWith("saf:") -> Uri.parse(path.removePrefix("saf:"))
+        path.startsWith("content://") -> Uri.parse(path)
+        else -> null
+    }
+
     private fun openChannel(path: String): FileChannel {
-        if (!path.startsWith("saf:")) return FileInputStream(File(path)).channel
+        val uri = contentUriOrNull(path) ?: return FileInputStream(File(path)).channel
         val cr = resolver ?: throw IllegalStateException("No content resolver for SAF path")
-        val pfd = cr.openFileDescriptor(Uri.parse(path.removePrefix("saf:")), "r")
-            ?: throw FileNotFoundException(path)
+        val pfd = cr.openFileDescriptor(uri, "r") ?: throw FileNotFoundException(path)
         return ParcelFileDescriptor.AutoCloseInputStream(pfd).channel
     }
 

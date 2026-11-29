@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -37,7 +39,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.data.repo.ThumbnailCache
-import org.leanbitlab.files2.ui.icons.CheckIcon
 import org.leanbitlab.files2.ui.icons.FileSheetIcon
 import org.leanbitlab.files2.ui.icons.FolderIcon
 import org.leanbitlab.files2.ui.icons.PlayIcon
@@ -71,18 +72,31 @@ fun DirectoryRow(
         ViewMode.COMPACT -> COMPACT_SPEC
         ViewMode.DENSE -> DENSE_SPEC
     }
-    val rowBg = if (isSelected) colors.inverseBg else colors.bg
-    val textTint = if (isSelected) colors.inverseInk else colors.ink
-    val metaTint = if (isSelected) colors.inverseInk.copy(alpha = 0.7f) else colors.inkMuted
+    val selPal = FileCategoryColors.uiAccentPalette(colors.isDark)
+    val selBg = lerp(selPal.bg, selPal.border, if (colors.isDark) 0.28f else 0.24f)
+    val rowBg = if (isSelected) selBg else colors.bg
+    val textTint = if (isSelected) selPal.text else colors.ink
+    val metaTint = if (isSelected) selPal.text.copy(alpha = 0.72f) else colors.inkMuted
     val nameStyle = (if (item.isDir) PaperInkType.bodyStrong else PaperInkType.body).copy(color = textTint)
+    val rowMod = if (isSelected) {
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 1.dp)
+            .clip(SelectedRowShape)
+            .background(rowBg, SelectedRowShape)
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .background(rowBg)
+    }
 
-    Column(modifier = Modifier.fillMaxWidth().background(rowBg)) {
+    Column(modifier = rowMod) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = spec.minHeight)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(horizontal = 16.dp, vertical = spec.vPad)
+                .padding(horizontal = if (isSelected) 8.dp else 16.dp, vertical = spec.vPad)
                 .alpha(if (item.isHidden && !isSelected) 0.65f else 1f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -106,7 +120,7 @@ fun DirectoryRow(
                     "LINK",
                     style = PaperInkType.label.copy(color = metaTint),
                     modifier = Modifier
-                        .background(if (isSelected) colors.inverseInk.copy(alpha = 0.2f) else colors.surfaceRaised, PaperInkShapes.chip)
+                        .background(if (isSelected) selPal.border.copy(alpha = 0.25f) else colors.surfaceRaised, PaperInkShapes.chip)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
@@ -124,8 +138,9 @@ fun DirectoryTile(
     itemPath: String = "",
 ) {
     val colors = LocalPaperInkColors.current
-    val textTint = if (isSelected) colors.inverseInk else colors.ink
-    val metaTint = if (isSelected) colors.inverseInk.copy(alpha = 0.7f) else colors.inkMuted
+    val selPal = FileCategoryColors.uiAccentPalette(colors.isDark)
+    val textTint = if (isSelected) selPal.text else colors.ink
+    val metaTint = if (isSelected) selPal.text.copy(alpha = 0.72f) else colors.inkMuted
     val isMedia = !item.isDir && (item.category == FileCategory.IMAGES || item.category == FileCategory.VIDEO) && itemPath.isNotEmpty()
     var thumbnail by remember(itemPath) { mutableStateOf(if (isMedia) ThumbnailCache.get(itemPath) else null) }
     val context = LocalContext.current
@@ -143,10 +158,16 @@ fun DirectoryTile(
         }
     }
 
+    val tileMod = if (isSelected) {
+        val selBg = lerp(selPal.bg, selPal.border, if (colors.isDark) 0.28f else 0.24f)
+        Modifier.background(selBg, PaperInkShapes.button)
+    } else {
+        Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
+    }
     Column(
         modifier = Modifier
             .padding(4.dp)
-            .background(if (isSelected) colors.inverseBg else colors.surfaceRaised, PaperInkShapes.button)
+            .then(tileMod)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 8.dp, vertical = 12.dp)
             .alpha(if (item.isHidden && !isSelected) 0.65f else 1f),
@@ -156,7 +177,7 @@ fun DirectoryTile(
         if (thumb != null) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(68.dp)
                     .clip(PaperInkShapes.chip)
                     .border(1.dp, colors.hairline, PaperInkShapes.chip),
                 contentAlignment = Alignment.Center,
@@ -183,11 +204,8 @@ fun DirectoryTile(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(colors.inverseBg.copy(alpha = 0.45f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CheckIcon(tint = colors.inverseInk, size = 24.dp)
-                    }
+                            .background(selPal.bg.copy(alpha = 0.36f)),
+                    )
                 }
             }
         } else {
@@ -205,6 +223,8 @@ fun DirectoryTile(
     }
 }
 
+private val SelectedRowShape = RoundedCornerShape(10.dp)
+
 @Composable
 private fun EntryIcon(item: DecodedRow, isSelected: Boolean, textTint: Color, metaTint: Color, size: Dp) {
     val isDark = LocalPaperInkColors.current.isDark
@@ -213,11 +233,11 @@ private fun EntryIcon(item: DecodedRow, isSelected: Boolean, textTint: Color, me
     } else {
         FileCategoryColors.paletteFor(item.category, isDark)
     }
-    when {
-        isSelected -> CheckIcon(tint = textTint, size = size - 2.dp)
-        item.isDir -> FolderIcon(tint = textTint, fill = palette.bg, size = size)
+    if (item.isDir) {
+        FolderIcon(tint = if (isSelected) textTint else palette.text, fill = palette.bg, size = size)
+    } else {
         // The 6.5sp extension tag does not fit the sheet below 20dp.
-        else -> FileSheetIcon(
+        FileSheetIcon(
             tint = palette.border,
             extTag = if (size >= 20.dp) item.extTag else "",
             size = size,

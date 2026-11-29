@@ -18,6 +18,7 @@ class DialogCoordinator(
     val audioPlayerController: AudioPlayerController? = null,
     val pdfViewerController: PdfViewerController? = null,
     val textViewerController: TextViewerController,
+    val htmlViewerController: HtmlViewerController? = null,
     val analyzerController: AnalyzerController,
     val grepController: GrepController,
     private val reloadCallback: () -> Unit,
@@ -35,23 +36,24 @@ class DialogCoordinator(
         audioPlayerController?.release()
         pdfViewerController?.close()
         textViewerController.close()
+        htmlViewerController?.close()
         analyzerController.close()
         grepController.close()
         fileMutationsController.dismissDialog()
     }
 
-    fun showVideoViewerDialog(path: String) {
-        videoPlayerController?.open(path)
+    fun showVideoViewerDialog(path: String, displayName: String? = null) {
+        videoPlayerController?.open(path, displayName)
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.VideoViewer(path))
     }
 
-    fun showAudioPlayerDialog(path: String) {
-        audioPlayerController?.open(path)
+    fun showAudioPlayerDialog(path: String, displayName: String? = null) {
+        audioPlayerController?.open(path, displayName)
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.AudioPlayer(path))
     }
 
-    fun showPdfViewerDialog(path: String) {
-        pdfViewerController?.open(path)
+    fun showPdfViewerDialog(path: String, displayName: String? = null) {
+        pdfViewerController?.open(path, displayName)
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.PdfViewer(path))
     }
 
@@ -92,12 +94,15 @@ class DialogCoordinator(
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ArchiveViewer)
     }
 
-    fun showImageViewerDialog(path: String) {
+    fun showImageViewerDialog(path: String, displayName: String? = null) {
+        val isContent = path.startsWith("content://")
         val cur = stateFlow.value.currentPathDisplay
         val isSaf = cur.startsWith("saf:")
         val snap = stateFlow.value.snapshot
-        val parentDir = File(path).parentFile
-        val items = if (snap != null && !isSaf && parentDir != null && parentDir.absolutePath == File(cur).absolutePath) {
+        val parentDir = if (isContent) null else File(path).parentFile
+        val items = if (isContent) {
+            listOf(ImageFileItem(1L, displayName ?: path.substringAfterLast('/'), path, false))
+        } else if (snap != null && !isSaf && parentDir != null && parentDir.absolutePath == File(cur).absolutePath) {
             (0 until snap.count).map { row ->
                 val name = snap.displayName(row)
                 val fullPath = if (cur == "/") "/$name" else "$cur/$name"
@@ -115,7 +120,7 @@ class DialogCoordinator(
                 ImageFileItem(snap.id(row), name, fullPath, isSaf)
             }
         } else {
-            listOf(ImageFileItem(1L, File(path).name, path, false))
+            listOf(ImageFileItem(1L, displayName ?: File(path).name, path, false))
         }
 
         android.util.Log.i("LFViewer", "showImageViewerDialog path=$path itemsCount=${items.size}")
@@ -123,9 +128,14 @@ class DialogCoordinator(
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ImageViewer(path))
     }
 
-    fun showTextViewerDialog(path: String) {
-        textViewerController.open(path)
+    fun showTextViewerDialog(path: String, displayName: String? = null) {
+        textViewerController.open(path, displayName = displayName)
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.TextViewer(path))
+    }
+
+    fun showHtmlViewerDialog(path: String, displayName: String? = null) {
+        htmlViewerController?.open(path, displayName)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.HtmlViewer(path))
     }
 
     fun showAnalyzer(path: String) {

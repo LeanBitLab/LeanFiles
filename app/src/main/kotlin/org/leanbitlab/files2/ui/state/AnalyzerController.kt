@@ -18,7 +18,13 @@ import org.leanbitlab.files2.data.repo.StorageScanner
 import java.io.File
 import java.io.IOException
 
-enum class AnalyzerTab(val label: String) { MAP("MAP"), LARGEST("LARGEST"), TYPES("TYPES"), DUPES("DUPES") }
+enum class AnalyzerTab(val label: String) {
+    STORAGE("STORAGE"),
+    MAP("MAP"),
+    LARGEST("LARGEST"),
+    TYPES("TYPES"),
+    DUPES("DUPES"),
+}
 
 data class AnalyzerState(
     val rootPath: String = "",
@@ -26,9 +32,9 @@ data class AnalyzerState(
     val filesSeen: Int = 0,
     val bytesSeen: Long = 0,
     val result: ScanResult? = null,
-    /** Directory shown by the treemap; walks [ScanResult.root] downwards. */
+    /** Directory shown by storage explorer and treemap; walks [ScanResult.root] downwards. */
     val node: DirNode? = null,
-    val tab: AnalyzerTab = AnalyzerTab.MAP,
+    val tab: AnalyzerTab = AnalyzerTab.STORAGE,
     val dupesRunning: Boolean = false,
     /** 1..3 while the funnel runs (head, tail, full hash). */
     val dupeStage: Int = 0,
@@ -75,6 +81,11 @@ class AnalyzerController(
     }
 
     fun selectTab(tab: AnalyzerTab) = _state.update { it.copy(tab = tab) }
+
+    fun rescan() {
+        val root = _state.value.rootPath
+        if (root.isNotEmpty()) start(root)
+    }
 
     fun open(node: DirNode) = _state.update { it.copy(node = node) }
 

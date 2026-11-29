@@ -2,8 +2,8 @@ package org.leanbitlab.files2.ui.dialogs
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,14 +33,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.data.model.TextViewerState
 import org.leanbitlab.files2.data.repo.TextPager
 import org.leanbitlab.files2.ui.state.TextViewerController
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -71,7 +74,6 @@ fun TextViewerDialog(
                 .statusBarsPadding()
                 .imePadding(),
         ) {
-            TextViewerTopBar(state = state)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -147,17 +149,30 @@ private fun DiscardConfirmOverlay(
     onDiscard: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
+    val discardPal = FileCategoryColors.paletteFor(FileCategory.VIDEO, colors.isDark)
+    val keepPal = FileCategoryColors.uiAccentPalette(colors.isDark)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.inverseBg.copy(alpha = 0.5f))
-            .clickable(onClick = onKeep),
+            .background(colors.scrim)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onKeep,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
                 .width(280.dp)
+                .clip(PaperInkShapes.dialog)
                 .background(colors.surface, PaperInkShapes.dialog)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    enabled = false,
+                    onClick = {},
+                )
                 .padding(20.dp),
         ) {
             BasicText("DISCARD EDITS?", style = PaperInkType.title.copy(color = colors.ink))
@@ -173,19 +188,22 @@ private fun DiscardConfirmOverlay(
             ) {
                 Box(
                     modifier = Modifier
+                        .clip(PaperInkShapes.button)
+                        .background(discardPal.bg, PaperInkShapes.button)
                         .clickable(onClick = onDiscard)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
-                    BasicText("DISCARD", style = PaperInkType.label.copy(color = colors.inkMuted))
+                    BasicText("DISCARD", style = PaperInkType.label.copy(color = discardPal.text))
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
-                        .background(colors.surfaceRaised, PaperInkShapes.button)
+                        .clip(PaperInkShapes.button)
+                        .background(keepPal.bg, PaperInkShapes.button)
                         .clickable(onClick = onKeep)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
-                    BasicText("KEEP", style = PaperInkType.label.copy(color = colors.ink))
+                    BasicText("KEEP", style = PaperInkType.label.copy(color = keepPal.text))
                 }
             }
         }

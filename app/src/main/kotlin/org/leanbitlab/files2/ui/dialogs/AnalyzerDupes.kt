@@ -25,8 +25,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.DupeFunnel
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.ui.screen.TransferFormatters
 import org.leanbitlab.files2.ui.state.AnalyzerState
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -66,17 +68,18 @@ private fun StartPane(candidates: Int, onFind: () -> Unit) {
                 style = PaperInkType.meta.copy(color = colors.inkMuted),
             )
             Spacer(Modifier.height(16.dp))
+            val btnPal = FileCategoryColors.uiAccentPalette(colors.isDark)
             Box(
                 modifier = Modifier
                     .heightIn(min = 42.dp)
                     .clip(PaperInkShapes.button)
                     .alpha(if (candidates > 1) 1f else 0.35f)
-                    .background(colors.inverseBg, PaperInkShapes.button)
+                    .background(btnPal.bg, PaperInkShapes.button)
                     .clickable(enabled = candidates > 1, role = Role.Button, onClick = onFind)
                     .padding(horizontal = 20.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                BasicText("FIND DUPLICATES", style = PaperInkType.label.copy(color = colors.inverseInk))
+                BasicText("FIND DUPLICATES", style = PaperInkType.label.copy(color = btnPal.text))
             }
         }
     }

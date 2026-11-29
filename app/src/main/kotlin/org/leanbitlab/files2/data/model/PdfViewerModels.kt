@@ -20,6 +20,8 @@ data class PdfViewerState(
     val error: String? = null,
     val isEncrypted: Boolean = false,
     val zoom: Float = 1f,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
 ) {
     val hasPrev: Boolean get() = pageIndex > 0
     val hasNext: Boolean get() = pageIndex + 1 < pageCount

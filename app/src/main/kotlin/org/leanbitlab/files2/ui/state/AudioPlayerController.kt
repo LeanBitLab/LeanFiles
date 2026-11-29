@@ -30,10 +30,10 @@ class AudioPlayerController(
         if (_state.value.isPlaying) pause()
     }
 
-    fun open(path: String) {
-        playlist = buildFolderPlaylist(path)
+    fun open(path: String, displayName: String? = null) {
+        playlist = if (path.startsWith("content://") || path.startsWith("saf:")) listOf(path) else buildFolderPlaylist(path)
         val idx = playlist.indexOf(path).coerceAtLeast(0)
-        loadTrack(path, idx)
+        loadTrack(path, idx, displayName)
     }
 
     fun previousTrack() {
@@ -72,10 +72,10 @@ class AudioPlayerController(
         _state.value = AudioPlayerState()
     }
 
-    private fun loadTrack(path: String, index: Int) {
+    private fun loadTrack(path: String, index: Int, displayName: String? = null) {
         pollJob?.cancel()
         releasePlayerOnly()
-        val title = path.substringAfterLast('/').ifEmpty { "Audio" }
+        val title = displayName?.ifBlank { null } ?: path.substringAfterLast('/').ifEmpty { "Audio" }
         _state.value = AudioPlayerState(
             path = path,
             title = title,
@@ -85,10 +85,10 @@ class AudioPlayerController(
         )
         try {
             val mp = MediaPlayer().apply {
-                if (path.startsWith("content://")) {
-                    setDataSource(context, Uri.parse(path))
-                } else {
-                    setDataSource(path)
+                when {
+                    path.startsWith("saf:") -> setDataSource(context, Uri.parse(path.removePrefix("saf:")))
+                    path.startsWith("content://") -> setDataSource(context, Uri.parse(path))
+                    else -> setDataSource(path)
                 }
                 isLooping = _state.value.repeatOne
                 setOnPreparedListener { ready ->

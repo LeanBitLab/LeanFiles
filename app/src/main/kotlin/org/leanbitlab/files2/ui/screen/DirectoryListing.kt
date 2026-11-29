@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.ArchiveFormat
 import org.leanbitlab.files2.data.model.AudioFormats
+import org.leanbitlab.files2.data.model.HtmlFormats
 import org.leanbitlab.files2.data.model.ImageFormats
 import org.leanbitlab.files2.data.model.PdfFormats
 import org.leanbitlab.files2.data.model.TextFormats
@@ -71,10 +72,10 @@ fun DirectoryListing(
             ) {
                 items(count = snap.count, key = { row -> snap.id(row) }, contentType = { row -> kindOf(snap, row) }) { row ->
                     val item = model.rowFor(row, snap)
-                    val itemPath = if (state.currentPathDisplay.endsWith('/')) {
-                        "${state.currentPathDisplay}${item.name}"
-                    } else {
-                        "${state.currentPathDisplay}/${item.name}"
+                    val itemPath = when {
+                        state.isHomeCategory -> model.homeRepository.resolvePath(item.id).orEmpty()
+                        state.currentPathDisplay.endsWith('/') -> "${state.currentPathDisplay}${item.name}"
+                        else -> "${state.currentPathDisplay}/${item.name}"
                     }
                     DirectoryTile(
                         item = item,
@@ -125,6 +126,7 @@ private fun openRow(model: DirScreenModel, state: DirUiState, context: Context, 
                 VideoFormats.isVideoFilename(item.name) -> model.dialogCoordinator.showVideoViewerDialog(path)
                 AudioFormats.isAudioFilename(item.name) -> model.dialogCoordinator.showAudioPlayerDialog(path)
                 PdfFormats.isPdfFilename(item.name) -> model.dialogCoordinator.showPdfViewerDialog(path)
+                HtmlFormats.isDocumentFilename(item.name) -> model.dialogCoordinator.showHtmlViewerDialog(path)
                 TextFormats.isTextFilename(item.name) -> model.dialogCoordinator.showTextViewerDialog(path)
                 else -> {
                     if (!ExternalOpener.open(context, path)) {
