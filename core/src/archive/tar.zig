@@ -2,6 +2,9 @@ const std = @import("std");
 const platform = @import("../platform/probe.zig");
 const security = @import("security.zig");
 const deflate = @import("deflate.zig");
+const progress = @import("../bridge/progress.zig");
+const CountingReader = @import("counting_reader.zig").CountingReader;
+const sourceBytes = @import("zip_write.zig").sourceBytes;
 const ensureDir = platform.ensureDir;
 
 pub const TAR_MAGIC: u32 = 0x4152434C; // "ARCL"
@@ -116,7 +119,7 @@ fn extractTarGeneric(
     var iter = std.tar.Iterator.init(reader, .{ .file_name_buffer = &name_buf, .link_name_buffer = &link_buf });
     var resolved_buf: [std.posix.PATH_MAX]u8 = undefined;
     var extracted_count: u64 = 0;
-    var extracted_bytes: u64 = 0;
+    var report = progress.Reporter.start(slab, 0);
 
     while (iter.next() catch return error.ERR_INVALID_ARG) |entry| {
         if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
@@ -137,6 +140,7 @@ fn extractTarGeneric(
             const bz = try platform.toZ(&base_z, parent_res.basename);
             _ = platform.sys.symlinkatZ(tz, parent_res.parent.handle, bz) catch {};
             extracted_count += 1;
+            report.fileDone();
         } else {
             if (std.fs.path.dirname(full_path)) |parent_dir| ensureDir(parent_dir);
             const out_fd = try platform.createTruncate(full_path);
@@ -153,19 +157,14 @@ fn extractTarGeneric(
                 iter.unread_file_bytes -= n;
                 platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
                 rem -= n;
-                extracted_bytes += n;
+                report.add(n);
             }
             extracted_count += 1;
+            report.fileDone();
         }
-
-        if (slab) |s| if (s.len >= 32) {
-            std.mem.writeInt(u64, s[0..8], extracted_bytes, .little);
-            std.mem.writeInt(u32, s[28..32], 2, .little); // RUNNING
-            std.mem.writeInt(u32, s[32..36], @intCast(extracted_count), .little);
-        };
     }
 
-    if (slab) |s| if (s.len >= 32) std.mem.writeInt(u32, s[28..32], 3, .little); // COMPLETED
+    report.finish();
     return extracted_count;
 }
 
@@ -206,7 +205,7 @@ fn createTarGeneric(
 ) platform.CoreError!u64 {
     var tar_w: std.tar.Writer = .{ .underlying_writer = writer };
     var processed: u32 = 0;
-    var written_bytes: u64 = 0;
+    var report = progress.Reporter.start(slab, sourceBytes(items));
 
     for (items) |item_path| {
         if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
@@ -218,19 +217,15 @@ fn createTarGeneric(
         var read_buf: [4096]u8 = undefined;
         var src = platform.fileReader(src_fd, &read_buf) catch continue;
         const size = src.size orelse continue;
-        tar_w.writeFileStream(base_name, size, &src.interface, .{}) catch return error.ERR_IO;
-        written_bytes += size;
+        var counted = CountingReader.init(&src.interface, &report);
+        tar_w.writeFileStream(base_name, size, &counted.reader, .{}) catch return error.ERR_IO;
 
         processed += 1;
-        if (slab) |s| if (s.len >= 36) {
-            std.mem.writeInt(u64, s[0..8], written_bytes, .little);
-            std.mem.writeInt(u32, s[28..32], 2, .little);
-            std.mem.writeInt(u32, s[32..36], processed, .little);
-        };
+        report.fileDone();
     }
 
     tar_w.finishPedantically() catch return error.ERR_IO;
 
-    if (slab) |s| if (s.len >= 32) std.mem.writeInt(u32, s[28..32], 3, .little);
+    report.finish();
     return processed;
 }

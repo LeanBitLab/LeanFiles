@@ -165,7 +165,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
                 while (running) {
                     try { Thread.sleep(50) } catch (_: InterruptedException) { break }
                     val p = readProgress(activeOpReqId)
-                    if (p != null && (p[1] > 0 || p[0] > 0)) onProgress(p[0], p[1], p[2], p[3], p[5].toInt())
+                    if (p != null && (p[1] > 0 || p[0] > 0)) onProgress(p[0], p[1], p[2], OperationProgress.eta(p[3]), p[5].toInt())
                 }
             }, "lf-op-poll").apply { isDaemon = true; start() }
         } else null

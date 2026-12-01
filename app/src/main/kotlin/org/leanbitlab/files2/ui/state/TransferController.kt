@@ -19,6 +19,7 @@ import org.leanbitlab.files2.data.model.TransferItem
 import org.leanbitlab.files2.data.repo.TransferStore
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.host.FileBridge
+import org.leanbitlab.files2.host.OperationProgress
 import java.io.File
 
 data class ActiveTransferProgress(
@@ -92,6 +93,10 @@ class TransferController(
                 totalItems = jobItems.size,
                 currentFileName = fileName,
                 totalBytes = currentJob.totalBytes,
+                // Within one job the shown bytes carry over; a new job starts from its own count.
+                transferredBytes = if (_progress.value.jobId == item.jobId) {
+                    maxOf(_progress.value.transferredBytes, currentJob.transferredBytes)
+                } else currentJob.transferredBytes,
                 isRunning = true,
                 isPaused = false,
             )
@@ -119,13 +124,16 @@ class TransferController(
                     dstBytes = targetDst.encodeToByteArray(),
                     modeFlags = modeFlags,
                     onProgress = { cur, total, rate, eta ->
-                        val jobTransferred = currentJob.transferredBytes + cur
-                        val effectiveTotal = if (currentJob.totalBytes > 0L) currentJob.totalBytes else total
+                        val job = OperationProgress.job(
+                            currentJob.transferredBytes, currentJob.totalBytes, jobItems.size,
+                            cur, total, rate, _progress.value.transferredBytes,
+                        )
+                        // A one file job keeps the native estimate; it is already the job estimate.
                         _progress.value = _progress.value.copy(
-                            transferredBytes = jobTransferred,
-                            totalBytes = effectiveTotal,
+                            transferredBytes = job.bytes,
+                            totalBytes = job.total,
                             speedBytesPerSec = rate,
-                            etaSeconds = if (eta == 0xFFFFFFFFL) -1L else eta,
+                            etaSeconds = if (jobItems.size == 1) OperationProgress.eta(eta) else job.eta,
                         )
                     },
                 )

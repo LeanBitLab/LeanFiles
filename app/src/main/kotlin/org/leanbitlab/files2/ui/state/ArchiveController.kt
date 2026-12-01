@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.leanbitlab.files2.host.OperationProgress
 import org.leanbitlab.files2.data.model.ArchiveCompressionLevel
 import org.leanbitlab.files2.data.model.ArchiveFormat
 import org.leanbitlab.files2.data.model.ArchiveListResult
@@ -116,7 +117,7 @@ class ArchiveController(
                 isOperating = true,
                 operationTitle = "CREATING ARCHIVE",
                 errorMessage = null,
-                progress = ArchiveProgress(0L, 0L, 0L, 0L, 2, 0, ""),
+                progress = ArchiveProgress(0L, 0L, 0L, -1L, 2, 0, ""),
             )
         }
 
@@ -213,7 +214,7 @@ class ArchiveController(
                 isOperating = true,
                 operationTitle = "EXTRACTING ARCHIVE",
                 errorMessage = null,
-                progress = ArchiveProgress(0L, knownTotal ?: 0L, 0L, 0L, 2, 0, ""),
+                progress = ArchiveProgress(0L, knownTotal ?: 0L, 0L, -1L, 2, 0, ""),
             )
         }
 
@@ -224,7 +225,7 @@ class ArchiveController(
                 archivePath = archivePath,
                 destDirPath = destDir,
                 onProgress = { cur, total, rate, eta, proc ->
-                    val effectiveTotal = if (total > 0L) total else totalExpected
+                    val effectiveTotal = OperationProgress.total(total, totalExpected, cur)
                     _uiState.update { s ->
                         s.copy(
                             progress = ArchiveProgress(

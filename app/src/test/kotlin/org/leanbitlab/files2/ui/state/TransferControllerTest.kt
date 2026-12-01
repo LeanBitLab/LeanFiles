@@ -291,4 +291,33 @@ class TransferControllerTest {
 
     @Test
     fun cancelJob_staysCancelledWhenTheFileFinishedFirst() = cancelDuringFirstFile(Errors.OK)
+    /** BUG-PROGRESS-001: AC-PG-04. Each file reports as native does: its own bytes, total and ETA. */
+    @Test
+    fun jobProgress_coversBothFiles() = testScope.runTest {
+        val seen = mutableListOf<Triple<Long, Long, Long>>()
+        lateinit var controller: TransferController
+        val bridge = object : FakeFileBridge() {
+            override suspend fun transfer(
+                srcBytes: ByteArray,
+                dstBytes: ByteArray,
+                modeFlags: Int,
+                onProgress: ((Long, Long, Long, Long) -> Unit)?,
+            ): Pair<Int, Long> {
+                for (cur in listOf(10L, 90L)) {
+                    onProgress?.invoke(cur, 100L, 10L, (100L - cur) / 10L)
+                    controller.progress.value.let { seen += Triple(it.transferredBytes, it.totalBytes, it.etaSeconds) }
+                }
+                return Errors.OK to 100L
+            }
+        }
+        controller = TransferController(bridge, store, this, testDispatcher)
+        controller.enqueueTransfer(JobOpType.COPY, listOf("/none/a" to "/none/x/a", "/none/b" to "/none/x/b"), listOf(100L, 100L))
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(Triple(10L, 200L, 19L), Triple(90L, 200L, 11L), Triple(110L, 200L, 9L), Triple(190L, 200L, 1L)),
+            seen,
+        )
+        controller.close()
+    }
 }

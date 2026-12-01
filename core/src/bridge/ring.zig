@@ -1,5 +1,6 @@
 const std = @import("std");
 const cancel = @import("cancel.zig");
+const progress = @import("progress.zig");
 const proto = @import("../generated/proto.zig");
 const platform = @import("../platform/probe.zig");
 const posix = @import("../vfs/posix.zig");
@@ -74,6 +75,7 @@ pub const BridgeState = struct {
         const req_id: u64 = (@as(u64, gen) << 6) | @as(u64, slot);
         self.slot_gen[slot] = gen;
         self.slot_pushed[slot] = false;
+        progress.reset(self.resp_region[HEADER_RESERVE_BYTES + @as(usize, slot) * SMALL_SLOT_BYTES ..]);
         self.gate.begin(req_id, &self.cancel_flags[slot]);
         @atomicStore(u32, &self.header.active_slot, slot, .release); @atomicStore(u32, &self.header.active_req_id_lo, @truncate(req_id), .release); @atomicStore(u32, &self.header.active_req_id_hi, @truncate(req_id >> 32), .release);
 

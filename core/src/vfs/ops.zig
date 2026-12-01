@@ -160,7 +160,7 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
                 const rate: u64 = if (h.trend > 0) @intFromFloat(h.trend) else 0;
                 const rem: f64 = if (src_size > transferred) @floatFromInt(src_size - transferred) else 0;
                 const eta_val = h.eta(rem);
-                const eta_s: u32 = if (std.math.isInf(eta_val) or eta_val < 0 or eta_val > 604800) 0xFFFFFFFF else @intFromFloat(eta_val);
+                const eta_s: u32 = if (std.math.isInf(eta_val) or eta_val < 0 or eta_val > 604800) 0xFFFFFFFF else @intFromFloat(@ceil(eta_val));
                 writeSlab(sl, transferred, src_size, rate, eta_s, 1);
             }
         }
