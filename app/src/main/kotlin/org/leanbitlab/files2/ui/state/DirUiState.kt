@@ -65,6 +65,8 @@ sealed interface ActiveDialog {
     /** Plain class: identity equality keeps StateFlow from comparing large name sets. */
     class BatchRename(val sources: List<RenameSource>, val existingLower: Set<String>) : ActiveDialog
     data class Delete(val count: Int) : ActiveDialog
+    /** Items that cannot be moved to trash; [failed] of [total] already failed for other reasons. */
+    class CrossVolumeDelete(val items: List<Pair<ByteArray, Boolean>>, val failed: Int, val total: Int, val lastError: Int) : ActiveDialog
     data object TrashInspector : ActiveDialog
     data object TransferQueue : ActiveDialog
     data object Properties : ActiveDialog

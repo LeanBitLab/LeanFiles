@@ -47,7 +47,7 @@ class DirScreenModel(
     val transferConflictPrompt: StateFlow<ConflictPrompt?> = transferController?.conflictPrompt ?: MutableStateFlow(null)
     val clipboardController = ClipboardController(bridge, scope, _state, ::loadPath, transferController)
     val searchController = SearchController(bridge, scope, _state, ::reload, { rowCache.evictAll() })
-    val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload, externalRootDir)
+    val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload, externalRootDir, ::showTransientNotice)
     val navigationController = NavigationController(metaRepo, appFilesDir, externalRootDir, volumeProvider)
     val propertiesController = metaRepo?.let { PropertiesController(PropertiesRepository(bridge, it.fileHashes), scope) }
     val archiveController = archiveRepo?.let { ArchiveController(it, scope) }
@@ -66,7 +66,7 @@ class DirScreenModel(
         propertiesController = propertiesController, archiveController = archiveController, imageViewerController = imageViewerController,
         videoPlayerController = videoPlayerController, audioPlayerController = audioPlayerController, pdfViewerController = pdfViewerController,
         textViewerController = textViewerController, htmlViewerController = htmlViewerController, analyzerController = analyzerController,
-        grepController = grepController, reloadCallback = ::reload, childPathBytes = ::childPathBytes,
+        grepController = grepController, reloadCallback = ::reload, childPathBytes = ::childPathBytes, onNotice = ::showTransientNotice,
     )
 
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()

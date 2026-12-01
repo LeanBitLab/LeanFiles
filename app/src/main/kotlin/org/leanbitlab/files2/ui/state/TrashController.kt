@@ -44,33 +44,42 @@ class TrashController(
 
     private var undoJob: Job? = null
 
+    /** A property, not a parameter: the R8 keep rule pins the restoreItem signature. */
+    var onRestoreFailed: () -> Unit = {}
+
     fun loadTrashProjection() {
         val entries = repo?.getTrashEntries() ?: emptyList()
         _trashItems.value = entries
     }
 
     fun trashItem(pathBytes: ByteArray, trashDirBytes: ByteArray? = null, onComplete: (Boolean) -> Unit) {
-        scope.launch {
-            val (status, id) = bridge.trashEntry(pathBytes, 0, trashDirBytes)
-            if (status == Errors.OK) {
-                val pathStr = pathBytes.decodeToString()
-                val entry = TrashProjectionEntry(
-                    id = id,
-                    origPath = pathStr,
-                    deletedAt = System.currentTimeMillis(),
-                    size = 0L,
-                    stDev = 0L,
-                    mode = 0,
-                    status = 0
-                )
-                repo?.upsertTrashEntry(entry)
-                loadTrashProjection()
-                triggerUndo(id, pathStr)
-                onComplete(true)
-            } else {
-                onComplete(false)
-            }
+        scope.launch { onComplete(moveToTrash(pathBytes, trashDirBytes) == Errors.OK) }
+    }
+
+    /** Returns the native status. The source is untouched unless it is [Errors.OK]. */
+    suspend fun moveToTrash(pathBytes: ByteArray, trashDirBytes: ByteArray? = null): Int {
+        val (status, id) = bridge.trashEntry(pathBytes, 0, trashDirBytes)
+        if (status == Errors.OK) {
+            val pathStr = pathBytes.decodeToString()
+            record(id, pathStr)
+            loadTrashProjection()
+            triggerUndo(id, pathStr)
         }
+        return status
+    }
+
+    private fun record(id: Long, origPath: String) {
+        repo?.upsertTrashEntry(
+            TrashProjectionEntry(
+                id = id,
+                origPath = origPath,
+                deletedAt = System.currentTimeMillis(),
+                size = 0L,
+                stDev = 0L,
+                mode = 0,
+                status = 0
+            )
+        )
     }
 
     fun triggerUndo(id: Long, origPath: String) {
@@ -110,77 +119,72 @@ class TrashController(
         onConflict: (String, (ConflictResolution) -> Unit) -> Unit = { _, _ -> },
         onRestored: () -> Unit,
     ) {
+        fun finish(restored: Boolean) {
+            loadTrashProjection()
+            if (restored) onRestored() else onRestoreFailed()
+        }
         scope.launch {
-            withContext(ioDispatcher) {
-                val hexId = "%016x".format(id)
-                val payload = File(trashDir, "$hexId.payload")
-                val sidecar = File(trashDir, "$hexId.lftrash")
-                if (!payload.exists()) {
-                    repo?.deleteTrashEntry(id)
-                    withContext(mainDispatcher) {
-                        loadTrashProjection()
-                        onRestored()
-                    }
-                    return@withContext
-                }
-
-                val origPath = if (sidecar.exists()) {
+            val payload = TrashFileOps.payload(trashDir, id)
+            val target = withContext(ioDispatcher) {
+                val sidecar = TrashFileOps.sidecar(trashDir, id)
+                val path = targetPathOverride ?: if (sidecar.exists()) {
                     TrashSidecarReader.parseSidecar(sidecar.readBytes())?.origPath
                 } else null
-                val targetPathStr = targetPathOverride ?: origPath ?: return@withContext
-                val targetFile = File(targetPathStr)
-
-                if (targetFile.exists()) {
-                    withContext(mainDispatcher) {
-                        onConflict(targetPathStr) { resolution ->
-                            scope.launch(ioDispatcher) {
-                                when (resolution) {
-                                    ConflictResolution.REPLACE -> {
-                                        targetFile.delete()
-                                        payload.renameTo(targetFile)
-                                        sidecar.delete()
-                                        repo?.deleteTrashEntry(id)
-                                        withContext(mainDispatcher) {
-                                            loadTrashProjection()
-                                            onRestored()
-                                        }
-                                    }
-                                    ConflictResolution.KEEP_BOTH -> {
-                                        val uniqueFile = uniquePath(targetFile)
-                                        payload.renameTo(uniqueFile)
-                                        sidecar.delete()
-                                        repo?.deleteTrashEntry(id)
-                                        withContext(mainDispatcher) {
-                                            loadTrashProjection()
-                                            onRestored()
-                                        }
-                                    }
-                                    ConflictResolution.CANCEL -> {}
-                                }
+                path?.takeIf { TrashFileOps.present(payload) }?.let { File(it) }
+            }
+            if (target == null) {
+                withContext(mainDispatcher) { finish(false) }
+                return@launch
+            }
+            if (!withContext(ioDispatcher) { TrashFileOps.present(target) }) {
+                val ok = withContext(ioDispatcher) { restorePayload(id, trashDir, target) }
+                withContext(mainDispatcher) { finish(ok) }
+                return@launch
+            }
+            withContext(mainDispatcher) {
+                onConflict(target.path) { resolution ->
+                    scope.launch {
+                        val ok = withContext(ioDispatcher) {
+                            when (resolution) {
+                                ConflictResolution.REPLACE -> replaceAndRestore(id, trashDir, target)
+                                ConflictResolution.KEEP_BOTH -> restorePayload(id, trashDir, uniquePath(target))
+                                ConflictResolution.CANCEL -> null
                             }
                         }
-                    }
-                } else {
-                    targetFile.parentFile?.mkdirs()
-                    payload.renameTo(targetFile)
-                    sidecar.delete()
-                    repo?.deleteTrashEntry(id)
-                    withContext(mainDispatcher) {
-                        loadTrashProjection()
-                        onRestored()
+                        if (ok != null) withContext(mainDispatcher) { finish(ok) }
                     }
                 }
             }
         }
     }
 
+    /** Drops the sidecar and row only after the payload has moved. */
+    private fun restorePayload(id: Long, trashDir: File, target: File): Boolean {
+        if (!TrashFileOps.move(TrashFileOps.payload(trashDir, id), target)) return false
+        TrashFileOps.sidecar(trashDir, id).delete()
+        repo?.deleteTrashEntry(id)
+        return true
+    }
+
+    /** The existing target goes to trash first, and comes back if the restore fails. */
+    private suspend fun replaceAndRestore(id: Long, trashDir: File, target: File): Boolean {
+        val (status, oldId) = bridge.trashEntry(
+            target.absolutePath.encodeToByteArray(), 0, trashDir.absolutePath.encodeToByteArray(),
+        )
+        if (status != Errors.OK) return false
+        record(oldId, target.absolutePath)
+        if (restorePayload(id, trashDir, target)) return true
+        restorePayload(oldId, trashDir, target)
+        return false
+    }
+
     fun purgeItem(id: Long, trashDir: File, onPurged: () -> Unit = {}) {
         scope.launch {
             withContext(ioDispatcher) {
-                val hexId = "%016x".format(id)
-                File(trashDir, "$hexId.payload").delete()
-                File(trashDir, "$hexId.lftrash").delete()
-                repo?.deleteTrashEntry(id)
+                if (TrashFileOps.deleteTree(TrashFileOps.payload(trashDir, id))) {
+                    TrashFileOps.sidecar(trashDir, id).delete()
+                    repo?.deleteTrashEntry(id)
+                }
             }
             loadTrashProjection()
             onPurged()
@@ -189,16 +193,21 @@ class TrashController(
 
     fun emptyTrash(trashDir: File, onEmptied: () -> Unit = {}) {
         scope.launch {
-            withContext(ioDispatcher) {
-                val files = trashDir.listFiles() ?: emptyArray()
-                for (f in files) {
-                    if (f.name != ".nomedia") f.delete()
-                }
-                repo?.clearTrashEntries()
-            }
+            withContext(ioDispatcher) { emptyFiles(trashDir) }
             loadTrashProjection()
             onEmptied()
         }
+    }
+
+    private fun emptyFiles(trashDir: File) {
+        val files = trashDir.listFiles() ?: return
+        val (payloads, others) = files.partition { it.name.endsWith(".payload") }
+        val stuck = payloads.filterNot { TrashFileOps.deleteTree(it) }.map { it.nameWithoutExtension }.toSet()
+        others.filter { it.name != ".nomedia" && it.nameWithoutExtension !in stuck }
+            .forEach { TrashFileOps.deleteTree(it) }
+        repo?.getTrashEntries()
+            ?.filter { "%016x".format(it.id) !in stuck }
+            ?.forEach { repo.deleteTrashEntry(it.id) }
     }
 
     fun reconcileWithDisk(trashDir: File) {
@@ -221,7 +230,7 @@ class TrashController(
         do {
             candidate = File(parent, "$base ($count)$ext")
             count++
-        } while (candidate.exists())
+        } while (TrashFileOps.present(candidate))
         return candidate
     }
 }

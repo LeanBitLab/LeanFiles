@@ -23,6 +23,7 @@ class DialogCoordinator(
     val grepController: GrepController,
     private val reloadCallback: () -> Unit,
     private val childPathBytes: (ByteArray) -> ByteArray,
+    private val onNotice: (String) -> Unit = {},
 ) {
     fun showNewFolderDialog() = fileMutationsController.showNewFolderDialog()
     fun showRenameDialog() = fileMutationsController.showRenameDialog()
@@ -157,6 +158,16 @@ class DialogCoordinator(
     fun renameEntry(newName: String) = fileMutationsController.renameEntry(childPathBytes, newName)
     fun batchRename(plan: RenamePlan) = fileMutationsController.batchRename(childPathBytes, plan)
     fun deleteSelected() = fileMutationsController.deleteSelected(childPathBytes)
+
+    fun confirmCrossVolumeDelete() = fileMutationsController.confirmCrossVolumeDelete()
+    fun cancelCrossVolumeDelete() = fileMutationsController.cancelCrossVolumeDelete()
+
+    init {
+        trashController.onRestoreFailed = {
+            onNotice("RESTORE FAILED")
+            reloadCallback()
+        }
+    }
 
     fun resolveCurrentTrashDir(): File? = fileMutationsController.resolveCurrentTrashDir(stateFlow.value.currentPathDisplay)
 

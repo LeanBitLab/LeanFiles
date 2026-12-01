@@ -21,6 +21,7 @@ class FileMutationsController(
     private val trashController: TrashController,
     private val onReloadPath: () -> Unit,
     private val externalRootDir: File? = null,
+    private val onNotice: (String) -> Unit = {},
 ) {
     fun showNewFolderDialog() { stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.NewFolder) }
 
@@ -123,19 +124,54 @@ class FileMutationsController(
         val trashDir = resolveCurrentTrashDir(stateFlow.value.currentPathDisplay)
         val canTrash = stateFlow.value.storageMode != StorageMode.SAF_TREE
         scope.launch {
+            val needsConfirm = ArrayList<Pair<ByteArray, Boolean>>()
+            var failed = 0
+            var lastError = Errors.OK
             for ((path, isDir) in toDelete) {
                 if (canTrash) {
                     val trashDirBytes = trashDir?.absolutePath?.encodeToByteArray()
-                    trashController.trashItem(path, trashDirBytes) { success ->
-                        if (!success) {
-                            scope.launch { bridge.deleteEntry(path, if (isDir) 1 else 0) }
-                        }
+                    when (val status = trashController.moveToTrash(path, trashDirBytes)) {
+                        Errors.OK -> {}
+                        Errors.ERR_XDEV -> needsConfirm += path to isDir
+                        else -> { failed++; lastError = status }
                     }
                 } else {
                     bridge.deleteEntry(path, if (isDir) 1 else 0)
                 }
             }
+            if (needsConfirm.isEmpty()) {
+                reportDeleteFailures(failed, toDelete.size, lastError)
+            } else {
+                stateFlow.value = stateFlow.value.copy(
+                    activeDialog = ActiveDialog.CrossVolumeDelete(needsConfirm, failed, toDelete.size, lastError),
+                )
+            }
             onReloadPath()
         }
+    }
+
+    fun confirmCrossVolumeDelete() {
+        val diag = stateFlow.value.activeDialog as? ActiveDialog.CrossVolumeDelete ?: return
+        dismissDialog()
+        scope.launch {
+            var failed = diag.failed
+            var lastError = diag.lastError
+            for ((path, isDir) in diag.items) {
+                val (status, _) = bridge.deleteEntry(path, if (isDir) 1 else 0)
+                if (status != Errors.OK) { failed++; lastError = status }
+            }
+            reportDeleteFailures(failed, diag.total, lastError)
+            onReloadPath()
+        }
+    }
+
+    fun cancelCrossVolumeDelete() {
+        val diag = stateFlow.value.activeDialog as? ActiveDialog.CrossVolumeDelete ?: return
+        dismissDialog()
+        reportDeleteFailures(diag.failed, diag.total, diag.lastError)
+    }
+
+    private fun reportDeleteFailures(failed: Int, total: Int, lastError: Int) {
+        if (failed > 0) onNotice("DELETE FAILED · $failed OF $total · ${Errors.nameOf(lastError)}")
     }
 }

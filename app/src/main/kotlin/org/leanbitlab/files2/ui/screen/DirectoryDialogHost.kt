@@ -13,6 +13,7 @@ import org.leanbitlab.files2.ui.dialogs.ArchiveExtractDialog
 import org.leanbitlab.files2.ui.dialogs.ArchiveViewerDialog
 import org.leanbitlab.files2.ui.dialogs.BatchRenameDialog
 import org.leanbitlab.files2.ui.dialogs.ConflictDialog
+import org.leanbitlab.files2.ui.dialogs.CrossVolumeDeleteDialog
 import org.leanbitlab.files2.ui.dialogs.DeleteConfirmDialog
 import org.leanbitlab.files2.ui.dialogs.GrepDialog
 import org.leanbitlab.files2.ui.dialogs.ImageViewerDialog
@@ -68,6 +69,11 @@ fun DirectoryDialogHost(
             count = diag.count,
             onDismiss = dialogs::dismissDialog,
             onConfirm = dialogs::deleteSelected,
+        )
+        is ActiveDialog.CrossVolumeDelete -> CrossVolumeDeleteDialog(
+            count = diag.items.size,
+            onDismiss = dialogs::cancelCrossVolumeDelete,
+            onConfirm = dialogs::confirmCrossVolumeDelete,
         )
         is ActiveDialog.TrashInspector -> TrashDialog(
             items = trashItems,

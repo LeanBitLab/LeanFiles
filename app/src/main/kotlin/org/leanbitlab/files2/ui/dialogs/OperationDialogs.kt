@@ -194,6 +194,36 @@ fun DeleteConfirmDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit
 }
 
 @Composable
+fun CrossVolumeDeleteDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val colors = LocalPaperInkColors.current
+    PaperInkModal(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors.surface, PaperInkShapes.dialog)
+                .padding(20.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                WarningIcon(tint = colors.ink, size = 20.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                BasicText("CANNOT MOVE TO TRASH", style = PaperInkType.label.copy(color = colors.ink))
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            BasicText(
+                text = "$count ITEMS CAN ONLY BE DELETED PERMANENTLY",
+                style = PaperInkType.meta.copy(color = colors.inkMuted),
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                DialogButton(label = "CANCEL", filled = false, onClick = onDismiss)
+                Spacer(modifier = Modifier.width(10.dp))
+                DialogButton(label = "DELETE PERMANENTLY", filled = true, destructive = true, onClick = onConfirm)
+            }
+        }
+    }
+}
+
+@Composable
 private fun DialogButton(label: String, filled: Boolean, destructive: Boolean = false, onClick: () -> Unit) {
     val colors = LocalPaperInkColors.current
     val pal = when {
