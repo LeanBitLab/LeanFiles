@@ -110,7 +110,7 @@ fun SelectionActionBar(
     }
 }
 
-private val ClipboardStripShape = RoundedCornerShape(12.dp)
+internal val ClipboardStripShape = RoundedCornerShape(12.dp)
 
 @Composable
 fun ClipboardActionBar(

@@ -170,17 +170,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                         onExpand = model.dialogCoordinator::openTransferQueue,
                     )
                 }
-                val clip = state.clipboard
-                BarSlideVisibility(clip != null && !isSelecting && !state.isSearchActive) {
-                    clip?.let {
-                        ClipboardActionBar(
-                            itemCount = it.items.size,
-                            isCut = it.isCut,
-                            onPaste = model::pasteClipboard,
-                            onCancel = model::cancelClipboard,
-                        )
-                    }
-                }
+                PendingActionBars(model, state, visible = !isSelecting && !state.isSearchActive)
 
                 if (!state.isHome) {
                     BreadcrumbBar(
@@ -281,7 +271,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
 }
 
 @Composable
-private fun BarSlideVisibility(visible: Boolean, content: @Composable () -> Unit) {
+internal fun BarSlideVisibility(visible: Boolean, content: @Composable () -> Unit) {
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(140)) + expandVertically(tween(140)),

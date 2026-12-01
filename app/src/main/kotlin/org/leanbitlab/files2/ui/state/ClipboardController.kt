@@ -36,6 +36,7 @@ class ClipboardController(
         stateFlow.value = stateFlow.value.copy(
             selectedIds = emptySet(),
             clipboard = Clipboard(isCut = isCut, items = items, itemSizes = sizes),
+            pendingExtract = null,
         )
     }
 

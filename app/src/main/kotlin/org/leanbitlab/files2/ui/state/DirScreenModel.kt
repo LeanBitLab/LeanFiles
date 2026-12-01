@@ -66,7 +66,7 @@ class DirScreenModel(
         propertiesController = propertiesController, archiveController = archiveController, imageViewerController = imageViewerController,
         videoPlayerController = videoPlayerController, audioPlayerController = audioPlayerController, pdfViewerController = pdfViewerController,
         textViewerController = textViewerController, htmlViewerController = htmlViewerController, analyzerController = analyzerController,
-        grepController = grepController, reloadCallback = ::reload, childPathBytes = ::childPathBytes, onNotice = ::showTransientNotice,
+        grepController = grepController, reloadCallback = ::reload, childPathBytes = ::childPathBytes, onNotice = ::showTransientNotice, onShowFolder = ::showArchiveFolder,
     )
 
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
@@ -253,6 +253,10 @@ class DirScreenModel(
     fun restoreSelectedTrash() = dialogCoordinator.restoreSelectedTrash()
     fun purgeSelectedTrash() = dialogCoordinator.purgeSelectedTrash()
     fun emptyTrash() = dialogCoordinator.emptyTrash()
+    private fun showArchiveFolder(archive: String) {
+        if (_state.value.isArchive) closeTab(tabsController.activeTabIndex.value)
+        if (archive.startsWith("/")) navigateToPath(archive.substringBeforeLast('/').ifEmpty { "/" })
+    }
     fun extractCurrentArchive() = dialogCoordinator.extractArchive(_state.value.currentPathDisplay)
 
     fun rowFor(row: Int, snap: DirSnapshot): DecodedRow {

@@ -124,8 +124,6 @@ class ArchiveGoldensTest {
                     ) {
                         ArchiveExtractDialog(
                             state = sampleExtractState,
-                            onDestChange = {},
-                            onConfirm = {},
                             onCancel = {},
                         )
                     }

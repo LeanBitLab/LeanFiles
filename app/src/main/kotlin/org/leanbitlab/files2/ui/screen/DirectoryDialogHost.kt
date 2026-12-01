@@ -35,7 +35,6 @@ import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.state.PropertiesUiState
 import org.leanbitlab.files2.ui.state.TransferConflictResolution
-import java.io.File
 
 @Composable
 fun DirectoryDialogHost(
@@ -121,25 +120,10 @@ fun DirectoryDialogHost(
             },
             onCancel = dialogs::dismissDialog,
         )
-        is ActiveDialog.ArchiveExtract -> {
-            ArchiveExtractDialog(
-                state = archiveUiState,
-                onDestChange = { model.archiveController?.updateExtractDest(it) },
-                onConfirm = {
-                    val destDir = archiveUiState.extractDestDir
-                    model.archiveController?.confirmExtract(onSuccess = {
-                        val folderName = File(destDir).name.ifEmpty { "folder" }
-                        model.showTransientNotice("Extracted archive to $folderName")
-                        dialogs.dismissDialog()
-                        model.reload()
-                    })
-                },
-                onCancel = dialogs::dismissDialog,
-            )
-        }
+        is ActiveDialog.ArchiveExtract -> ArchiveExtractDialog(state = archiveUiState, onCancel = dialogs::dismissDialog)
         is ActiveDialog.ArchiveViewer -> ArchiveViewerDialog(
             state = archiveUiState,
-            onExtractAll = { dialogs.showArchiveExtractDialog(archiveUiState.viewerArchivePath) },
+            onExtractAll = { dialogs.stageExtract(archiveUiState.viewerArchivePath) },
             onDismiss = dialogs::dismissDialog,
         )
         is ActiveDialog.ImageViewer -> {

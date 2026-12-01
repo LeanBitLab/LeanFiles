@@ -114,6 +114,8 @@ data class DirUiState(
     val errorMessage: String? = null,
     val selectedIds: Set<Long> = emptySet(),
     val clipboard: Clipboard? = null,
+    /** Archive waiting for the user to browse to a destination. */
+    val pendingExtract: String? = null,
     val activeDialog: ActiveDialog? = null,
     val isSearchActive: Boolean = false,
     val searchQuery: String = "",
@@ -124,4 +126,5 @@ data class DirUiState(
     val isHome: Boolean get() = currentPathDisplay == "home:"
     val isHomeCategory: Boolean get() = currentPathDisplay.startsWith("home:cat/")
     val isVirtual: Boolean get() = isArchive || isTrash || isHome || isHomeCategory
+    val canExtractHere: Boolean get() = pendingExtract != null && !isVirtual
 }

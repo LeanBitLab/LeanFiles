@@ -24,6 +24,7 @@ class DialogCoordinator(
     private val reloadCallback: () -> Unit,
     private val childPathBytes: (ByteArray) -> ByteArray,
     private val onNotice: (String) -> Unit = {},
+    private val onShowFolder: (String) -> Unit = {},
 ) {
     fun showNewFolderDialog() = fileMutationsController.showNewFolderDialog()
     fun showRenameDialog() = fileMutationsController.showRenameDialog()
@@ -85,9 +86,34 @@ class DialogCoordinator(
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ArchiveCreate)
     }
 
-    fun showArchiveExtractDialog(archivePath: String) {
-        archiveController?.openExtract(archivePath, stateFlow.value.currentPathDisplay)
-        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ArchiveExtract)
+    /** Stages [archivePath] and shows its folder; the user then browses to a destination. */
+    fun stageExtract(archivePath: String) {
+        dismissDialog()
+        onShowFolder(archivePath)
+        stateFlow.value = stateFlow.value.copy(pendingExtract = archivePath, clipboard = null, selectedIds = emptySet())
+    }
+
+    fun cancelExtract() {
+        stateFlow.value = stateFlow.value.copy(pendingExtract = null)
+    }
+
+    fun extractHere() {
+        val state = stateFlow.value
+        val archive = state.pendingExtract ?: return
+        val controller = archiveController ?: return
+        if (!state.canExtractHere) return
+        // Listed names cover SAF folders, where the disk check cannot see anything.
+        val listed = state.snapshot?.let { snap -> (0 until snap.count).map(snap::displayName).toSet() }.orEmpty()
+        controller.openExtract(archive, state.currentPathDisplay) {
+            it.substringAfterLast('/') in listed || TrashFileOps.present(File(it))
+        }
+        val folderName = File(controller.uiState.value.extractDestDir).name
+        stateFlow.value = state.copy(pendingExtract = null, activeDialog = ActiveDialog.ArchiveExtract)
+        controller.confirmExtract(onSuccess = {
+            onNotice("Extracted archive to $folderName")
+            dismissDialog()
+            reloadCallback()
+        })
     }
 
     fun showArchiveViewerDialog(archivePath: String) {
@@ -222,7 +248,7 @@ class DialogCoordinator(
     fun extractArchive(displayPath: String) {
         val prefix = if (displayPath.startsWith("zip:")) "zip:" else "archive:"
         val archiveFilePath = displayPath.removePrefix(prefix).substringBefore('!')
-        showArchiveExtractDialog(archiveFilePath)
+        stageExtract(archiveFilePath)
     }
 
     fun close() {

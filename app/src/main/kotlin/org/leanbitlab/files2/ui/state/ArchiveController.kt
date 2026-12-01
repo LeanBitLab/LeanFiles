@@ -154,11 +154,13 @@ class ArchiveController(
         }
     }
 
-    fun openExtract(archivePath: String, defaultDestDir: String) {
+    fun openExtract(
+        archivePath: String,
+        parentDir: String,
+        isTaken: (String) -> Boolean = { TrashFileOps.present(File(it)) },
+    ) {
         cancelActiveJob()
-        val archiveFile = File(archivePath)
-        val targetSubdir = archiveFile.nameWithoutExtension.ifEmpty { "extracted" }
-        val finalDest = if (defaultDestDir.endsWith('/')) "$defaultDestDir$targetSubdir" else "$defaultDestDir/$targetSubdir"
+        val finalDest = ExtractTarget.folderFor(archivePath, parentDir, isTaken)
 
         val currentViewer = _uiState.value.viewerResult
         val preservedViewer = if (_uiState.value.viewerArchivePath == archivePath) currentViewer else null
@@ -200,7 +202,7 @@ class ArchiveController(
             return
         }
 
-        val totalExpected = state.viewerResult?.totalUncompressedBytes ?: 0L
+        val knownTotal = state.viewerResult?.totalUncompressedBytes
 
         cancelActiveJob()
         _uiState.update {
@@ -208,11 +210,13 @@ class ArchiveController(
                 isOperating = true,
                 operationTitle = "EXTRACTING ARCHIVE",
                 errorMessage = null,
-                progress = ArchiveProgress(0L, totalExpected, 0L, 0L, 2, 0, ""),
+                progress = ArchiveProgress(0L, knownTotal ?: 0L, 0L, 0L, 2, 0, ""),
             )
         }
 
         activeJob = scope.launch(ioDispatcher) {
+            val totalExpected = knownTotal
+                ?: repository.listArchive(archivePath).getOrNull()?.totalUncompressedBytes ?: 0L
             val result = repository.extractArchive(
                 archivePath = archivePath,
                 destDirPath = destDir,
