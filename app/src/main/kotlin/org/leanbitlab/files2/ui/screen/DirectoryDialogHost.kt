@@ -208,6 +208,7 @@ fun DirectoryDialogHost(
     conflictPrompt?.let { prompt ->
         TransferConflictDialog(
             item = prompt.item,
+            allowReplace = prompt.allowReplace,
             onResolve = { res, applyToAll -> prompt.onResolve(res, applyToAll) },
             onDismiss = { prompt.onResolve(TransferConflictResolution.SKIP, false) },
         )

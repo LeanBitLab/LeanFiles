@@ -14,6 +14,7 @@ pub const CapBits = struct {
 
 pub const PosixStat = struct {
     dev: u64,
+    ino: u64,
     size: i64,
     mtime_ms: i64,
     mode: u32,
@@ -126,6 +127,7 @@ fn statToPosix(st: sys.Stat) PosixStat {
     const fmt = mode & std.posix.S.IFMT;
     return .{
         .dev = @intCast(st.st_dev),
+        .ino = @intCast(st.st_ino),
         .size = @intCast(st.st_size),
         .mtime_ms = sec_ms + nsec_ms,
         .mode = mode,

@@ -39,6 +39,7 @@ fun TransferConflictDialog(
     item: TransferItem,
     onResolve: (TransferConflictResolution, Boolean) -> Unit,
     onDismiss: () -> Unit,
+    allowReplace: Boolean = true,
 ) {
     val colors = LocalPaperInkColors.current
     val fileName = item.dstPath.substringAfterLast('/').ifEmpty { item.dstPath }
@@ -134,16 +135,18 @@ fun TransferConflictDialog(
                 ) {
                     BasicText("KEEP BOTH", style = PaperInkType.label.copy(color = colors.ink))
                 }
-                Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .background(colors.inverseBg, PaperInkShapes.button)
-                        .clickable(role = Role.Button, onClick = { onResolve(TransferConflictResolution.REPLACE, applyToAll) })
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                        .heightIn(min = 48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText("REPLACE", style = PaperInkType.label.copy(color = colors.inverseInk))
+                if (allowReplace) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .background(colors.inverseBg, PaperInkShapes.button)
+                            .clickable(role = Role.Button, onClick = { onResolve(TransferConflictResolution.REPLACE, applyToAll) })
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .heightIn(min = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText("REPLACE", style = PaperInkType.label.copy(color = colors.inverseInk))
+                    }
                 }
             }
         }

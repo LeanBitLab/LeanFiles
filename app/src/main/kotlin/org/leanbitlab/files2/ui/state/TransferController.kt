@@ -20,7 +20,6 @@ import org.leanbitlab.files2.data.repo.TransferStore
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.host.FileBridge
 import org.leanbitlab.files2.host.OperationProgress
-import java.io.File
 
 data class ActiveTransferProgress(
     val jobId: Long = 0,
@@ -39,6 +38,7 @@ enum class TransferConflictResolution { REPLACE, KEEP_BOTH, SKIP }
 
 data class ConflictPrompt(
     val item: TransferItem,
+    val allowReplace: Boolean = true,
     val onResolve: (TransferConflictResolution, Boolean) -> Unit,
 )
 
@@ -55,6 +55,14 @@ class TransferController(
     val conflictPrompt: StateFlow<ConflictPrompt?> = _conflictPrompt.asStateFlow()
 
     var onQueueCompleted: (() -> Unit)? = null
+
+    /** Moves an item that Replace would remove to trash. The default refuses, so nothing is lost. */
+    var trashExisting: suspend (String) -> Int = { Errors.ERR_UNSUPPORTED }
+    var onNotice: (String) -> Unit = {}
+
+    private val preparer = TransferPreparer(
+        bridge, store, ::resolveFor, { computeUniqueDestination(it) }, { trashExisting(it) },
+    )
 
     private var isQueuePaused = false
     private var applyToAllResolution: TransferConflictResolution? = null
@@ -86,11 +94,19 @@ class TransferController(
             store.setJobStatus(item.jobId, JobStatus.RUNNING)
             store.updateItemStatus(item.id, ItemStatus.RUNNING)
 
+            if (TreeRows.isCleanup(item.srcPath)) {
+                if (currentJob.opType == JobOpType.MOVE) preparer.removeIfEmpty(TreeRows.path(item.srcPath))
+                store.updateItemStatus(item.id, ItemStatus.COMPLETED)
+                finishIfDone(item.jobId)
+                continue
+            }
+            val counted = jobItems.filterNot { TreeRows.isCleanup(it.srcPath) }
+
             val fileName = item.srcPath.substringAfterLast('/')
             _progress.value = _progress.value.copy(
                 jobId = item.jobId,
-                activeItemIndex = item.displayOrder + 1,
-                totalItems = jobItems.size,
+                activeItemIndex = counted.indexOfFirst { it.id == item.id } + 1,
+                totalItems = counted.size,
                 currentFileName = fileName,
                 totalBytes = currentJob.totalBytes,
                 // Within one job the shown bytes carry over; a new job starts from its own count.
@@ -101,31 +117,32 @@ class TransferController(
                 isPaused = false,
             )
 
-            var targetDst = item.dstPath
-            val dstFile = File(targetDst)
-            if (dstFile.exists()) {
-                val resolution = applyToAllResolution ?: awaitConflictResolution(item)
-                when (resolution) {
-                    TransferConflictResolution.SKIP -> {
-                        store.updateItemStatus(item.id, ItemStatus.SKIPPED)
-                        continue
-                    }
-                    TransferConflictResolution.KEEP_BOTH -> {
-                        targetDst = computeUniqueDestination(targetDst)
-                    }
-                    TransferConflictResolution.REPLACE -> { /* Overwrite */ }
-                }
+            val step = if (currentJob.opType == JobOpType.MOVE && preparer.isNoOpMove(item)) {
+                TransferStep.Skip
+            } else {
+                preparer.prepare(item)
+            }
+            // A folder that was just expanded continues with its rows; the job may have none.
+            if (step == TransferStep.Expanded) {
+                finishIfDone(item.jobId)
+                continue
+            }
+            if (step !is TransferStep.Run) {
+                if (step is TransferStep.Fail) store.updateItemStatus(item.id, ItemStatus.FAILED, step.code)
+                else store.updateItemStatus(item.id, ItemStatus.SKIPPED)
+                finishIfDone(item.jobId)
+                continue
             }
 
-            val modeFlags = (if (currentJob.opType == JobOpType.MOVE) 1 else 0) or 4 // KEEP_PARTIAL
+            val modeFlags = (if (currentJob.opType == JobOpType.MOVE) 1 else 0) or 4 or step.extraFlags // 4 = KEEP_PARTIAL
             val (status, transferred) = cancellableTransfer(item.jobId) {
                 bridge.transfer(
-                    srcBytes = item.srcPath.encodeToByteArray(),
-                    dstBytes = targetDst.encodeToByteArray(),
+                    srcBytes = step.src.encodeToByteArray(),
+                    dstBytes = step.dst.encodeToByteArray(),
                     modeFlags = modeFlags,
                     onProgress = { cur, total, rate, eta ->
                         val job = OperationProgress.job(
-                            currentJob.transferredBytes, currentJob.totalBytes, jobItems.size,
+                            currentJob.transferredBytes, currentJob.totalBytes, counted.size,
                             cur, total, rate, _progress.value.transferredBytes,
                         )
                         // A one file job keeps the native estimate; it is already the job estimate.
@@ -133,7 +150,7 @@ class TransferController(
                             transferredBytes = job.bytes,
                             totalBytes = job.total,
                             speedBytesPerSec = rate,
-                            etaSeconds = if (jobItems.size == 1) OperationProgress.eta(eta) else job.eta,
+                            etaSeconds = if (counted.size == 1) OperationProgress.eta(eta) else job.eta,
                         )
                     },
                 )
@@ -148,14 +165,8 @@ class TransferController(
             if (status == Errors.OK) {
                 store.updateItemStatus(item.id, ItemStatus.COMPLETED)
                 val newJobTransferred = currentJob.transferredBytes + transferred
-                val completed = currentJob.completedItems + 1
-                val allDone = completed >= jobItems.size
-                store.updateJobProgress(
-                    item.jobId,
-                    newJobTransferred,
-                    completed,
-                    if (allDone) JobStatus.COMPLETED else JobStatus.RUNNING,
-                )
+                store.updateJobProgress(item.jobId, newJobTransferred, currentJob.completedItems + 1, JobStatus.RUNNING)
+                finishIfDone(item.jobId)
             } else {
                 store.updateItemStatus(item.id, ItemStatus.FAILED, status)
                 if (status == Errors.ERR_NOSPC) {
@@ -164,6 +175,7 @@ class TransferController(
                     _progress.value = _progress.value.copy(isPaused = true)
                     break
                 }
+                finishIfDone(item.jobId)
             }
         }
 
@@ -198,9 +210,30 @@ class TransferController(
     private fun jobCancelled(jobId: Long): Boolean =
         store.getActiveJobs().none { it.id == jobId }
 
-    private suspend fun awaitConflictResolution(item: TransferItem): TransferConflictResolution =
+    /** A job with a failed item is never recorded as completed; it stays so the item can be retried. */
+    private fun finishIfDone(jobId: Long) {
+        val items = store.getJobItems(jobId)
+        if (items.any { it.status == ItemStatus.QUEUED || it.status == ItemStatus.RUNNING }) return
+        if (jobCancelled(jobId)) return
+        val counted = items.filterNot { TreeRows.isCleanup(it.srcPath) }
+        val failed = counted.filter { it.status == ItemStatus.FAILED }
+        if (failed.isEmpty()) {
+            store.setJobStatus(jobId, JobStatus.COMPLETED)
+        } else {
+            onNotice("TRANSFER FAILED · ${failed.size} OF ${counted.size} · ${Errors.nameOf(failed.last().errorCode)}")
+        }
+    }
+
+    private suspend fun resolveFor(item: TransferItem, allowReplace: Boolean): TransferConflictResolution {
+        val remembered = applyToAllResolution?.takeIf { allowReplace || it != TransferConflictResolution.REPLACE }
+        val choice = remembered ?: awaitConflictResolution(item, allowReplace)
+        // An answer that arrives after the job was cancelled must not trash or create anything.
+        return if (jobCancelled(item.jobId)) TransferConflictResolution.SKIP else choice
+    }
+
+    private suspend fun awaitConflictResolution(item: TransferItem, allowReplace: Boolean): TransferConflictResolution =
         kotlinx.coroutines.suspendCancellableCoroutine { cont ->
-            _conflictPrompt.value = ConflictPrompt(item) { resolution, applyToAll ->
+            _conflictPrompt.value = ConflictPrompt(item, allowReplace) { resolution, applyToAll ->
                 if (applyToAll) applyToAllResolution = resolution
                 _conflictPrompt.value = null
                 cont.resume(resolution) {}
@@ -239,7 +272,7 @@ class TransferController(
     }
 
     fun retryFailedItem(itemId: Long) {
-        store.updateItemStatus(itemId, ItemStatus.QUEUED)
+        store.requeue(itemId)
         resumeQueue()
     }
 
@@ -247,7 +280,9 @@ class TransferController(
         val jobs = store.getActiveJobs()
         val allItems = mutableListOf<TransferItem>()
         for (job in jobs) {
-            allItems.addAll(store.getJobItems(job.id))
+            allItems += store.getJobItems(job.id)
+                .filterNot { TreeRows.isCleanup(it.srcPath) }
+                .map { it.copy(srcPath = TreeRows.path(it.srcPath)) }
         }
         return allItems
     }
@@ -257,33 +292,9 @@ class TransferController(
         prompt.onResolve(resolution, applyToAll)
     }
 
-    fun computeUniqueDestination(dstPath: String): String {
-        var file = File(dstPath)
-        if (!file.exists()) return dstPath
-        val parent = file.parent ?: ""
-        val name = file.nameWithoutExtension
-        val ext = file.extension.let { if (it.isNotEmpty()) ".$it" else "" }
-        var count = 1
-        while (file.exists()) {
-            file = File(parent, "$name ($count)$ext")
-            count++
-        }
-        return file.absolutePath
-    }
-
     override fun close() {
         triggerChannel.close()
         dispatcherJob?.cancel()
     }
 
-    fun mapErrorCodeToMessage(code: Int): String = when (code) {
-        Errors.ERR_NOSPC -> "Insufficient storage space at destination"
-        Errors.ERR_ACCES -> "Permission denied"
-        Errors.ERR_ROFS -> "Destination storage is read-only"
-        Errors.ERR_NOENT -> "Source file not found"
-        Errors.ERR_EXISTS -> "Destination file already exists"
-        Errors.ERR_IO -> "I/O error during transfer"
-        Errors.ERR_CANCELLED -> "Transfer cancelled by user"
-        else -> "Transfer failed (code $code)"
-    }
 }

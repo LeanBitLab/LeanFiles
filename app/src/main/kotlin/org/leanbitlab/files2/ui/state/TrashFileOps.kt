@@ -32,7 +32,7 @@ internal object TrashFileOps {
     }
 
     /** java.nio.file needs API 26, so compare canonical paths. Errors count as a link (do not descend). */
-    private fun isLink(file: File): Boolean = runCatching {
+    fun isLink(file: File): Boolean = runCatching {
         val parent = file.parentFile ?: return false
         val inRealParent = File(parent.canonicalFile, file.name)
         inRealParent.canonicalFile != inRealParent.absoluteFile

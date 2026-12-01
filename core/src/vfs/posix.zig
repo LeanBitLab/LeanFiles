@@ -156,6 +156,7 @@ pub fn listDir(out_buf: []u8, backing_alloc: std.mem.Allocator, parent_id: u64, 
 
         const st = platform.fstatAtRaw(dir.handle, entry.name, false) catch platform.PosixStat{
             .dev = 0,
+            .ino = 0,
             .size = 0,
             .mtime_ms = 0,
             .mode = 0,

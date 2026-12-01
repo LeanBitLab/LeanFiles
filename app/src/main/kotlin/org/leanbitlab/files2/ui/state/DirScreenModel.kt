@@ -48,6 +48,7 @@ class DirScreenModel(
     val clipboardController = ClipboardController(bridge, scope, _state, ::loadPath, transferController)
     val searchController = SearchController(bridge, scope, _state, ::reload, { rowCache.evictAll() })
     val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload, externalRootDir, ::showTransientNotice)
+        .also { transferController?.connect(trashController, it, scope, ::showTransientNotice) }
     val navigationController = NavigationController(metaRepo, appFilesDir, externalRootDir, volumeProvider)
     val propertiesController = metaRepo?.let { PropertiesController(PropertiesRepository(bridge, it.fileHashes), scope) }
     val archiveController = archiveRepo?.let { ArchiveController(it, scope) }

@@ -209,6 +209,54 @@ class TransferStore(
         return list
     }
 
+    /**
+     * Replaces a folder item with the rows it expands to, in one transaction, so a restart sees either
+     * the folder or all of its rows. Job totals count only [counted] of them.
+     */
+    fun expandItem(item: TransferItem, rows: List<NewTransferItem>, counted: Int) {
+        writableDb.beginTransaction()
+        try {
+            writableDb.execSQL(
+                "UPDATE ${LeanDatabaseHelper.TABLE_JOB_ITEMS} SET display_order = display_order + ? " +
+                    "WHERE job_id = ? AND display_order > ?",
+                arrayOf<Any>(rows.size - 1, item.jobId, item.displayOrder),
+            )
+            writableDb.delete(LeanDatabaseHelper.TABLE_JOB_ITEMS, "id = ?", arrayOf(item.id.toString()))
+            rows.forEachIndexed { index, row ->
+                val values = ContentValues().apply {
+                    put("job_id", item.jobId)
+                    put("src_path", row.srcPath)
+                    put("dst_path", row.dstPath)
+                    put("size", row.size)
+                    put("status", row.status.code)
+                    put("error_code", row.errorCode)
+                    put("display_order", item.displayOrder + index)
+                }
+                writableDb.insertOrThrow(LeanDatabaseHelper.TABLE_JOB_ITEMS, null, values)
+            }
+            writableDb.execSQL(
+                "UPDATE ${LeanDatabaseHelper.TABLE_JOBS} SET total_bytes = MAX(total_bytes - ?, 0) + ?, " +
+                    "total_items = total_items - 1 + ? WHERE id = ?",
+                arrayOf<Any>(item.size, rows.sumOf { it.size }, counted, item.jobId),
+            )
+            writableDb.setTransactionSuccessful()
+        } finally {
+            writableDb.endTransaction()
+        }
+    }
+
+    /** Queues an item again, with its job and the job's folder cleanups, which come after it. */
+    fun requeue(itemId: Long) {
+        val job = "(SELECT job_id FROM ${LeanDatabaseHelper.TABLE_JOB_ITEMS} WHERE id = $itemId)"
+        writableDb.execSQL(
+            "UPDATE ${LeanDatabaseHelper.TABLE_JOB_ITEMS} SET status = ${ItemStatus.QUEUED.code}, error_code = 0 " +
+                "WHERE id = $itemId OR (job_id = $job AND src_path LIKE 'tree-rmdir:%')",
+        )
+        writableDb.execSQL(
+            "UPDATE ${LeanDatabaseHelper.TABLE_JOBS} SET status = ${JobStatus.QUEUED.code} WHERE id = $job",
+        )
+    }
+
     fun reorderItem(itemId: Long, newOrder: Int) {
         val values = ContentValues().apply {
             put("display_order", newOrder)

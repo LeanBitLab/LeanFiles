@@ -88,11 +88,11 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
     if (src_st.is_dir) return error.ERR_INVALID_ARG;
     const src_size: u64 = if (src_st.size > 0) @intCast(src_st.size) else 0;
 
-    if ((mode_flags & TransferFlags.NO_CLOBBER) != 0) {
-        if (platform.fstatAtRaw(dst_p.parent.handle, dst_p.basename, false)) |_| {
-            return error.ERR_EXISTS;
-        } else |_| {}
-    }
+    // The destination may be the source under another name: writing it, and for a move unlinking the
+    // source afterwards, would destroy the only copy.
+    if (platform.fstatAtRaw(dst_p.parent.handle, dst_p.basename, false)) |dst_st| {
+        if ((mode_flags & TransferFlags.NO_CLOBBER) != 0 or (dst_st.dev == src_st.dev and dst_st.ino == src_st.ino)) return error.ERR_EXISTS;
+    } else |_| {}
 
     const free_bytes = try platform.availSpaceBytes(dst_p.parent.handle);
     if (free_bytes < src_size) return error.ERR_NOSPC;
