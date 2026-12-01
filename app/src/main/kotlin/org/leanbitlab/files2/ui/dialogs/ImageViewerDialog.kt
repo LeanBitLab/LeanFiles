@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -119,19 +120,26 @@ fun ImageViewerDialog(
             ) {
                 when (val res = state.loadResult) {
                     is ImageLoadResult.Success.Still -> {
-                        Image(
-                            bitmap = res.bitmap.asImageBitmap(),
-                            contentDescription = state.currentItem?.name ?: "Image",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = state.zoomPan.scale
-                                    scaleY = state.zoomPan.scale
-                                    translationX = state.zoomPan.offsetX
-                                    translationY = state.zoomPan.offsetY
-                                },
-                        )
+                        // This state can be a step behind the controller, which may have freed the image.
+                        if (!res.bitmap.isRecycled) {
+                            DisposableEffect(res) {
+                                controller.onImageShown(res)
+                                onDispose { controller.onImageHidden(res) }
+                            }
+                            Image(
+                                bitmap = res.bitmap.asImageBitmap(),
+                                contentDescription = state.currentItem?.name ?: "Image",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = state.zoomPan.scale
+                                        scaleY = state.zoomPan.scale
+                                        translationX = state.zoomPan.offsetX
+                                        translationY = state.zoomPan.offsetY
+                                    },
+                            )
+                        }
                     }
                     is ImageLoadResult.Success.Animated -> {
                         AndroidView(

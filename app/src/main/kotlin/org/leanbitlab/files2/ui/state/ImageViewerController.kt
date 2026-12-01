@@ -5,6 +5,8 @@ import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,19 +23,27 @@ import org.leanbitlab.files2.data.repo.ImageLoaderHelper
 class ImageViewerController(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val decode: (String) -> ImageLoadResult = { ImageLoaderHelper.load(context, it, 1080, 1920) },
 ) {
     private val _state = MutableStateFlow(ImageViewerState())
     val state: StateFlow<ImageViewerState> = _state.asStateFlow()
 
-    // Strict 3-slot decoded cache: [current-1, current, current+1]
+    // Strict 3-slot decoded cache: [current-1, current, current+1]. Main thread only.
     private val cache = mutableMapOf<Int, ImageLoadResult.Success>()
     private var loadJob: Job? = null
+
+    // Changes on open and close, so a decode started before then is never accepted.
+    private var session = 0
+    private val releaser = ImageReleaser { image ->
+        _state.value.loadResult === image || cache.values.any { it === image }
+    }
 
     fun open(initialPath: String, items: List<ImageFileItem>) {
         val imageItems = items.filter { it.path == initialPath || ImageFormats.isImageFilename(it.name) }
         val idx = imageItems.indexOfFirst { it.path == initialPath }.coerceAtLeast(0)
         android.util.Log.i("LFViewer", "open initialPath=$initialPath idx=$idx total=${imageItems.size}")
-        cache.clear()
+        session++
+        dropAll()
 
         _state.value = ImageViewerState(
             currentItem = imageItems.getOrNull(idx),
@@ -46,8 +56,14 @@ class ImageViewerController(
             exif = null,
         )
 
+        releaser.sweep()
         loadWindow(idx)
     }
+
+    /** The viewer UI reports what it draws, so that a dropped image is not freed while on screen. */
+    fun onImageShown(image: ImageLoadResult.Success.Still) = releaser.hold(image)
+
+    fun onImageHidden(image: ImageLoadResult.Success.Still) = releaser.letGo(image)
 
     fun next() {
         val s = _state.value
@@ -145,57 +161,63 @@ class ImageViewerController(
 
     fun close() {
         loadJob?.cancel()
-        cache.clear()
+        session++
+        dropAll()
         _state.value = ImageViewerState()
+        releaser.sweep()
+    }
+
+    private fun dropAll() {
+        cache.values.forEach(releaser::drop)
+        cache.clear()
     }
 
     private fun loadWindow(centerIdx: Int) {
         loadJob?.cancel()
 
-        // Evict items outside the 3-slot window [center-1, center, center+1]
-        // Note (W2): Drop reference rather than calling .recycle() directly on active frames
-        val activeWindow = setOf(centerIdx - 1, centerIdx, centerIdx + 1)
-        val toRemove = cache.keys.filter { it !in activeWindow }
+        // Evict items outside the 3-slot window [center-1, center, center+1].
+        // The releaser recycles them once nothing draws them (W2: never recycle an active frame).
+        val toRemove = cache.keys.filter { it !in windowOf(centerIdx) }
         for (k in toRemove) {
-            cache.remove(k)
+            cache.remove(k)?.let(releaser::drop)
         }
+        releaser.sweep()
 
-        loadJob = scope.launch(Dispatchers.IO) {
-            val s = _state.value
-            val currentItem = s.items.getOrNull(centerIdx)
-
-            // 1. Load active center item first
-            if (currentItem != null) {
-                val cached = cache[centerIdx]
+        val items = _state.value.items
+        val startedIn = session
+        loadJob = scope.launch(Dispatchers.Main) {
+            // The centre item first, then pre-fetch its neighbours.
+            for (idx in listOf(centerIdx, centerIdx - 1, centerIdx + 1)) {
+                ensureActive()
+                val item = items.getOrNull(idx) ?: continue
+                val cached = cache[idx]
                 if (cached != null) {
-                    withContext(Dispatchers.Main) {
-                        _state.update { it.copy(loadResult = cached) }
-                    }
-                } else {
-                    val result = ImageLoaderHelper.load(context, currentItem.path, 1080, 1920)
-                    if (result is ImageLoadResult.Success) {
-                        cache[centerIdx] = result
-                    }
-                    withContext(Dispatchers.Main) {
-                        if (_state.value.currentIndex == centerIdx) {
-                            _state.update { it.copy(loadResult = result) }
-                        }
-                    }
+                    if (idx == centerIdx) _state.update { it.copy(loadResult = cached) }
+                    continue
                 }
-            }
-
-            // 2. Pre-fetch neighbor slots [center-1, center+1] in background
-            val neighbors = listOf(centerIdx - 1, centerIdx + 1)
-            for (nIdx in neighbors) {
-                if (nIdx in s.items.indices && !cache.containsKey(nIdx)) {
-                    val nItem = s.items[nIdx]
-                    val nRes = ImageLoaderHelper.load(context, nItem.path, 1080, 1920)
-                    if (nRes is ImageLoadResult.Success) {
-                        cache[nIdx] = nRes
-                    }
+                // NonCancellable: a finished decode must reach accept(), which keeps or frees it.
+                withContext(NonCancellable) {
+                    val result = withContext(Dispatchers.IO) { decode(item.path) }
+                    accept(startedIn, idx, result)
                 }
             }
         }
+    }
+
+    private fun windowOf(centerIdx: Int) = setOf(centerIdx - 1, centerIdx, centerIdx + 1)
+
+    private fun accept(startedIn: Int, idx: Int, result: ImageLoadResult) {
+        val center = _state.value.currentIndex
+        val wanted = startedIn == session && idx in windowOf(center)
+        if (result is ImageLoadResult.Success) {
+            if (!wanted || cache.containsKey(idx)) {
+                releaser.drop(result)
+                releaser.sweep()
+                return
+            }
+            cache[idx] = result
+        }
+        if (wanted && idx == center) _state.update { it.copy(loadResult = result) }
     }
 
     // Diagnostic method for memory test W1/W5
