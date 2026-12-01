@@ -1,4 +1,5 @@
 const std = @import("std");
+const cancel = @import("cancel.zig");
 const proto = @import("../generated/proto.zig");
 const platform = @import("../platform/probe.zig");
 const posix = @import("../vfs/posix.zig");
@@ -35,7 +36,7 @@ pub const BridgeState = struct {
     snap_cache_gen: [2]u64 = .{ 0, 0 }, snap_cache_buf: [2]?[]u8 = .{ null, null }, snap_cache_cursor: u1 = 0,
     ring_consumed_mask: u64 = 0, next_gen: std.atomic.Value(u32),
     slot_ring_idx: [RING_SLOTS]u8 = @splat(0), slot_pushed: [RING_SLOTS]bool = @splat(false), slot_gen: [RING_SLOTS]u32 = @splat(0),
-    cancel_flags: [RING_SLOTS]std.atomic.Value(bool), native_alloc_count: std.atomic.Value(usize), scroll_alloc_count: std.atomic.Value(usize),
+    gate: cancel.Gate = .{}, cancel_flags: [RING_SLOTS]std.atomic.Value(bool), native_alloc_count: std.atomic.Value(usize), scroll_alloc_count: std.atomic.Value(usize),
 
     pub fn init(req_arena: []u8, resp_region: []u8, wakeup_fd: std.posix.fd_t) !BridgeState {
         if (req_arena.len < proto.REQ_ARENA_BYTES or resp_region.len < proto.RESP_REGION_BYTES) return error.BufferTooSmall;
@@ -73,7 +74,7 @@ pub const BridgeState = struct {
         const req_id: u64 = (@as(u64, gen) << 6) | @as(u64, slot);
         self.slot_gen[slot] = gen;
         self.slot_pushed[slot] = false;
-        self.cancel_flags[slot].store(false, .release);
+        self.gate.begin(req_id, &self.cancel_flags[slot]);
         @atomicStore(u32, &self.header.active_slot, slot, .release); @atomicStore(u32, &self.header.active_req_id_lo, @truncate(req_id), .release); @atomicStore(u32, &self.header.active_req_id_hi, @truncate(req_id >> 32), .release);
 
         const op_raw = std.mem.readInt(u32, self.req_arena[0..4], .little);
@@ -90,17 +91,8 @@ pub const BridgeState = struct {
             @intFromEnum(proto.OpCode.search) => return self.handleSearch(slot, req_id, payload),
             @intFromEnum(proto.OpCode.parse_html) => return html_op.handle(self, slot, req_id, payload),
             @intFromEnum(proto.OpCode.cancel) => {
-                var status: i32 = @intFromEnum(proto.ErrorCode.ERR_NOENT);
-                if (payload.len >= 8) {
-                    const tid = std.mem.readInt(u64, payload[0..8], .little);
-                    const ts: u6 = @intCast(tid & 63);
-                    const tg: u32 = @truncate(tid >> 6);
-                    if (tg != 0 and (tid >> 6) == tg and self.slot_gen[ts] == tg) {
-                        self.cancel_flags[ts].store(true, .release);
-                        status = @intFromEnum(proto.ErrorCode.OK);
-                    }
-                }
-                return self.finishOp(slot, req_id, status, 0, 0);
+                const found = payload.len >= 8 and self.gate.request(std.mem.readInt(u64, payload[0..8], .little), &self.cancel_flags);
+                return self.finishOp(slot, req_id, @intFromEnum(if (found) proto.ErrorCode.OK else proto.ErrorCode.ERR_NOENT), 0, 0);
             },
             @intFromEnum(proto.OpCode.stats) => {
                 const s_off = HEADER_RESERVE_BYTES + @as(usize, slot) * SMALL_SLOT_BYTES;
@@ -119,6 +111,7 @@ pub const BridgeState = struct {
     }
 
     pub fn finishOp(self: *BridgeState, slot: u6, req_id: u64, status: i32, off: u32, len: u32) i64 {
+        self.gate.end(req_id);
         @atomicStore(u32, &self.header.active_slot, 0xFFFFFFFF, .release); @atomicStore(u32, &self.header.active_req_id_lo, 0, .release); @atomicStore(u32, &self.header.active_req_id_hi, 0, .release);
         const err = self.pushCompletion(slot, req_id, status, off, len, 0);
         if (err != 0) {

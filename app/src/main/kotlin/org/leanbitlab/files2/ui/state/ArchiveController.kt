@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.leanbitlab.files2.data.model.ArchiveCompressionLevel
 import org.leanbitlab.files2.data.model.ArchiveFormat
@@ -142,6 +143,8 @@ class ArchiveController(
                 },
             )
 
+            if (!isActive) return@launch
+
             result.fold(
                 onSuccess = {
                     _uiState.update { it.copy(dialogType = ArchiveDialogType.NONE, isOperating = false) }
@@ -193,7 +196,7 @@ class ArchiveController(
         _uiState.update { it.copy(extractDestDir = destDir, errorMessage = null) }
     }
 
-    fun confirmExtract(onSuccess: () -> Unit = {}) {
+    fun confirmExtract(onCancelled: () -> Unit = {}, onSuccess: () -> Unit = {}) {
         val state = _uiState.value
         val archivePath = state.extractArchivePath
         val destDir = state.extractDestDir.trim()
@@ -237,6 +240,12 @@ class ArchiveController(
                     }
                 },
             )
+
+            if (!isActive) {
+                // Cancelled: the dialog state is already reset. Native has returned, so the listing can reload.
+                onCancelled()
+                return@launch
+            }
 
             result.fold(
                 onSuccess = {

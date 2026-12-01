@@ -2,6 +2,8 @@ package org.leanbitlab.files2.ui.state
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -57,6 +59,7 @@ class TransferController(
     private var applyToAllResolution: TransferConflictResolution? = null
     private val triggerChannel = Channel<Unit>(Channel.CONFLATED)
     private var dispatcherJob: Job? = null
+    @Volatile private var activeTransfer: Pair<Long, Job>? = null
 
     init {
         startDispatcher()
@@ -110,21 +113,29 @@ class TransferController(
             }
 
             val modeFlags = (if (currentJob.opType == JobOpType.MOVE) 1 else 0) or 4 // KEEP_PARTIAL
-            val (status, transferred) = bridge.transfer(
-                srcBytes = item.srcPath.encodeToByteArray(),
-                dstBytes = targetDst.encodeToByteArray(),
-                modeFlags = modeFlags,
-                onProgress = { cur, total, rate, eta ->
-                    val jobTransferred = currentJob.transferredBytes + cur
-                    val effectiveTotal = if (currentJob.totalBytes > 0L) currentJob.totalBytes else total
-                    _progress.value = _progress.value.copy(
-                        transferredBytes = jobTransferred,
-                        totalBytes = effectiveTotal,
-                        speedBytesPerSec = rate,
-                        etaSeconds = if (eta == 0xFFFFFFFFL) -1L else eta,
-                    )
-                },
-            )
+            val (status, transferred) = cancellableTransfer(item.jobId) {
+                bridge.transfer(
+                    srcBytes = item.srcPath.encodeToByteArray(),
+                    dstBytes = targetDst.encodeToByteArray(),
+                    modeFlags = modeFlags,
+                    onProgress = { cur, total, rate, eta ->
+                        val jobTransferred = currentJob.transferredBytes + cur
+                        val effectiveTotal = if (currentJob.totalBytes > 0L) currentJob.totalBytes else total
+                        _progress.value = _progress.value.copy(
+                            transferredBytes = jobTransferred,
+                            totalBytes = effectiveTotal,
+                            speedBytesPerSec = rate,
+                            etaSeconds = if (eta == 0xFFFFFFFFL) -1L else eta,
+                        )
+                    },
+                )
+            }
+            if (jobCancelled(item.jobId)) {
+                // A call that finished first keeps its result; the job itself stays cancelled.
+                val itemStatus = if (status == Errors.OK) ItemStatus.COMPLETED else ItemStatus.FAILED
+                store.updateItemStatus(item.id, itemStatus, if (status == Errors.OK) 0 else status)
+                continue
+            }
 
             if (status == Errors.OK) {
                 store.updateItemStatus(item.id, ItemStatus.COMPLETED)
@@ -164,6 +175,21 @@ class TransferController(
         }
     }
 
+    /** Runs [call] as a child job so cancelJob can stop it without stopping the queue. */
+    private suspend fun cancellableTransfer(jobId: Long, call: suspend () -> Pair<Int, Long>): Pair<Int, Long> =
+        coroutineScope {
+            var result = Errors.ERR_CANCELLED to 0L
+            val job = launch(start = CoroutineStart.LAZY) { result = call() }
+            activeTransfer = jobId to job
+            if (jobCancelled(jobId)) job.cancel()
+            job.join()
+            activeTransfer = null
+            result
+        }
+
+    private fun jobCancelled(jobId: Long): Boolean =
+        store.getActiveJobs().none { it.id == jobId }
+
     private suspend fun awaitConflictResolution(item: TransferItem): TransferConflictResolution =
         kotlinx.coroutines.suspendCancellableCoroutine { cont ->
             _conflictPrompt.value = ConflictPrompt(item) { resolution, applyToAll ->
@@ -197,6 +223,7 @@ class TransferController(
 
     fun cancelJob(jobId: Long) {
         store.setJobStatus(jobId, JobStatus.CANCELLED)
+        activeTransfer?.takeIf { it.first == jobId }?.second?.cancel()
         if (_progress.value.jobId == jobId) {
             _progress.value = ActiveTransferProgress()
         }

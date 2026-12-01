@@ -237,4 +237,58 @@ class TransferControllerTest {
         assertEquals(2L, capturedProgress?.etaSeconds)
         controller.close()
     }
+    /** Like BridgeClient: suspends without being cancellable and returns when "native" does. */
+    private class BlockingBridge : FakeFileBridge() {
+        val started = mutableListOf<String>()
+        var callerJob: kotlinx.coroutines.Job? = null
+        private var pending: kotlin.coroutines.Continuation<Int>? = null
+
+        override suspend fun transfer(
+            srcBytes: ByteArray,
+            dstBytes: ByteArray,
+            modeFlags: Int,
+            onProgress: ((Long, Long, Long, Long) -> Unit)?,
+        ): Pair<Int, Long> {
+            started += srcBytes.decodeToString()
+            callerJob = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+            return kotlin.coroutines.suspendCoroutine<Int> { pending = it } to 1L
+        }
+
+        fun finish(status: Int) {
+            val cont = pending
+            pending = null
+            cont?.resumeWith(Result.success(status))
+        }
+    }
+
+    private fun cancelDuringFirstFile(finalStatus: Int) = testScope.runTest {
+        val bridge = BlockingBridge()
+        val controller = TransferController(bridge, store, this, testDispatcher)
+        val jobId = controller.enqueueTransfer(
+            JobOpType.MOVE, listOf("/none/a" to "/none/x/a", "/none/b" to "/none/x/b"), listOf(1L, 1L),
+        )
+        advanceUntilIdle()
+
+        controller.cancelJob(jobId)
+        assertTrue("running call is cancelled", bridge.callerJob?.isCancelled == true)
+        bridge.finish(finalStatus)
+        advanceUntilIdle()
+
+        assertEquals(listOf("/none/a"), bridge.started)
+        assertTrue("job stays cancelled", store.getActiveJobs().none { it.id == jobId })
+
+        controller.enqueueTransfer(JobOpType.COPY, listOf("/none/c" to "/none/x/c"), listOf(1L))
+        advanceUntilIdle()
+        assertEquals(listOf("/none/a", "/none/c"), bridge.started)
+        bridge.finish(Errors.OK)
+        advanceUntilIdle()
+        controller.close()
+    }
+
+    /** BUG-CANCEL-001: AC-CN-02 and AC-CN-04. */
+    @Test
+    fun cancelJob_stopsTheRunningFile() = cancelDuringFirstFile(Errors.ERR_CANCELLED)
+
+    @Test
+    fun cancelJob_staysCancelledWhenTheFileFinishedFirst() = cancelDuringFirstFile(Errors.OK)
 }

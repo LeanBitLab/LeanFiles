@@ -109,7 +109,7 @@ class DialogCoordinator(
         }
         val folderName = File(controller.uiState.value.extractDestDir).name
         stateFlow.value = state.copy(pendingExtract = null, activeDialog = ActiveDialog.ArchiveExtract)
-        controller.confirmExtract(onSuccess = {
+        controller.confirmExtract(onCancelled = reloadCallback, onSuccess = {
             onNotice("Extracted archive to $folderName")
             dismissDialog()
             reloadCallback()

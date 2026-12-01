@@ -100,6 +100,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
     }
 
     @Volatile private var activeOpReqId: Long = 0L
+    private val cancels = NativeCancel({ respRegion.getLong(8) }, NativeBridge::nativeCancel)
 
     fun readProgress(reqId: Long = 0L): LongArray? {
         val activeId = if (reqId > 0L) reqId else respRegion.getLong(8)
@@ -169,7 +170,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
             }, "lf-op-poll").apply { isDaemon = true; start() }
         } else null
         try {
-            val rep = submit(opCode, 0, writePayload)
+            val rep = cancels.run { submit(opCode, 0, it, writePayload) }
             val b = if (rep.status == Errors.OK && rep.payload.size >= 8) ByteBuffer.wrap(rep.payload).order(ByteOrder.LITTLE_ENDIAN).getLong(0) else 0L
             return rep.status to b
         } finally {
@@ -196,7 +197,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
     override suspend fun dirSize(pathBytes: ByteArray): Pair<Int, ByteArray?> =
         submit(OpCode.DIR_SIZE, 0) { it.put(pathBytes) }.let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
 
-    suspend fun submit(opCode: Int, flags: Int, writePayload: (ByteBuffer) -> Unit): BridgeReply =
+    suspend fun submit(opCode: Int, flags: Int, ticket: NativeCancel.Ticket? = null, writePayload: (ByteBuffer) -> Unit): BridgeReply =
         suspendCoroutine { cont ->
             submitExec.execute {
                 if (closed.get()) {
@@ -211,7 +212,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
                 writePayload(reqArena)
                 val totalLen = reqArena.position()
 
-                val reqId = NativeBridge.nativeSubmit(totalLen)
+                val reqId = cancels.submit(ticket) { NativeBridge.nativeSubmit(totalLen) }
                 if (reqId <= 0L) {
                     cont.resume(BridgeReply(reqId.toInt(), ByteArray(0), 0L))
                     return@execute
@@ -282,6 +283,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
     }
 
     override fun close() {
+        cancels.close()
         if (closed.compareAndSet(false, true)) {
             drainThread.interrupt()
             runCatching { Os.close(pipeReadFd) }

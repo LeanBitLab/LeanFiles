@@ -118,6 +118,13 @@ pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeRelease(re
     bridge.release(@intCast(req_id));
 }
 
+// inv:BR-002 callable from any thread while nativeSubmit runs; never touches the request arena
+pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeCancel(req_id: c.jlong) callconv(.c) c.jboolean {
+    if (req_id <= 0) return 0;
+    const bridge = &(g_bridge orelse return 0);
+    return @intFromBool(bridge.gate.request(@intCast(req_id), &bridge.cancel_flags));
+}
+
 pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeHostComplete(
     env: ?*c.JNIEnv,
     thiz: c.jobject,

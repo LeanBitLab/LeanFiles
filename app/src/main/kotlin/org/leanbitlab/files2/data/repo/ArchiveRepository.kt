@@ -11,6 +11,7 @@ import org.leanbitlab.files2.data.model.ArchiveListResult
 import org.leanbitlab.files2.data.model.ArchiveWireParser
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.host.FileBridge
+import org.leanbitlab.files2.ui.state.TrashFileOps
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -54,12 +55,15 @@ class ArchiveRepository(
         val destIsSaf = isSafPath(destDirPath)
 
         if (!archiveIsSaf && !destIsSaf) {
-            File(destDirPath).mkdirs()
+            val destDir = File(destDirPath)
+            val created = destDir.mkdirs()
             val (status, bytes) = fileBridge.archiveExtract(
                 archivePath.encodeToByteArray(),
                 destDirPath.encodeToByteArray(),
                 onProgress,
             )
+            // Only a folder made for this run is removed, and only once native has stopped.
+            if (status == Errors.ERR_CANCELLED && created) TrashFileOps.deleteTree(destDir)
             return if (status == Errors.OK) Result.success(bytes) else Result.failure(archiveError(status, "Extraction failed"))
         }
 

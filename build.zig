@@ -94,6 +94,7 @@ pub fn build(b: *std.Build) void {
         lib.forceUndefinedSymbol("Java_org_leanbitlab_files2_generated_NativeBridge_nativeInit");
         lib.forceUndefinedSymbol("Java_org_leanbitlab_files2_generated_NativeBridge_nativeSubmit");
         lib.forceUndefinedSymbol("Java_org_leanbitlab_files2_generated_NativeBridge_nativeRelease");
+        lib.forceUndefinedSymbol("Java_org_leanbitlab_files2_generated_NativeBridge_nativeCancel");
         lib.forceUndefinedSymbol("Java_org_leanbitlab_files2_generated_NativeBridge_nativeHostComplete");
 
         // Keep unstripped binary in zig-out/symbols/<abi>/liblfcore.so for tombstones.

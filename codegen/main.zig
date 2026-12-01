@@ -364,6 +364,10 @@ fn emitNativeBridgeKt(alloc: std.mem.Allocator, hash: [64]u8, ops_spec: OpsSpec,
         \\        @JvmStatic
         \\        @CriticalNative
         \\        external fun nativeRelease(reqId: Long)
+        \\
+        \\        @JvmStatic
+        \\        @CriticalNative
+        \\        external fun nativeCancel(reqId: Long): Boolean
         \\    }
         \\}
         \\

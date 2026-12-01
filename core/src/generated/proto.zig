@@ -1,4 +1,4 @@
-// @generated spec-hash:a2a519aee8e3b723b9e9328186bf7a84483a4f0dc152225911147fe3ed164c54 DO NOT EDIT
+// @generated spec-hash:544047c23ab18b906f6db203c5340093f02c591edc2cb13e38793e4a093fe6b0 DO NOT EDIT
 const std = @import("std");
 
 pub const REQ_ARENA_BYTES: usize = 1048576;

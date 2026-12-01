@@ -51,6 +51,13 @@
           "annotation": "CriticalNative"
         },
         {
+          "name": "nativeCancel",
+          "descriptor": "(J)Z",
+          "is_static": true,
+          "is_native": true,
+          "annotation": "CriticalNative"
+        },
+        {
           "name": "nativeHostComplete",
           "descriptor": "(JII)V",
           "is_static": false,
