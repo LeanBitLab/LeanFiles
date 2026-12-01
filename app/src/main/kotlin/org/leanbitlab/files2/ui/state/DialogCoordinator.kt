@@ -172,7 +172,7 @@ class DialogCoordinator(
     fun resolveCurrentTrashDir(): File? = fileMutationsController.resolveCurrentTrashDir(stateFlow.value.currentPathDisplay)
 
     fun openTrashInspector() {
-        resolveCurrentTrashDir()?.let { trashController.reconcileWithDisk(it) }
+        trashController.knownTrashDirs.forEach(trashController::reconcileWithDisk)
         trashController.loadTrashProjection()
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.TrashInspector)
     }

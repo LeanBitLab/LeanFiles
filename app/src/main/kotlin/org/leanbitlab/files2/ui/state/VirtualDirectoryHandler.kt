@@ -40,7 +40,7 @@ object VirtualDirectoryHandler {
         filterFlags: Int = 1,
     ): DirSnapshot {
         for (dir in trashDirs) {
-            if (dir.exists()) trashController.reconcileWithDisk(dir)
+            trashController.reconcile(dir)
         }
         trashController.loadTrashProjection()
         val items = trashController.trashItems.value

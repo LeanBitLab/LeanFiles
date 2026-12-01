@@ -44,6 +44,11 @@ class TrashController(
 
     private var undoJob: Job? = null
 
+    /** Every trash folder the app writes to. Empty means only the folder passed to each call is known. */
+    var knownTrashDirs: List<File> = emptyList()
+
+    private fun foldersFor(trashDir: File): List<File> = (knownTrashDirs + trashDir).distinct()
+
     /** A property, not a parameter: the R8 keep rule pins the restoreItem signature. */
     var onRestoreFailed: () -> Unit = {}
 
@@ -124,9 +129,10 @@ class TrashController(
             if (restored) onRestored() else onRestoreFailed()
         }
         scope.launch {
-            val payload = TrashFileOps.payload(trashDir, id)
+            val dir = withContext(ioDispatcher) { TrashFolders.holding(foldersFor(trashDir), id, trashDir) }
+            val payload = TrashFileOps.payload(dir, id)
             val target = withContext(ioDispatcher) {
-                val sidecar = TrashFileOps.sidecar(trashDir, id)
+                val sidecar = TrashFileOps.sidecar(dir, id)
                 val path = targetPathOverride ?: if (sidecar.exists()) {
                     TrashSidecarReader.parseSidecar(sidecar.readBytes())?.origPath
                 } else null
@@ -137,7 +143,7 @@ class TrashController(
                 return@launch
             }
             if (!withContext(ioDispatcher) { TrashFileOps.present(target) }) {
-                val ok = withContext(ioDispatcher) { restorePayload(id, trashDir, target) }
+                val ok = withContext(ioDispatcher) { restorePayload(id, dir, target) }
                 withContext(mainDispatcher) { finish(ok) }
                 return@launch
             }
@@ -146,8 +152,8 @@ class TrashController(
                     scope.launch {
                         val ok = withContext(ioDispatcher) {
                             when (resolution) {
-                                ConflictResolution.REPLACE -> replaceAndRestore(id, trashDir, target)
-                                ConflictResolution.KEEP_BOTH -> restorePayload(id, trashDir, uniquePath(target))
+                                ConflictResolution.REPLACE -> replaceAndRestore(id, dir, target)
+                                ConflictResolution.KEEP_BOTH -> restorePayload(id, dir, uniquePath(target))
                                 ConflictResolution.CANCEL -> null
                             }
                         }
@@ -181,10 +187,7 @@ class TrashController(
     fun purgeItem(id: Long, trashDir: File, onPurged: () -> Unit = {}) {
         scope.launch {
             withContext(ioDispatcher) {
-                if (TrashFileOps.deleteTree(TrashFileOps.payload(trashDir, id))) {
-                    TrashFileOps.sidecar(trashDir, id).delete()
-                    repo?.deleteTrashEntry(id)
-                }
+                if (TrashFolders.purge(foldersFor(trashDir), id)) repo?.deleteTrashEntry(id)
             }
             loadTrashProjection()
             onPurged()
@@ -193,31 +196,35 @@ class TrashController(
 
     fun emptyTrash(trashDir: File, onEmptied: () -> Unit = {}) {
         scope.launch {
-            withContext(ioDispatcher) { emptyFiles(trashDir) }
+            withContext(ioDispatcher) {
+                val canDrop = TrashFolders.empty(foldersFor(trashDir))
+                dropRows(canDrop)
+            }
             loadTrashProjection()
             onEmptied()
         }
     }
 
-    private fun emptyFiles(trashDir: File) {
-        val files = trashDir.listFiles() ?: return
-        val (payloads, others) = files.partition { it.name.endsWith(".payload") }
-        val stuck = payloads.filterNot { TrashFileOps.deleteTree(it) }.map { it.nameWithoutExtension }.toSet()
-        others.filter { it.name != ".nomedia" && it.nameWithoutExtension !in stuck }
-            .forEach { TrashFileOps.deleteTree(it) }
-        repo?.getTrashEntries()
-            ?.filter { "%016x".format(it.id) !in stuck }
-            ?.forEach { repo.deleteTrashEntry(it.id) }
+    private fun dropRows(canDrop: (Long) -> Boolean) {
+        val store = repo ?: return
+        store.getTrashEntries().filter { canDrop(it.id) }.forEach { store.deleteTrashEntry(it.id) }
     }
 
     fun reconcileWithDisk(trashDir: File) {
-        scope.launch {
-            withContext(ioDispatcher) {
-                val sidecars = TrashSidecarReader.scanTrashDir(trashDir)
-                repo?.reconcileWithSidecars(sidecars)
+        scope.launch { reconcile(trashDir) }
+    }
+
+    /** Adds rows found on disk, then drops rows whose files are gone from every known folder. */
+    suspend fun reconcile(trashDir: File) {
+        withContext(ioDispatcher) {
+            repo?.reconcileWithSidecars(TrashSidecarReader.scanTrashDir(trashDir))
+            // With no folder list, other folders could hold the files, so nothing is dropped.
+            if (knownTrashDirs.isNotEmpty()) {
+                val dirs = foldersFor(trashDir)
+                dropRows { TrashFolders.isGone(dirs, it) }
             }
-            loadTrashProjection()
         }
+        loadTrashProjection()
     }
 
     private fun uniquePath(file: File): File {
