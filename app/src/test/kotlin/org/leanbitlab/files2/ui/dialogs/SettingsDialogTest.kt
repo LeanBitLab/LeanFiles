@@ -96,6 +96,7 @@ class SettingsDialogTest {
         // Switch to SUPPORT tab
         composeTestRule.onNodeWithText("SUPPORT").performClick()
         composeTestRule.onNodeWithText("SUPPORT & PRIVACY").assertExists()
+        composeTestRule.onNodeWithText("Open source under the GNU General Public License v3.0 (GPL-3.0).").assertExists()
 
         // Close button
         composeTestRule.onNodeWithContentDescription("Close settings").performClick()

@@ -259,7 +259,7 @@ internal fun SupportSettingsContent() {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             BasicText("LICENSE & SOURCE", style = PaperInkType.label.copy(color = colors.inkMuted))
-            BasicText("Open source under the Apache License, Version 2.0.", style = PaperInkType.body.copy(color = colors.ink))
+            BasicText("Open source under the GNU General Public License v3.0 (GPL-3.0).", style = PaperInkType.body.copy(color = colors.ink))
             BasicText("github.com/leanbitlab/leanfiles", style = PaperInkType.meta.copy(color = colors.inkMuted))
         }
     }
