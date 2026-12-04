@@ -7,9 +7,9 @@
     <!-- Muted pastel sage folder back plate with rounded tab -->
     <path
         android:fillColor="#84A98C"
-        android:pathData="M28,40 Q28,36 32,36 L44.5,36 C46.8,36 48.2,37 49.5,38.5 L50.8,40 C51.6,40.8 52.5,41 53.8,41 L76,41 Q80,41 80,45 L80,70 Q80,74 76,74 L32,74 Q28,74 28,70 Z" />
+        android:pathData="M34,42.2 Q34,39 37.2,39 L46.5,39 C48.3,39 49.4,39.8 50.4,41 L51.4,42.2 C52,42.8 52.8,43 53.8,43 L70.8,43 Q74,43 74,46.2 L74,65.8 Q74,69 70.8,69 L37.2,69 Q34,69 34,65.8 Z" />
     <!-- Soft pastel sage folder front body -->
     <path
-        android:fillColor="#A3C9AE"
-        android:pathData="M28,48 Q28,44 32,44 L76,44 Q80,44 80,48 L80,70 Q80,74 76,74 L32,74 Q28,74 28,70 Z" />
+        android:fillColor="#AED2B7"
+        android:pathData="M34,48.7 Q34,45.5 37.2,45.5 L70.8,45.5 Q74,45.5 74,48.7 L74,65.8 Q74,69 70.8,69 L37.2,69 Q34,69 34,65.8 Z" />
 </vector>

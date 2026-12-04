@@ -22,7 +22,7 @@ class LauncherIconTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val bg = ContextCompat.getDrawable(context, R.drawable.ic_launcher_background) as? GradientDrawable
         assertNotNull(bg)
-        assertEquals(Color.parseColor("#F5EFE2"), bg?.color?.defaultColor)
+        assertEquals(Color.parseColor("#DDD0B6"), bg?.color?.defaultColor)
         assertNotNull(ContextCompat.getDrawable(context, R.drawable.ic_launcher_foreground))
         assertNotNull(ContextCompat.getDrawable(context, R.drawable.ic_launcher_monochrome))
     }
