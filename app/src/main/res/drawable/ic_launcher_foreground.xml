@@ -4,12 +4,12 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Muted pastel sage folder back plate with rounded tab -->
+    <!-- Deep pastel sage folder back plate with rounded tab -->
     <path
-        android:fillColor="#84A98C"
+        android:fillColor="#5E8368"
         android:pathData="M34,42.2 Q34,39 37.2,39 L46.5,39 C48.3,39 49.4,39.8 50.4,41 L51.4,42.2 C52,42.8 52.8,43 53.8,43 L70.8,43 Q74,43 74,46.2 L74,65.8 Q74,69 70.8,69 L37.2,69 Q34,69 34,65.8 Z" />
-    <!-- Soft pastel sage folder front body -->
+    <!-- Rich pastel sage folder front body -->
     <path
-        android:fillColor="#AED2B7"
+        android:fillColor="#7CA185"
         android:pathData="M34,48.7 Q34,45.5 37.2,45.5 L70.8,45.5 Q74,45.5 74,48.7 L74,65.8 Q74,69 70.8,69 L37.2,69 Q34,69 34,65.8 Z" />
 </vector>
