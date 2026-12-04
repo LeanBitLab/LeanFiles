@@ -36,6 +36,8 @@ class DualPaneController(
     private val sortMode: () -> Int,
     private val filterFlags: () -> Int,
     private val transferController: TransferController? = null,
+    private val virtualLoader: (suspend (String, Int, Int) -> Result<DirSnapshot>?)? = null,
+    private val onHomeShown: (() -> Unit)? = null,
 ) {
     private val _pane = MutableStateFlow(PaneState())
     val pane: StateFlow<PaneState> = _pane.asStateFlow()
@@ -52,17 +54,32 @@ class DualPaneController(
     }
 
     fun load(pathBytes: ByteArray) {
+        val display = pathBytes.decodeToString()
         val crumbs = PathCrumbBuilder.buildCrumbs(pathBytes, rootPathBytes())
+        if (display == "home:") {
+            onHomeShown?.invoke()
+            _pane.value = PaneState(pathBytes, crumbs)
+            return
+        }
         _pane.value = PaneState(pathBytes, crumbs)
         val sort = sortMode()
         val filter = filterFlags()
         scope.launch {
-            val (status, snap) = bridge.listDir(pathBytes, pathBytes.contentHashCode().toLong(), sort, filter)
+            val vRes = virtualLoader?.invoke(display, sort, filter)
+            val (status, snap, err) = if (vRes != null) {
+                vRes.fold(
+                    onSuccess = { Triple(Errors.OK, it, null) },
+                    onFailure = { Triple(Errors.ERR_IO, null, it.message ?: "Virtual load failed") },
+                )
+            } else {
+                val (st, s) = bridge.listDir(pathBytes, pathBytes.contentHashCode().toLong(), sort, filter)
+                Triple(st, s, if (st != Errors.OK) "${Errors.nameOf(st)} · $display" else null)
+            }
             if (!_pane.value.pathBytes.contentEquals(pathBytes)) return@launch
             _pane.value = if (status == Errors.OK && snap != null) {
                 PaneState(pathBytes, crumbs, snap)
             } else {
-                PaneState(pathBytes, crumbs, errorMessage = "${Errors.nameOf(status)} · ${pathBytes.decodeToString()}")
+                PaneState(pathBytes, crumbs, errorMessage = err)
             }
         }
     }
@@ -75,7 +92,14 @@ class DualPaneController(
         val p = _pane.value
         val snap = p.snapshot ?: return
         if ((snap.entryFlags(row) and EntryFlag.IS_DIR) == 0) return
-        load(joinPath(p.pathBytes, snap.rawNameBytes(row)))
+        val cur = p.pathBytes.decodeToString()
+        val nextBytes = if (cur.startsWith("zip:") || cur.startsWith("archive:")) {
+            val child = snap.rawNameBytes(row).decodeToString()
+            (if (!cur.contains('!')) "$cur!$child" else "$cur/$child").encodeToByteArray()
+        } else {
+            joinPath(p.pathBytes, snap.rawNameBytes(row))
+        }
+        load(nextBytes)
     }
 
     fun navigateUp() {
@@ -97,17 +121,23 @@ class DualPaneController(
         val st = activeState.value
         val snap = st.snapshot ?: return false
         val dst = _pane.value.pathBytes
-        if (!enabled || dst.isEmpty() || dst.contentEquals(activePath)) return false
+        if (!enabled || dst.isEmpty() || dst.contentEquals(activePath) || isVirtualPath(dst.decodeToString())) return false
         val selRows = (0 until snap.count).filter { st.selectedIds.contains(snap.id(it)) }
         if (selRows.isEmpty()) return false
         val pairs = selRows.map { row ->
             val name = snap.rawNameBytes(row)
             joinPath(activePath, name).decodeToString() to joinPath(dst, name).decodeToString()
         }
+        val sizes = selRows.map { snap.size(it) }
         activeState.value = st.copy(selectedIds = emptySet())
+        return transferItems(isCut, pairs, sizes, onDone)
+    }
+
+    /** Copies or moves explicit source->dest pairs across panes via queue or direct bridge fallback. */
+    fun transferItems(isCut: Boolean, pairs: List<Pair<String, String>>, sizes: List<Long>, onDone: () -> Unit): Boolean {
+        if (!enabled || pairs.isEmpty()) return false
         val controller = transferController
         if (controller != null) {
-            val sizes = selRows.map { snap.size(it) }
             val op = if (isCut) JobOpType.MOVE else JobOpType.COPY
             controller.enqueueTransfer(op, pairs, sizes)
         } else {
@@ -118,5 +148,12 @@ class DualPaneController(
             }
         }
         return true
+    }
+
+    companion object {
+        fun isVirtualPath(path: String): Boolean =
+            path == "home:" || path.startsWith("home:cat/") ||
+                path == "trash:" || path.startsWith("trash:/") ||
+                path.startsWith("zip:") || path.startsWith("archive:")
     }
 }

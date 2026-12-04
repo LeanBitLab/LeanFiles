@@ -43,14 +43,20 @@ class TabsController(
     }
 
     /** Appends or switches to an existing tab for the given path. */
-    fun openTab(path: String, title: String? = null, deduplicate: Boolean = true, recordOpener: Boolean = false): TabItem {
+    fun openTab(
+        path: String,
+        title: String? = null,
+        deduplicate: Boolean = true,
+        recordOpener: Boolean = false,
+        activate: Boolean = true,
+    ): TabItem {
         val callerIdx = _activeTabIndex.value
         val current = _tabs.value
         if (deduplicate) {
             val existingIdx = current.indexOfFirst { it.path == path }
             if (existingIdx >= 0) {
                 if (recordOpener && existingIdx != callerIdx) openerTabs[existingIdx] = callerIdx
-                _activeTabIndex.value = existingIdx
+                if (activate) _activeTabIndex.value = existingIdx
                 return current[existingIdx]
             }
         }
@@ -63,15 +69,21 @@ class TabsController(
         val updated = current + newTab
         _tabs.value = updated
         if (recordOpener) openerTabs[newIdx] = callerIdx
-        _activeTabIndex.value = newIdx
+        if (activate) _activeTabIndex.value = newIdx
         repo?.saveTab(newTab)
         return newTab
     }
 
     /** Appends a new tab unconditionally. */
-    fun createNewTab(path: String, title: String? = null): TabItem {
-        return openTab(path, title, deduplicate = false)
+    fun createNewTab(path: String, title: String? = null, activate: Boolean = true): TabItem {
+        return openTab(path, title, deduplicate = false, activate = activate)
     }
+
+    fun secondaryTabPath(): String? =
+        _tabs.value.firstOrNull { it.tabIndex != _activeTabIndex.value }?.path
+
+    fun resolveSecondPanePath(): String =
+        secondaryTabPath() ?: createNewTab("home:", activate = false).path
 
     fun pushHistory(tabIndex: Int, previousPath: String) {
         if (previousPath.isEmpty()) return

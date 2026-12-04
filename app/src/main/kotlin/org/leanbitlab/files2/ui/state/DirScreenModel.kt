@@ -73,9 +73,8 @@ class DirScreenModel(
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
     private var currentPathBytes: ByteArray = "home:".encodeToByteArray()
     val dualPane = DualPaneController(
-        bridge, scope, _state, { rootPathBytes },
-        sortFilterController::currentSortMode, sortFilterController::currentFilterFlags,
-        transferController,
+        bridge, scope, _state, { rootPathBytes }, sortFilterController::currentSortMode,
+        sortFilterController::currentFilterFlags, transferController, ::loadVirtual, { refreshHome(force = false) },
     )
 
     init {
@@ -153,7 +152,10 @@ class DirScreenModel(
         dualPane.reload()
     }
 
-    fun setDualPane(on: Boolean) = dualPane.setEnabled(on, currentPathBytes)
+    fun setDualPane(on: Boolean) {
+        val target = if (on && dualPane.pane.value.pathBytes.isEmpty()) tabsController.resolveSecondPanePath().encodeToByteArray() else currentPathBytes
+        dualPane.setEnabled(on, target)
+    }
     fun focusOtherPane() { dualPane.swap(currentPathBytes)?.let(::loadPath) }
 
     /** F5 (copy) / F6 (move) to the other pane; false when not in dual mode or nothing is selected. */
@@ -209,10 +211,7 @@ class DirScreenModel(
         val sortMode = sortFilterController.currentSortMode()
         val filterFlags = sortFilterController.currentFilterFlags()
         scope.launch {
-            val vRes = VirtualDirectoryHandler.loadVirtualSnapshot(
-                display, trashController.knownTrashDirs, trashController, archiveRepo, homeRepository,
-                externalRootDir ?: appFilesDir, sortMode, filterFlags, homeRootDirs(),
-            )
+            val vRes = loadVirtual(display, sortMode, filterFlags)
             val (status, snap, errStr) = if (vRes != null) {
                 vRes.fold(
                     onSuccess = { Triple(Errors.OK, it, null) },
@@ -232,6 +231,9 @@ class DirScreenModel(
         }
     }
 
+    private suspend fun loadVirtual(display: String, sort: Int, filter: Int): Result<DirSnapshot>? =
+        VirtualDirectoryHandler.loadVirtualSnapshot(display, trashController.knownTrashDirs, trashController, archiveRepo, homeRepository, externalRootDir ?: appFilesDir, sort, filter, homeRootDirs())
+
     private fun homeRootDirs(): List<File> = HomeRepository.posixRoots(navigationController.volumes.value, externalRootDir ?: appFilesDir)
 
     fun refreshHome(force: Boolean = true) {
@@ -245,20 +247,16 @@ class DirScreenModel(
     fun cutSelected() = clipboardController.cutSelected()
     fun cancelClipboard() = clipboardController.cancelClipboard()
     fun pasteClipboard() = clipboardController.pasteClipboard(currentPathBytes, ::childPathBytes)
-    fun openSearch() = searchController.openSearch()
-    fun closeSearch() = searchController.closeSearch()
+    fun openSearch() = searchController.openSearch(); fun closeSearch() = searchController.closeSearch()
     fun updateSearchQuery(q: String) = searchController.updateSearchQuery(currentPathBytes, q)
-    fun openDrawer() = navigationController.openDrawer()
-    fun closeDrawer() = navigationController.closeDrawer()
+    fun openDrawer() = navigationController.openDrawer(); fun closeDrawer() = navigationController.closeDrawer()
     fun navigateToPath(path: String) = loadPath(path.encodeToByteArray())
     fun selectTab(index: Int) { tabsController.switchTab(index)?.let { loadPath(it.path.encodeToByteArray(), recordHistory = false) } }
     fun openNewTab() = loadPath(tabsController.createNewTab("home:").path.encodeToByteArray(), recordHistory = false)
     fun closeTab(index: Int) { tabsController.closeTab(index)?.let { loadPath(it.path.encodeToByteArray(), recordHistory = false) } }
     fun openArchiveTab(path: String) { tabsController.openTab("zip:$path", File(path).name, recordOpener = true); loadPath("zip:$path".encodeToByteArray(), recordHistory = false) }
     fun openTrashTab() { tabsController.openTab("trash:/", "Trash", recordOpener = true); loadPath("trash:/".encodeToByteArray(), recordHistory = false) }
-    fun restoreSelectedTrash() = dialogCoordinator.restoreSelectedTrash()
-    fun purgeSelectedTrash() = dialogCoordinator.purgeSelectedTrash()
-    fun emptyTrash() = dialogCoordinator.emptyTrash()
+    fun restoreSelectedTrash() = dialogCoordinator.restoreSelectedTrash(); fun purgeSelectedTrash() = dialogCoordinator.purgeSelectedTrash(); fun emptyTrash() = dialogCoordinator.emptyTrash()
     private fun showArchiveFolder(archive: String) {
         if (_state.value.isArchive) closeTab(tabsController.activeTabIndex.value)
         if (archive.startsWith("/")) navigateToPath(archive.substringBeforeLast('/').ifEmpty { "/" })

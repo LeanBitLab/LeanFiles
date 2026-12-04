@@ -36,6 +36,7 @@ import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.state.EntryFlag
 import org.leanbitlab.files2.ui.state.ViewMode
+import org.leanbitlab.files2.ui.state.joinPath
 
 /** Pinch scale past which one gesture steps the view mode once. */
 private const val PINCH_OUT = 1.25f
@@ -61,6 +62,9 @@ fun DirectoryListing(
     }
     val onClick: (Int, DecodedRow) -> Unit = { row, item -> openRow(model, state, context, row, item) }
     val onLongClick: (DecodedRow) -> Unit = { item -> model.toggleSelect(item.id) }
+    val dragState = LocalDualPaneDrag.current
+    val activeDragState = if (!state.isVirtual) dragState else null
+    val curBytes = remember(state.currentPathDisplay) { state.currentPathDisplay.encodeToByteArray() }
 
     Box(modifier = Modifier.fillMaxSize().pinchToStep(model::stepViewMode)) {
         if (isGrid) {
@@ -77,12 +81,16 @@ fun DirectoryListing(
                         state.currentPathDisplay.endsWith('/') -> "${state.currentPathDisplay}${item.name}"
                         else -> "${state.currentPathDisplay}/${item.name}"
                     }
+                    val dragMod = Modifier.dualPaneDraggable(activeDragState, fromActivePane = true, key = item.id) {
+                        resolveDragPayload(snap, curBytes, state.selectedIds, row, item)
+                    }
                     DirectoryTile(
                         item = item,
                         isSelected = state.selectedIds.contains(item.id),
                         onClick = { onClick(row, item) },
                         onLongClick = { onLongClick(item) },
                         itemPath = itemPath,
+                        modifier = dragMod,
                     )
                 }
             }
@@ -90,6 +98,9 @@ fun DirectoryListing(
             LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
                 items(count = snap.count, key = { row -> snap.id(row) }, contentType = { row -> kindOf(snap, row) }) { row ->
                     val item = model.rowFor(row, snap)
+                    val dragMod = Modifier.dualPaneDraggable(activeDragState, fromActivePane = true, key = item.id) {
+                        resolveDragPayload(snap, curBytes, state.selectedIds, row, item)
+                    }
                     DirectoryRow(
                         item = item,
                         permRev = snap.permRev,
@@ -97,11 +108,29 @@ fun DirectoryListing(
                         onClick = { onClick(row, item) },
                         onLongClick = { onLongClick(item) },
                         mode = state.viewMode,
+                        modifier = dragMod,
                     )
                 }
             }
         }
     }
+}
+
+private fun resolveDragPayload(
+    snap: DirSnapshot,
+    curBytes: ByteArray,
+    selectedIds: Set<Long>,
+    row: Int,
+    item: DecodedRow,
+): Pair<List<Pair<String, ByteArray>>, List<Long>> {
+    val rows = if (selectedIds.contains(item.id)) {
+        (0 until snap.count).filter { selectedIds.contains(snap.id(it)) }
+    } else {
+        listOf(row)
+    }
+    val items = rows.map { r -> snap.displayName(r) to joinPath(curBytes, snap.rawNameBytes(r)) }
+    val sizes = rows.map { snap.size(it) }
+    return items to sizes
 }
 
 private fun kindOf(snap: DirSnapshot, row: Int): Int = if ((snap.entryFlags(row) and EntryFlag.IS_DIR) != 0) 0 else 1

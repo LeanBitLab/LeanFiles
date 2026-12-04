@@ -70,6 +70,7 @@ fun DirectoryRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     mode: ViewMode = ViewMode.LIST,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalPaperInkColors.current
     val spec = when (mode) {
@@ -90,7 +91,7 @@ fun DirectoryRow(
         .then(if (isSelected) Modifier.background(selBg, SelectedRowShape) else Modifier)
         .then(if (isSelected && colors.isDark) Modifier.border(1.dp, selPal.border.copy(alpha = 0.75f), SelectedRowShape) else Modifier)
 
-    Column(modifier = rowMod) {
+    Column(modifier = modifier.then(rowMod)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -136,6 +137,7 @@ fun DirectoryTile(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     itemPath: String = "",
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalPaperInkColors.current
     val selPal = FileCategoryColors.uiAccentPalette(colors.isDark)
@@ -178,7 +180,7 @@ fun DirectoryTile(
     val nameStyle = (if (item.isDir) PaperInkType.bodyStrong else PaperInkType.body)
         .copy(color = textTint, textAlign = TextAlign.Center)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .padding(4.dp)
             .then(tileMod)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
