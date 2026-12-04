@@ -79,11 +79,12 @@ class DirScreenModel(
     )
 
     init {
-        val saved = uiPrefs?.getString(KEY_VIEW_MODE, null)
-        ViewMode.entries.firstOrNull { it.name == saved }?.let { _state.value = _state.value.copy(viewMode = it) }
-        transferController?.onQueueCompleted = {
-            scope.launch { reload() }
-        }
+        val savedView = ViewMode.entries.firstOrNull { it.name == uiPrefs?.getString(KEY_VIEW_MODE, null) } ?: _state.value.viewMode
+        val savedHidden = uiPrefs?.getBoolean(KEY_SHOW_HIDDEN, _state.value.showHidden) ?: _state.value.showHidden
+        val savedDirs = uiPrefs?.getBoolean(KEY_DIRS_FIRST, _state.value.dirsFirst) ?: _state.value.dirsFirst
+        val savedSort = uiPrefs?.getInt(KEY_SORT_FIELD, _state.value.sortField) ?: _state.value.sortField
+        _state.value = _state.value.copy(viewMode = savedView, showHidden = savedHidden, dirsFirst = savedDirs, sortField = savedSort)
+        transferController?.onQueueCompleted = { scope.launch { reload() } }
     }
 
     fun cycleViewMode() = setViewMode(ViewMode.entries[(_state.value.viewMode.ordinal + 1) % ViewMode.entries.size])
@@ -158,9 +159,11 @@ class DirScreenModel(
     /** F5 (copy) / F6 (move) to the other pane; false when not in dual mode or nothing is selected. */
     fun transferToOtherPane(isCut: Boolean): Boolean = dualPane.transferSelected(isCut, currentPathBytes, ::reload)
 
-    fun toggleHidden() = sortFilterController.toggleHidden()
+    fun toggleHidden() { sortFilterController.toggleHidden(); uiPrefs?.edit()?.putBoolean(KEY_SHOW_HIDDEN, _state.value.showHidden)?.apply() }
+    fun toggleDirsFirst() { sortFilterController.toggleDirsFirst(); uiPrefs?.edit()?.putBoolean(KEY_DIRS_FIRST, _state.value.dirsFirst)?.apply() }
     fun cycleSort() = sortFilterController.cycleSort()
-    fun setSort(field: Int, desc: Boolean) = sortFilterController.setSort(field, desc)
+    fun setSort(field: Int, desc: Boolean) { sortFilterController.setSort(field, desc); uiPrefs?.edit()?.putInt(KEY_SORT_FIELD, field)?.apply() }
+    fun clearThumbnailCache() { org.leanbitlab.files2.data.repo.ThumbnailCache.clear(); showTransientNotice("Thumbnail cache cleared") }
 
     private fun loadPath(pathBytes: ByteArray, recordHistory: Boolean = true) {
         val prevDisplay = _state.value.currentPathDisplay
@@ -177,6 +180,7 @@ class DirScreenModel(
         val sortField = savedPrefs?.sortField ?: if (isRecent) SortSpec.FIELD_MTIME else _state.value.sortField
         val sortDesc = savedPrefs?.sortDesc ?: if (isRecent) true else _state.value.sortDesc
         val showHidden = savedPrefs?.showHidden ?: _state.value.showHidden
+        val dirsFirst = savedPrefs?.dirsFirst ?: _state.value.dirsFirst
 
         val isSaf = display.startsWith("saf:") || display.startsWith("content://")
         val mode = when {
@@ -199,7 +203,7 @@ class DirScreenModel(
         _state.value = _state.value.copy(
             currentPathDisplay = display, breadcrumbs = crumbs, selectedIds = emptySet(),
             storageMode = mode, isLoading = true, sortField = sortField, sortDesc = sortDesc,
-            showHidden = showHidden, errorCode = null, errorMessage = null,
+            showHidden = showHidden, dirsFirst = dirsFirst, errorCode = null, errorMessage = null,
         )
         val parentId = pathBytes.contentHashCode().toLong()
         val sortMode = sortFilterController.currentSortMode()
@@ -288,5 +292,8 @@ class DirScreenModel(
     private companion object {
         const val KEY_VIEW_MODE = "view_mode"
         const val KEY_THEME_CHOICE = "theme_choice"
+        const val KEY_SHOW_HIDDEN = "default_show_hidden"
+        const val KEY_DIRS_FIRST = "default_dirs_first"
+        const val KEY_SORT_FIELD = "default_sort_field"
     }
 }

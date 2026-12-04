@@ -37,6 +37,15 @@ class SortFilterController(
         if (snap != null && !nextShow && !cur.isVirtual) applyInPlaceSort(snap) else reloadPath()
     }
 
+    fun toggleDirsFirst() {
+        val cur = stateFlow.value
+        val next = !cur.dirsFirst
+        stateFlow.value = cur.copy(dirsFirst = next)
+        persistCurrentPrefs()
+        val snap = cur.snapshot
+        if (snap != null && !cur.isVirtual) applyInPlaceSort(snap) else reloadPath()
+    }
+
     fun cycleSort() {
         val cur = stateFlow.value
         val (nextField, nextDesc) = when {

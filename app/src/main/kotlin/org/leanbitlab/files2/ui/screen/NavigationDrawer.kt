@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,6 +41,7 @@ import org.leanbitlab.files2.data.model.StorageVolume
 import org.leanbitlab.files2.data.model.TabItem
 import org.leanbitlab.files2.ui.icons.BookmarkIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
+import org.leanbitlab.files2.ui.icons.FolderIcon
 import org.leanbitlab.files2.ui.icons.PlusIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
 import org.leanbitlab.files2.ui.icons.SettingsIcon
@@ -102,19 +104,35 @@ fun NavigationDrawer(
                 .safeDrawingPadding()
                 .verticalScroll(scrollState),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-            ) {
-                BasicText("LeanFiles", style = PaperInkType.title.copy(color = colors.ink))
-                Spacer(modifier = Modifier.height(2.dp))
-                BasicText("by LeanBitLab", style = PaperInkType.meta.copy(color = colors.inkMuted))
-            }
-            DrawerHairlineDivider()
+            val brandPal = FileCategoryColors.paletteFor(FileCategory.CODE, colors.isDark)
             val homePal = FileCategoryColors.uiAccentPalette(colors.isDark)
             val volPal = FileCategoryColors.paletteFor(FileCategory.IMAGES, colors.isDark)
             val bmPal = FileCategoryColors.folderPalette(colors.isDark)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(brandPal.bg)
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(PaperInkShapes.chip)
+                        .background(bmPal.bg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    FolderIcon(tint = bmPal.text, fill = bmPal.bg, size = 20.dp)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    BasicText("LeanFiles", style = PaperInkType.title.copy(color = brandPal.text))
+                    BasicText("by LeanBitLab", style = PaperInkType.meta.copy(color = brandPal.text.copy(alpha = 0.78f)))
+                }
+            }
+            DrawerHairlineDivider()
             DrawerSectionHeader("STORAGE VOLUMES")
             DrawerItemRow(
                 label = "Home",
@@ -151,36 +169,6 @@ fun NavigationDrawer(
                     badgeColor = bmPal.bg,
                     leading = { BookmarkIcon(tint = bmPal.text, size = 16.dp) },
                     onClick = { onNavigateToPath(bm.path); onClose() },
-                )
-            }
-            DrawerHairlineDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText("OPEN TABS (${tabs.size})", style = PaperInkType.label.copy(color = colors.inkMuted))
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(PaperInkShapes.pill)
-                        .background(colors.surfaceRaised)
-                        .clickable { onNewTab(); onClose() }
-                        .semantics { contentDescription = "New tab" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    PlusIcon(tint = colors.ink, size = 14.dp)
-                }
-            }
-            tabs.forEach { tab ->
-                DrawerTabRow(
-                    tab = tab,
-                    isActive = tab.tabIndex == activeTabIndex,
-                    canClose = tabs.size > 1,
-                    onClick = { onSelectTab(tab.tabIndex); onClose() },
-                    onCloseTab = { onCloseTab(tab.tabIndex) },
                 )
             }
             DrawerHairlineDivider()
@@ -233,6 +221,36 @@ fun NavigationDrawer(
                         onClick = { onOpenSettings(); onClose() },
                     ) { SettingsIcon(tint = settingsPal.text, size = 18.dp) }
                 }
+            }
+            DrawerHairlineDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText("OPEN TABS (${tabs.size})", style = PaperInkType.label.copy(color = colors.inkMuted))
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(PaperInkShapes.pill)
+                        .background(colors.surfaceRaised)
+                        .clickable { onNewTab(); onClose() }
+                        .semantics { contentDescription = "New tab" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PlusIcon(tint = colors.ink, size = 14.dp)
+                }
+            }
+            tabs.forEach { tab ->
+                DrawerTabRow(
+                    tab = tab,
+                    isActive = tab.tabIndex == activeTabIndex,
+                    canClose = tabs.size > 1,
+                    onClick = { onSelectTab(tab.tabIndex); onClose() },
+                    onCloseTab = { onCloseTab(tab.tabIndex) },
+                )
             }
             Spacer(modifier = Modifier.height(16.dp))
         }

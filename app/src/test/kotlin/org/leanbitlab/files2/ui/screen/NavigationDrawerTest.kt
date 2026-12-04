@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.screen
 
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -24,7 +25,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w360dp-h1200dp-xhdpi")
 class NavigationDrawerTest {
 
     @get:Rule
@@ -200,6 +201,14 @@ class NavigationDrawerTest {
         renderDrawer(onClose = { drawerClosed = true })
         composeTestRule.onNodeWithContentDescription("Dismiss drawer").performClick()
         assertTrue(drawerClosed)
+    }
+
+    @Test
+    fun toolsAndSettingsSectionAppearsAboveOpenTabs() {
+        renderDrawer()
+        val toolsTop = composeTestRule.onNodeWithText("TOOLS & SETTINGS").getBoundsInRoot().top
+        val tabsTop = composeTestRule.onNodeWithText("OPEN TABS (2)").getBoundsInRoot().top
+        assertTrue("TOOLS & SETTINGS ($toolsTop) must appear above OPEN TABS ($tabsTop)", toolsTop < tabsTop)
     }
 
     private fun renderDrawer(

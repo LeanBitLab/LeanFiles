@@ -15,6 +15,7 @@ import org.leanbitlab.files2.ui.dialogs.BatchRenameDialog
 import org.leanbitlab.files2.ui.dialogs.ConflictDialog
 import org.leanbitlab.files2.ui.dialogs.CrossVolumeDeleteDialog
 import org.leanbitlab.files2.ui.dialogs.DeleteConfirmDialog
+import org.leanbitlab.files2.ui.dialogs.GeneralSettingsState
 import org.leanbitlab.files2.ui.dialogs.GrepDialog
 import org.leanbitlab.files2.ui.dialogs.ImageViewerDialog
 import org.leanbitlab.files2.ui.dialogs.NewFolderDialog
@@ -200,6 +201,17 @@ fun DirectoryDialogHost(
                 themeChoice = themeChoice,
                 onThemeSelect = model::setThemeChoice,
                 onDismiss = dialogs::dismissDialog,
+                generalSettings = GeneralSettingsState(
+                    viewMode = state.viewMode,
+                    sortField = state.sortField,
+                    showHidden = state.showHidden,
+                    dirsFirst = state.dirsFirst,
+                ),
+                onSelectViewMode = model::setViewMode,
+                onSelectSortField = { field -> model.setSort(field, state.sortDesc) },
+                onToggleShowHidden = model::toggleHidden,
+                onToggleDirsFirst = model::toggleDirsFirst,
+                onClearThumbnailCache = model::clearThumbnailCache,
             )
         }
         null -> {}
