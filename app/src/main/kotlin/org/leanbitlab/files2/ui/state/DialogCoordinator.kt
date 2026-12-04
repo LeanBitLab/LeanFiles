@@ -27,6 +27,19 @@ class DialogCoordinator(
     private val onShowFolder: (String) -> Unit = {},
     private val resolveVirtualPath: (Long) -> String? = { null },
 ) {
+    private var previewTempFile: File? = null
+
+    /** Registers a temporary extracted archive entry so dismissing the active viewer deletes it. */
+    fun trackPreviewFile(file: File) {
+        if (previewTempFile != file) previewTempFile?.parentFile?.deleteRecursively()
+        previewTempFile = file
+    }
+
+    private fun clearPreviewTempFile() {
+        previewTempFile?.parentFile?.deleteRecursively()
+        previewTempFile = null
+    }
+
     fun showNewFolderDialog() = fileMutationsController.showNewFolderDialog()
     fun showRenameDialog() = fileMutationsController.showRenameDialog()
     fun showDeleteDialog() = fileMutationsController.showDeleteDialog()
@@ -43,6 +56,7 @@ class DialogCoordinator(
         analyzerController.close()
         grepController.close()
         fileMutationsController.dismissDialog()
+        clearPreviewTempFile()
     }
 
     fun showVideoViewerDialog(path: String, displayName: String? = null) {
@@ -268,5 +282,6 @@ class DialogCoordinator(
         textViewerController.close()
         analyzerController.close()
         grepController.close()
+        clearPreviewTempFile()
     }
 }

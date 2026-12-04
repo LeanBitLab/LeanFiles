@@ -79,6 +79,36 @@ pub fn dispatchArchiveExtract(
     };
 }
 
+pub fn dispatchArchiveExtractEntry(
+    payload: []const u8,
+    cancel_flag: ?*const std.atomic.Value(bool),
+) platform.CoreError!u64 {
+    if (payload.len < 16) return error.ERR_INVALID_ARG;
+    const a_len = std.mem.readInt(u32, payload[4..8], .little);
+    if (payload.len < 8 + a_len + 4) return error.ERR_INVALID_ARG;
+    const archive_path = payload[8 .. 8 + a_len];
+    const e_len = std.mem.readInt(u32, payload[8 + a_len ..][0..4], .little);
+    const e_off = 12 + a_len;
+    if (payload.len < e_off + e_len + 4) return error.ERR_INVALID_ARG;
+    const entry_path = payload[e_off .. e_off + e_len];
+    const d_len = std.mem.readInt(u32, payload[e_off + e_len ..][0..4], .little);
+    const d_off = e_off + e_len + 4;
+    if (payload.len < d_off + d_len) return error.ERR_INVALID_ARG;
+    const dest_file = payload[d_off .. d_off + d_len];
+
+    const fmt = detectFormat(archive_path);
+    const fd = try platform.openRead(archive_path);
+    defer platform.sys.close(fd);
+
+    return switch (fmt) {
+        .zip => zip_mod.extractZipEntry(fd, entry_path, dest_file, cancel_flag),
+        .tar => tar_mod.extractTarEntry(fd, entry_path, dest_file, false, false, cancel_flag),
+        .tar_gz => tar_mod.extractTarEntry(fd, entry_path, dest_file, true, false, cancel_flag),
+        .tar_xz => tar_mod.extractTarEntry(fd, entry_path, dest_file, false, true, cancel_flag),
+        .unknown => error.ERR_UNSUPPORTED,
+    };
+}
+
 pub fn dispatchArchiveCreate(
     payload: []const u8,
     cancel_flag: ?*const std.atomic.Value(bool),
@@ -173,4 +203,51 @@ test "oracle_archive_zip_and_tar_roundtrip" {
     var tgz_read_buf: [64]u8 = undefined;
     const tgz_content = try tmp.dir.readFile(std.testing.io, "ext_tgz/file1.txt", &tgz_read_buf);
     try std.testing.expectEqualStrings("hello leanfiles2 archive world", tgz_content);
+}
+
+test "oracle_archive_single_entry_extract" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+
+    var base_buf: [std.posix.PATH_MAX]u8 = undefined;
+    const base_path = base_buf[0..try tmp.dir.realPathFile(std.testing.io, ".", &base_buf)];
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "alpha.txt", .data = "alpha payload" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "beta.txt", .data = "beta single entry content" });
+
+    var f1_buf: [std.posix.PATH_MAX]u8 = undefined;
+    var f2_buf: [std.posix.PATH_MAX]u8 = undefined;
+    const f1_path = try std.fmt.bufPrint(&f1_buf, "{s}/alpha.txt", .{base_path});
+    const f2_path = try std.fmt.bufPrint(&f2_buf, "{s}/beta.txt", .{base_path});
+
+    var zip_buf: [std.posix.PATH_MAX]u8 = undefined;
+    const zip_path = try std.fmt.bufPrint(&zip_buf, "{s}/multi.zip", .{base_path});
+    const items = [_][]const u8{ f1_path, f2_path };
+    _ = try zip_mod.createZip(&items, zip_path, 6, null, null);
+
+    var out_buf: [std.posix.PATH_MAX]u8 = undefined;
+    const out_path = try std.fmt.bufPrint(&out_buf, "{s}/preview/beta.txt", .{base_path});
+    const zfd = try platform.openRead(zip_path);
+    defer platform.sys.close(zfd);
+    const written = try zip_mod.extractZipEntry(zfd, "beta.txt", out_path, null);
+    try std.testing.expectEqual(@as(u64, 25), written);
+
+    var read_buf: [64]u8 = undefined;
+    const got = try tmp.dir.readFile(std.testing.io, "preview/beta.txt", &read_buf);
+    try std.testing.expectEqualStrings("beta single entry content", got);
+    try std.testing.expectError(error.FileNotFound, tmp.dir.openFile(std.testing.io, "preview/alpha.txt", .{}));
+    try std.testing.expectError(error.ERR_NOENT, zip_mod.extractZipEntry(zfd, "missing.txt", out_path, null));
+    try std.testing.expectError(error.ERR_ZIP_SLIP, zip_mod.extractZipEntry(zfd, "../evil.txt", out_path, null));
+
+    var tgz_buf: [std.posix.PATH_MAX]u8 = undefined;
+    const tgz_path = try std.fmt.bufPrint(&tgz_buf, "{s}/multi.tar.gz", .{base_path});
+    _ = try tar_mod.createTar(&items, tgz_path, true, 6, null, null);
+    var tgz_out_buf: [std.posix.PATH_MAX]u8 = undefined;
+    const tgz_out = try std.fmt.bufPrint(&tgz_out_buf, "{s}/preview/tgz_alpha.txt", .{base_path});
+    const tfd = try platform.openRead(tgz_path);
+    defer platform.sys.close(tfd);
+    const t_written = try tar_mod.extractTarEntry(tfd, "alpha.txt", tgz_out, true, false, null);
+    try std.testing.expectEqual(@as(u64, 13), t_written);
+    const t_got = try tmp.dir.readFile(std.testing.io, "preview/tgz_alpha.txt", &read_buf);
+    try std.testing.expectEqualStrings("alpha payload", t_got);
 }

@@ -141,7 +141,10 @@ private fun openRow(model: DirScreenModel, state: DirUiState, context: Context, 
     when {
         state.selectedIds.isNotEmpty() -> model.toggleSelect(item.id)
         item.isDir -> model.openDirectory(row)
-        state.isArchive || state.isTrash -> model.toggleSelect(item.id)
+        state.isArchive -> model.openArchiveEntry(item.name) { tempFile ->
+            openResolvedFile(model, context, tempFile.absolutePath, tempFile.name, previewFile = tempFile)
+        }
+        state.isTrash -> model.toggleSelect(item.id)
         else -> {
             val cur = state.currentPathDisplay
             val path = if (state.isHomeCategory) {
@@ -151,19 +154,48 @@ private fun openRow(model: DirScreenModel, state: DirUiState, context: Context, 
             } else {
                 "$cur/${item.name}"
             }
-            when {
-                ArchiveFormat.fromPath(item.name) != null -> model.openArchiveTab(path)
-                ImageFormats.isImageFilename(item.name) -> model.dialogCoordinator.showImageViewerDialog(path)
-                VideoFormats.isVideoFilename(item.name) -> model.dialogCoordinator.showVideoViewerDialog(path)
-                AudioFormats.isAudioFilename(item.name) -> model.dialogCoordinator.showAudioPlayerDialog(path)
-                PdfFormats.isPdfFilename(item.name) -> model.dialogCoordinator.showPdfViewerDialog(path)
-                HtmlFormats.isDocumentFilename(item.name) -> model.dialogCoordinator.showHtmlViewerDialog(path)
-                TextFormats.isTextFilename(item.name) -> model.dialogCoordinator.showTextViewerDialog(path)
-                else -> {
-                    if (!ExternalOpener.open(context, path)) {
-                        model.showTransientNotice("No app can open this file")
-                    }
-                }
+            openResolvedFile(model, context, path, item.name)
+        }
+    }
+}
+
+private fun openResolvedFile(
+    model: DirScreenModel,
+    context: Context,
+    path: String,
+    fileName: String,
+    previewFile: java.io.File? = null,
+) {
+    when {
+        ArchiveFormat.fromPath(fileName) != null -> model.openArchiveTab(path)
+        ImageFormats.isImageFilename(fileName) -> {
+            previewFile?.let(model.dialogCoordinator::trackPreviewFile)
+            model.dialogCoordinator.showImageViewerDialog(path)
+        }
+        VideoFormats.isVideoFilename(fileName) -> {
+            previewFile?.let(model.dialogCoordinator::trackPreviewFile)
+            model.dialogCoordinator.showVideoViewerDialog(path)
+        }
+        AudioFormats.isAudioFilename(fileName) -> {
+            previewFile?.let(model.dialogCoordinator::trackPreviewFile)
+            model.dialogCoordinator.showAudioPlayerDialog(path)
+        }
+        PdfFormats.isPdfFilename(fileName) -> {
+            previewFile?.let(model.dialogCoordinator::trackPreviewFile)
+            model.dialogCoordinator.showPdfViewerDialog(path)
+        }
+        HtmlFormats.isDocumentFilename(fileName) -> {
+            previewFile?.let(model.dialogCoordinator::trackPreviewFile)
+            model.dialogCoordinator.showHtmlViewerDialog(path)
+        }
+        TextFormats.isTextFilename(fileName) -> {
+            previewFile?.let(model.dialogCoordinator::trackPreviewFile)
+            model.dialogCoordinator.showTextViewerDialog(path)
+        }
+        else -> {
+            if (!ExternalOpener.open(context, path)) {
+                previewFile?.parentFile?.deleteRecursively()
+                model.showTransientNotice("No app can open this file")
             }
         }
     }

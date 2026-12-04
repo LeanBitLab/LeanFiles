@@ -135,12 +135,18 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
     }
 
     override suspend fun archiveExtract(
-        archiveBytes: ByteArray,
-        destDirBytes: ByteArray,
+        archiveBytes: ByteArray, destDirBytes: ByteArray,
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)?,
     ): Pair<Int, Long> = submitWithProgress(OpCode.ARCHIVE_EXTRACT, {
         it.putInt(0); it.putInt(archiveBytes.size); it.put(archiveBytes); it.putInt(destDirBytes.size); it.put(destDirBytes)
     }, onProgress)
+
+    override suspend fun archiveExtractEntry(
+        archiveBytes: ByteArray, entryPathBytes: ByteArray, destFileBytes: ByteArray,
+    ): Pair<Int, Long> = submitWithProgress(OpCode.ARCHIVE_EXTRACT_ENTRY, { b ->
+        b.putInt(0); b.putInt(archiveBytes.size); b.put(archiveBytes)
+        b.putInt(entryPathBytes.size); b.put(entryPathBytes); b.putInt(destFileBytes.size); b.put(destFileBytes)
+    }, null)
 
     override suspend fun archiveCreate(
         format: Int,

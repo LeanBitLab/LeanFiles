@@ -178,6 +178,15 @@
       "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_NOSPC", "ERR_SYMLINK_LOOP", "ERR_IO"],
       "invariants": ["FS-001", "BR-001", "HTML-001", "DOCX-001"],
       "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.archive_extract_entry",
+      "opcode": 19,
+      "args": "u32 flags, bytes archive_path, bytes entry_path, bytes dest_file",
+      "result": "u64 bytes_written",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_NOSPC", "ERR_CANCELLED", "ERR_IO", "ERR_ZIP_SLIP", "ERR_UNSUPPORTED"],
+      "invariants": ["SEC-001", "ARC-001"],
+      "cancel_ms_max": 50
     }
   ]
 }

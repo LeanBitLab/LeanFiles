@@ -166,6 +166,45 @@ class ArchiveRepository(
         }
     }
 
+    suspend fun extractEntryToTemp(archivePath: String, entryPath: String): Result<File> {
+        val previewDir = File(File(context.cacheDir, PREVIEW_DIR), UUID.randomUUID().toString()).apply { mkdirs() }
+        val safeName = entryPath.substringAfterLast('/').substringAfterLast('\\').ifEmpty { "entry.bin" }
+        val destFile = File(previewDir, safeName)
+        if (!isSafPath(archivePath)) {
+            val (status, _) = fileBridge.archiveExtractEntry(
+                archivePath.encodeToByteArray(),
+                entryPath.encodeToByteArray(),
+                destFile.absolutePath.encodeToByteArray(),
+            )
+            if (status == Errors.OK && destFile.isFile) return Result.success(destFile)
+            previewDir.deleteRecursively()
+            return Result.failure(archiveError(status, "Entry preview failed"))
+        }
+        val stagingDir = createStagingDir()
+        return try {
+            val staged = stageSafInput(archivePath, stagingDir) ?: run {
+                previewDir.deleteRecursively()
+                return Result.failure(archiveError(Errors.ERR_NOSPC, "Insufficient space for SAF staging"))
+            }
+            val (status, _) = fileBridge.archiveExtractEntry(
+                staged.absolutePath.encodeToByteArray(),
+                entryPath.encodeToByteArray(),
+                destFile.absolutePath.encodeToByteArray(),
+            )
+            if (status == Errors.OK && destFile.isFile) Result.success(destFile)
+            else {
+                previewDir.deleteRecursively()
+                Result.failure(archiveError(status, "Entry preview failed"))
+            }
+        } finally {
+            stagingDir.deleteRecursively()
+        }
+    }
+
+    fun clearPreviewCache() {
+        File(context.cacheDir, PREVIEW_DIR).deleteRecursively()
+    }
+
     private fun isSafPath(path: String): Boolean =
         path.startsWith("saf:") || path.startsWith("content://")
 
@@ -253,6 +292,10 @@ class ArchiveRepository(
 
     private fun archiveError(code: Int, message: String): Exception =
         ArchiveOperationException(code, "$message: ${Errors.nameOf(code)} ($code)")
+
+    private companion object {
+        const val PREVIEW_DIR = "archive_preview"
+    }
 }
 
 class ArchiveOperationException(val code: Int, message: String) : Exception(message)

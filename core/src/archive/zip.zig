@@ -97,47 +97,9 @@ pub fn extractZip(
             ensureDir(full_path);
         } else {
             if (std.fs.path.dirname(full_path)) |parent_dir| ensureDir(parent_dir);
-
             const out_fd = try platform.createTruncate(full_path);
             defer platform.sys.close(out_fd);
-
-            const local_hdr_off = entry.file_offset;
-            file.seekTo(local_hdr_off) catch return error.ERR_IO;
-            const loc = file.interface.takeStruct(std.zip.LocalFileHeader, .little) catch return error.ERR_IO;
-            const data_offset = local_hdr_off + @sizeOf(std.zip.LocalFileHeader) + loc.filename_len + loc.extra_len;
-
-            file.seekTo(data_offset) catch return error.ERR_IO;
-            var lim_buf: [4096]u8 = undefined;
-            var lim = file.interface.limited(.limited64(entry.compressed_size), &lim_buf);
-
-            switch (entry.compression_method) {
-                .store => {
-                    var chunk: [65536]u8 = undefined;
-                    var rem = entry.uncompressed_size;
-                    while (rem > 0) {
-                        if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
-                        const to_read: usize = @intCast(@min(rem, chunk.len));
-                        const n = lim.interface.readSliceShort(chunk[0..to_read]) catch return error.ERR_IO;
-                        if (n == 0) break;
-                        platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
-                        rem -= n;
-                        report.add(n);
-                    }
-                },
-                .deflate => {
-                    var window: [std.compress.flate.max_window_len]u8 = undefined;
-                    var inflate = std.compress.flate.Decompress.init(&lim.interface, .raw, &window);
-                    var chunk: [65536]u8 = undefined;
-                    while (true) {
-                        if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
-                        const n = inflate.reader.readSliceShort(&chunk) catch return error.ERR_IO;
-                        if (n == 0) break;
-                        platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
-                        report.add(n);
-                    }
-                },
-                else => return error.ERR_UNSUPPORTED,
-            }
+            _ = try writeZipEntryToFd(&file, entry, out_fd, cancel_flag, &report);
             extracted_count += 1;
             report.fileDone();
         }
@@ -145,6 +107,94 @@ pub fn extractZip(
 
     report.finish();
     return extracted_count;
+}
+
+pub fn extractZipEntry(
+    fd: platform.sys.fd_t,
+    entry_path: []const u8,
+    dest_file: []const u8,
+    cancel_flag: ?*const std.atomic.Value(bool),
+) platform.CoreError!u64 {
+    const target = std.mem.trim(u8, entry_path, "/\\");
+    if (target.len == 0) return error.ERR_INVALID_ARG;
+    var resolved_buf: [std.posix.PATH_MAX]u8 = undefined;
+    _ = try security.validateAndResolvePath("/p", target, &resolved_buf);
+
+    var read_buf: [4096]u8 = undefined;
+    var file = try platform.fileReader(fd, &read_buf);
+    var iter = std.zip.Iterator.init(&file) catch return error.ERR_INVALID_ARG;
+    var name_buf: [std.posix.PATH_MAX]u8 = undefined;
+
+    while (iter.next() catch return error.ERR_INVALID_ARG) |entry| {
+        if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
+        if (entry.filename_len > name_buf.len) continue;
+        const name = name_buf[0..entry.filename_len];
+        file.seekTo(entry.header_zip_offset + @sizeOf(std.zip.CentralDirectoryFileHeader)) catch return error.ERR_IO;
+        file.interface.readSliceAll(name) catch return error.ERR_IO;
+
+        const norm = std.mem.trim(u8, name, "/\\");
+        if (!std.mem.eql(u8, norm, target)) continue;
+        const is_dir = name.len > 0 and (name[name.len - 1] == '/' or name[name.len - 1] == '\\');
+        if (is_dir) return error.ERR_INVALID_ARG;
+        if (entry.flags.encrypted) return error.ERR_UNSUPPORTED;
+
+        if (std.fs.path.dirname(dest_file)) |parent_dir| ensureDir(parent_dir);
+        const out_fd = try platform.createTruncate(dest_file);
+        defer platform.sys.close(out_fd);
+        return try writeZipEntryToFd(&file, entry, out_fd, cancel_flag, null);
+    }
+    return error.ERR_NOENT;
+}
+
+fn writeZipEntryToFd(
+    file: anytype,
+    entry: anytype,
+    out_fd: platform.sys.fd_t,
+    cancel_flag: ?*const std.atomic.Value(bool),
+    report: ?*progress.Reporter,
+) platform.CoreError!u64 {
+    if (entry.flags.encrypted) return error.ERR_UNSUPPORTED;
+    const local_hdr_off = entry.file_offset;
+    file.seekTo(local_hdr_off) catch return error.ERR_IO;
+    const loc = file.interface.takeStruct(std.zip.LocalFileHeader, .little) catch return error.ERR_IO;
+    const data_offset = local_hdr_off + @sizeOf(std.zip.LocalFileHeader) + loc.filename_len + loc.extra_len;
+
+    file.seekTo(data_offset) catch return error.ERR_IO;
+    var lim_buf: [4096]u8 = undefined;
+    var lim = file.interface.limited(.limited64(entry.compressed_size), &lim_buf);
+    var written: u64 = 0;
+
+    switch (entry.compression_method) {
+        .store => {
+            var chunk: [65536]u8 = undefined;
+            var rem = entry.uncompressed_size;
+            while (rem > 0) {
+                if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
+                const to_read: usize = @intCast(@min(rem, chunk.len));
+                const n = lim.interface.readSliceShort(chunk[0..to_read]) catch return error.ERR_IO;
+                if (n == 0) break;
+                platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
+                rem -= n;
+                written += n;
+                if (report) |r| r.add(n);
+            }
+        },
+        .deflate => {
+            var window: [std.compress.flate.max_window_len]u8 = undefined;
+            var inflate = std.compress.flate.Decompress.init(&lim.interface, .raw, &window);
+            var chunk: [65536]u8 = undefined;
+            while (true) {
+                if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
+                const n = inflate.reader.readSliceShort(&chunk) catch return error.ERR_IO;
+                if (n == 0) break;
+                platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
+                written += n;
+                if (report) |r| r.add(n);
+            }
+        },
+        else => return error.ERR_UNSUPPORTED,
+    }
+    return written;
 }
 
 pub const createZip = @import("zip_write.zig").createZip;

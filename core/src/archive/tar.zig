@@ -145,20 +145,7 @@ fn extractTarGeneric(
             if (std.fs.path.dirname(full_path)) |parent_dir| ensureDir(parent_dir);
             const out_fd = try platform.createTruncate(full_path);
             defer platform.sys.close(out_fd);
-
-            var chunk: [65536]u8 = undefined;
-            var rem = entry.size;
-            while (rem > 0) {
-                if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
-                const to_read: usize = @intCast(@min(rem, chunk.len));
-                const n = reader.readSliceShort(chunk[0..to_read]) catch return error.ERR_IO;
-                if (n == 0) break;
-                // The iterator skips whatever the caller leaves unread.
-                iter.unread_file_bytes -= n;
-                platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
-                rem -= n;
-                report.add(n);
-            }
+            _ = try copyTarEntryToFd(reader, &iter, entry.size, out_fd, cancel_flag, &report);
             extracted_count += 1;
             report.fileDone();
         }
@@ -166,6 +153,77 @@ fn extractTarGeneric(
 
     report.finish();
     return extracted_count;
+}
+
+pub fn extractTarEntry(
+    fd: platform.sys.fd_t,
+    entry_path: []const u8,
+    dest_file: []const u8,
+    is_gzip: bool,
+    is_xz: bool,
+    cancel_flag: ?*const std.atomic.Value(bool),
+) platform.CoreError!u64 {
+    const target = std.mem.trim(u8, entry_path, "/\\");
+    if (target.len == 0) return error.ERR_INVALID_ARG;
+    var resolved_buf: [std.posix.PATH_MAX]u8 = undefined;
+    _ = try security.validateAndResolvePath("/p", target, &resolved_buf);
+
+    const ExtractOne = struct {
+        target: []const u8,
+        dest_file: []const u8,
+        cancel_flag: ?*const std.atomic.Value(bool),
+        fn run(self: @This(), reader: *std.Io.Reader) platform.CoreError!u64 {
+            return extractTarEntryGeneric(reader, self.target, self.dest_file, self.cancel_flag);
+        }
+    };
+    return withTarReader(fd, is_gzip, is_xz, ExtractOne{ .target = target, .dest_file = dest_file, .cancel_flag = cancel_flag });
+}
+
+fn extractTarEntryGeneric(
+    reader: *std.Io.Reader,
+    target: []const u8,
+    dest_file: []const u8,
+    cancel_flag: ?*const std.atomic.Value(bool),
+) platform.CoreError!u64 {
+    var name_buf: [std.posix.PATH_MAX]u8 = undefined;
+    var link_buf: [std.posix.PATH_MAX]u8 = undefined;
+    var iter = std.tar.Iterator.init(reader, .{ .file_name_buffer = &name_buf, .link_name_buffer = &link_buf });
+    while (iter.next() catch return error.ERR_INVALID_ARG) |entry| {
+        if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
+        const norm = std.mem.trim(u8, entry.name, "/\\");
+        if (!std.mem.eql(u8, norm, target)) continue;
+        if (entry.kind != .file) return error.ERR_INVALID_ARG;
+        if (std.fs.path.dirname(dest_file)) |parent_dir| ensureDir(parent_dir);
+        const out_fd = try platform.createTruncate(dest_file);
+        defer platform.sys.close(out_fd);
+        return try copyTarEntryToFd(reader, &iter, entry.size, out_fd, cancel_flag, null);
+    }
+    return error.ERR_NOENT;
+}
+
+fn copyTarEntryToFd(
+    reader: *std.Io.Reader,
+    iter: anytype,
+    size: u64,
+    out_fd: platform.sys.fd_t,
+    cancel_flag: ?*const std.atomic.Value(bool),
+    report: ?*progress.Reporter,
+) platform.CoreError!u64 {
+    var chunk: [65536]u8 = undefined;
+    var rem = size;
+    var written: u64 = 0;
+    while (rem > 0) {
+        if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
+        const to_read: usize = @intCast(@min(rem, chunk.len));
+        const n = reader.readSliceShort(chunk[0..to_read]) catch return error.ERR_IO;
+        if (n == 0) break;
+        iter.unread_file_bytes -= n;
+        platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
+        rem -= n;
+        written += n;
+        if (report) |r| r.add(n);
+    }
+    return written;
 }
 
 pub fn createTar(

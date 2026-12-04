@@ -24,6 +24,11 @@ interface FileBridge : AutoCloseable {
         destDirBytes: ByteArray,
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)? = null,
     ): Pair<Int, Long>
+    suspend fun archiveExtractEntry(
+        archiveBytes: ByteArray,
+        entryPathBytes: ByteArray,
+        destFileBytes: ByteArray,
+    ): Pair<Int, Long>
     suspend fun archiveCreate(
         format: Int,
         level: Int,

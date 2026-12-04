@@ -1,4 +1,4 @@
-# @generated spec-hash:544047c23ab18b906f6db203c5340093f02c591edc2cb13e38793e4a093fe6b0 DO NOT EDIT
+# @generated spec-hash:a9715019f43cafd4e12bab82bbefd8db71a9e9ef07dc537561439f3705e18a1e DO NOT EDIT
 # ProGuard / R8 keep rules derived from spec/jni.json
 
 -keepattributes *Annotation*

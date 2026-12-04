@@ -75,6 +75,11 @@ class TransferControllerTest {
             destDirBytes: ByteArray,
             onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
         ): Pair<Int, Long> = 0 to 0L
+        override suspend fun archiveExtractEntry(
+            archiveBytes: ByteArray,
+            entryPathBytes: ByteArray,
+            destFileBytes: ByteArray,
+        ): Pair<Int, Long> = 0 to 0L
         override suspend fun archiveCreate(
             format: Int,
             level: Int,

@@ -68,4 +68,14 @@ object ArchiveVirtualTree {
         val sortedFiles = files.values.sortedBy { it.name.lowercase() }
         return sortedDirs + sortedFiles
     }
+
+    /** Parses an archive virtual display path (`zip:...` or `archive:...`) + item name into `(archivePath, entryPath)`. */
+    fun resolveArchiveAndEntry(displayPath: String, itemName: String): Pair<String, String> {
+        val raw = displayPath.removePrefix("zip:").removePrefix("archive:")
+        val archiveFilePath = raw.substringBefore('!')
+        val innerDir = if (raw.contains('!')) raw.substringAfter('!').trim('/') else ""
+        val cleanName = itemName.trim('/')
+        val entryPath = if (innerDir.isEmpty()) cleanName else "$innerDir/$cleanName"
+        return archiveFilePath to entryPath
+    }
 }

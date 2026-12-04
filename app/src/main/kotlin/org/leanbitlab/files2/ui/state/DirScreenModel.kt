@@ -262,6 +262,11 @@ class DirScreenModel(
         if (archive.startsWith("/")) navigateToPath(archive.substringBeforeLast('/').ifEmpty { "/" })
     }
     fun extractCurrentArchive() = dialogCoordinator.extractArchive(_state.value.currentPathDisplay)
+    fun openArchiveEntry(itemName: String, onOpen: (File) -> Unit) {
+        val repo = archiveRepo ?: return
+        val (arc, entry) = org.leanbitlab.files2.vfs.ArchiveVirtualTree.resolveArchiveAndEntry(_state.value.currentPathDisplay, itemName)
+        scope.launch { repo.extractEntryToTemp(arc, entry).onSuccess(onOpen).onFailure { showTransientNotice(it.message ?: "Failed to open archive entry") } }
+    }
 
     fun rowFor(row: Int, snap: DirSnapshot): DecodedRow {
         val id = snap.id(row)
@@ -279,19 +284,14 @@ class DirScreenModel(
     }
     fun dismissTransientNotice() { noticeJob?.cancel(); _state.value = _state.value.copy(transientNotice = null) }
 
-    private val _themeChoice = MutableStateFlow(
-        uiPrefs?.getString(KEY_THEME_CHOICE, null)?.let { name -> runCatching { ThemeChoice.valueOf(name) }.getOrNull() } ?: ThemeChoice.SYSTEM
-    )
+    private val _themeChoice = MutableStateFlow(uiPrefs?.getString(KEY_THEME_CHOICE, null)?.let { name -> runCatching { ThemeChoice.valueOf(name) }.getOrNull() } ?: ThemeChoice.SYSTEM)
     val themeChoice: StateFlow<ThemeChoice> = _themeChoice.asStateFlow()
 
     fun setThemeChoice(choice: ThemeChoice) { _themeChoice.value = choice; uiPrefs?.edit()?.putString(KEY_THEME_CHOICE, choice.name)?.apply() }
-    override fun close() { rowCache.evictAll(); transferController?.close(); dialogCoordinator.close(); scope.cancel() }
+    override fun close() { rowCache.evictAll(); transferController?.close(); dialogCoordinator.close(); archiveRepo?.clearPreviewCache(); scope.cancel() }
 
     private companion object {
-        const val KEY_VIEW_MODE = "view_mode"
-        const val KEY_THEME_CHOICE = "theme_choice"
-        const val KEY_SHOW_HIDDEN = "default_show_hidden"
-        const val KEY_DIRS_FIRST = "default_dirs_first"
-        const val KEY_SORT_FIELD = "default_sort_field"
+        const val KEY_VIEW_MODE = "view_mode"; const val KEY_THEME_CHOICE = "theme_choice"
+        const val KEY_SHOW_HIDDEN = "default_show_hidden"; const val KEY_DIRS_FIRST = "default_dirs_first"; const val KEY_SORT_FIELD = "default_sort_field"
     }
 }

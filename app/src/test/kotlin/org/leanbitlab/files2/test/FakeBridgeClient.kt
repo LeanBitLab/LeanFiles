@@ -29,6 +29,11 @@ open class FakeBridgeClient : FileBridge {
         destDirBytes: ByteArray,
         onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
     ): Pair<Int, Long> = Errors.OK to 0L
+    open override suspend fun archiveExtractEntry(
+        archiveBytes: ByteArray,
+        entryPathBytes: ByteArray,
+        destFileBytes: ByteArray,
+    ): Pair<Int, Long> = Errors.OK to 0L
     open override suspend fun archiveCreate(
         format: Int,
         level: Int,
