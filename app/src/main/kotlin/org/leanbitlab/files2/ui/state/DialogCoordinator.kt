@@ -25,6 +25,7 @@ class DialogCoordinator(
     private val childPathBytes: (ByteArray) -> ByteArray,
     private val onNotice: (String) -> Unit = {},
     private val onShowFolder: (String) -> Unit = {},
+    private val resolveVirtualPath: (Long) -> String? = { null },
 ) {
     fun showNewFolderDialog() = fileMutationsController.showNewFolderDialog()
     fun showRenameDialog() = fileMutationsController.showRenameDialog()
@@ -123,12 +124,21 @@ class DialogCoordinator(
 
     fun showImageViewerDialog(path: String, displayName: String? = null) {
         val isContent = path.startsWith("content://")
-        val cur = stateFlow.value.currentPathDisplay
+        val state = stateFlow.value
+        val cur = state.currentPathDisplay
         val isSaf = cur.startsWith("saf:")
-        val snap = stateFlow.value.snapshot
+        val snap = state.snapshot
         val parentDir = if (isContent) null else File(path).parentFile
         val items = if (isContent) {
             listOf(ImageFileItem(1L, displayName ?: path.substringAfterLast('/'), path, false))
+        } else if (state.isHomeCategory && snap != null) {
+            (0 until snap.count).mapNotNull { row ->
+                val id = snap.id(row)
+                val resolved = resolveVirtualPath(id) ?: return@mapNotNull null
+                ImageFileItem(id, snap.displayName(row), resolved, false)
+            }.ifEmpty {
+                listOf(ImageFileItem(1L, displayName ?: File(path).name, path, false))
+            }
         } else if (snap != null && !isSaf && parentDir != null && parentDir.absolutePath == File(cur).absolutePath) {
             (0 until snap.count).map { row ->
                 val name = snap.displayName(row)

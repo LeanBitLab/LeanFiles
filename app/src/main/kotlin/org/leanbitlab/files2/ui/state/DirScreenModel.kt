@@ -67,7 +67,7 @@ class DirScreenModel(
         propertiesController = propertiesController, archiveController = archiveController, imageViewerController = imageViewerController,
         videoPlayerController = videoPlayerController, audioPlayerController = audioPlayerController, pdfViewerController = pdfViewerController,
         textViewerController = textViewerController, htmlViewerController = htmlViewerController, analyzerController = analyzerController,
-        grepController = grepController, reloadCallback = ::reload, childPathBytes = ::childPathBytes, onNotice = ::showTransientNotice, onShowFolder = ::showArchiveFolder,
+        grepController = grepController, reloadCallback = ::reload, childPathBytes = ::childPathBytes, onNotice = ::showTransientNotice, onShowFolder = ::showArchiveFolder, resolveVirtualPath = homeRepository::resolvePath,
     )
 
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
