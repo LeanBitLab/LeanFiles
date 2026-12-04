@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -119,14 +118,14 @@ private fun TabStrip(
         item {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
                     .clip(PaperInkShapes.chip)
                     .background(colors.surfaceRaised)
                     .clickable(role = Role.Button, onClick = onNewTab)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
                     .semantics { contentDescription = "New tab" },
                 contentAlignment = Alignment.Center,
             ) {
-                PlusIcon(tint = colors.ink, size = 15.dp)
+                PlusIcon(tint = colors.ink, size = 14.dp)
             }
         }
     }

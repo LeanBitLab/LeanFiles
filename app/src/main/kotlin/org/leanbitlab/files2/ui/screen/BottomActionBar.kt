@@ -77,6 +77,19 @@ fun BottomActionBar(
         ) {
             SearchIcon(tint = it, size = 20.dp)
         }
+        SortMenuButton(
+            field = state.sortField,
+            desc = state.sortDesc,
+            contentColor = sortTint,
+            onSelect = onSetSort,
+        )
+        ViewModeMenuButton(
+            viewMode = state.viewMode,
+            showHidden = state.showHidden,
+            onToggleHidden = onToggleHidden,
+            contentColor = viewTint,
+            onSelect = onSetViewMode,
+        )
         when {
             state.isTrash -> {
                 IconAction(
@@ -107,19 +120,6 @@ fun BottomActionBar(
                 }
             }
         }
-        ViewModeMenuButton(
-            viewMode = state.viewMode,
-            showHidden = state.showHidden,
-            onToggleHidden = onToggleHidden,
-            contentColor = viewTint,
-            onSelect = onSetViewMode,
-        )
-        SortMenuButton(
-            field = state.sortField,
-            desc = state.sortDesc,
-            contentColor = sortTint,
-            onSelect = onSetSort,
-        )
         IconAction(label = "Close tab", enabled = canCloseTab, onClick = onCloseTab) {
             CloseIcon(tint = it, size = 18.dp)
         }

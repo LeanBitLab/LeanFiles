@@ -1,9 +1,12 @@
 package org.leanbitlab.files2.ui.screen
 
 import android.graphics.Bitmap
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +33,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -74,30 +78,25 @@ fun DirectoryRow(
         ViewMode.DENSE -> DENSE_SPEC
     }
     val selPal = FileCategoryColors.uiAccentPalette(colors.isDark)
-    val selBg = lerp(selPal.bg, selPal.border, if (colors.isDark) 0.28f else 0.24f)
-    val rowBg = if (isSelected) selBg else colors.bg
+    val selBg = lerp(selPal.bg, selPal.border, if (colors.isDark) 0.45f else 0.24f)
     val textTint = if (isSelected) selPal.text else colors.ink
-    val metaTint = if (isSelected) selPal.text.copy(alpha = 0.72f) else colors.inkMuted
+    val metaTint = if (isSelected) selPal.text.copy(alpha = 0.78f) else colors.inkMuted
     val nameStyle = (if (item.isDir) PaperInkType.bodyStrong else PaperInkType.body).copy(color = textTint)
-    val rowMod = if (isSelected) {
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 1.dp)
-            .clip(SelectedRowShape)
-            .background(rowBg, SelectedRowShape)
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .background(rowBg)
-    }
+    val rowMod = Modifier
+        .fillMaxWidth()
+        .background(colors.bg)
+        .padding(horizontal = 8.dp, vertical = 1.dp)
+        .clip(SelectedRowShape)
+        .then(if (isSelected) Modifier.background(selBg, SelectedRowShape) else Modifier)
+        .then(if (isSelected && colors.isDark) Modifier.border(1.dp, selPal.border.copy(alpha = 0.75f), SelectedRowShape) else Modifier)
 
     Column(modifier = rowMod) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = spec.minHeight)
+                .heightIn(min = spec.minHeight - 2.dp)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(horizontal = if (isSelected) 8.dp else 16.dp, vertical = spec.vPad)
+                .padding(horizontal = 8.dp, vertical = spec.vPad)
                 .alpha(if (item.isHidden && !isSelected) 0.65f else 1f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -146,7 +145,13 @@ fun DirectoryTile(
     // Covers the widest usual tile side, so wide and tall images stay sharp after cropping.
     val thumbPx = with(LocalDensity.current) { 96.dp.roundToPx() }
     val thumbKey = ThumbnailCache.key(itemPath, item.stamp, thumbPx)
-    var thumbnail by remember(thumbKey) { mutableStateOf(if (isMedia) ThumbnailCache.get(thumbKey) else null) }
+    val cachedThumb = remember(thumbKey) { if (isMedia) ThumbnailCache.get(thumbKey) else null }
+    var thumbnail by remember(thumbKey) { mutableStateOf(cachedThumb) }
+    val thumbAlpha by animateFloatAsState(
+        targetValue = if (thumbnail != null) 1f else 0f,
+        animationSpec = tween(durationMillis = if (cachedThumb != null) 0 else 180),
+        label = "thumbFade",
+    )
     val context = LocalContext.current
 
     if (isMedia && thumbnail == null) {
@@ -162,8 +167,10 @@ fun DirectoryTile(
     }
 
     val tileMod = if (isSelected) {
-        val selBg = lerp(selPal.bg, selPal.border, if (colors.isDark) 0.28f else 0.24f)
-        Modifier.background(selBg, PaperInkShapes.button)
+        val selBg = lerp(selPal.bg, selPal.border, if (colors.isDark) 0.45f else 0.24f)
+        Modifier
+            .background(selBg, PaperInkShapes.button)
+            .then(if (colors.isDark) Modifier.border(1.dp, selPal.border.copy(alpha = 0.8f), PaperInkShapes.button) else Modifier)
     } else {
         Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
     }
@@ -179,17 +186,16 @@ fun DirectoryTile(
     ) {
         // The icon layout always sets the tile height, so both tile kinds match at any font size.
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp)
+                .graphicsLayer { alpha = 1f - thumbAlpha },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (thumb == null) {
-                EntryIcon(item, isSelected, textTint, metaTint, TileIconSize)
-            } else {
-                Spacer(modifier = Modifier.height(TileIconSize))
-            }
+            EntryIcon(item, isSelected, textTint, metaTint, TileIconSize)
             Spacer(modifier = Modifier.height(8.dp))
             BasicText(
-                if (thumb == null) item.name else "",
+                item.name,
                 modifier = Modifier.fillMaxWidth(),
                 style = nameStyle,
                 maxLines = 2,
@@ -198,7 +204,12 @@ fun DirectoryTile(
             )
         }
         if (thumb != null) {
-            Column(modifier = Modifier.matchParentSize().padding(4.dp)) {
+            Column(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(4.dp)
+                    .graphicsLayer { alpha = thumbAlpha },
+            ) {
                 TileThumbnail(thumb, item, isSelected, Modifier.fillMaxWidth().weight(1f))
                 Spacer(modifier = Modifier.height(4.dp))
                 BasicText(
@@ -215,7 +226,8 @@ fun DirectoryTile(
 
 @Composable
 private fun TileThumbnail(thumb: Bitmap, item: DecodedRow, isSelected: Boolean, modifier: Modifier) {
-    val selPal = FileCategoryColors.uiAccentPalette(LocalPaperInkColors.current.isDark)
+    val isDark = LocalPaperInkColors.current.isDark
+    val selPal = FileCategoryColors.uiAccentPalette(isDark)
     Box(
         modifier = modifier.clip(PaperInkShapes.chip),
         contentAlignment = Alignment.Center,
@@ -242,7 +254,7 @@ private fun TileThumbnail(thumb: Bitmap, item: DecodedRow, isSelected: Boolean, 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(selPal.bg.copy(alpha = 0.36f)),
+                    .background(if (isDark) selPal.text.copy(alpha = 0.22f) else selPal.bg.copy(alpha = 0.36f)),
             )
         }
     }

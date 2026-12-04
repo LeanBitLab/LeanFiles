@@ -36,10 +36,8 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import org.leanbitlab.files2.ui.icons.SortIcon
 import org.leanbitlab.files2.ui.icons.ViewModeIcon
-import org.leanbitlab.files2.ui.state.SortSpec
 import org.leanbitlab.files2.ui.state.ViewMode
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
-import org.leanbitlab.files2.ui.theme.PaperInkShapes
 
 /** Tactile rounded icon button; [label] is the accessibility name. [icon] receives the tint to draw with. */
 @Composable
@@ -50,7 +48,6 @@ fun IconAction(
     enabled: Boolean = true,
     filled: Boolean = false,
     bordered: Boolean = false,
-    badge: Boolean = false,
     containerColor: Color? = null,
     contentColor: Color? = null,
     icon: @Composable (Color) -> Unit,
@@ -79,15 +76,6 @@ fun IconAction(
         contentAlignment = Alignment.Center,
     ) {
         icon(iconTint)
-        if (badge) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(5.dp)
-                    .size(5.dp)
-                    .background(iconTint, PaperInkShapes.pill),
-            )
-        }
     }
 }
 
@@ -132,11 +120,9 @@ fun ViewModeMenuButton(
     onSelect: (ViewMode) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val hasActiveOption = showHidden || viewMode != ViewMode.LIST
     Box {
         IconAction(
             label = "View mode",
-            badge = hasActiveOption,
             containerColor = containerColor,
             contentColor = contentColor,
             onClick = { open = true },
@@ -167,11 +153,9 @@ fun SortMenuButton(
     onSelect: (Int, Boolean) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val hasCustomSort = field != SortSpec.FIELD_NAME || desc
     Box {
         IconAction(
             label = "Sort",
-            badge = hasCustomSort,
             containerColor = containerColor,
             contentColor = contentColor,
             onClick = { open = true },
