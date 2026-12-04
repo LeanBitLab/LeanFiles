@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.leanbitlab.files2.data.model.FileCategory
+import org.leanbitlab.files2.data.model.StorageVolume
 import org.leanbitlab.files2.host.DirSnapshot
 import org.leanbitlab.files2.ui.screen.TransferFormatters
 import org.leanbitlab.files2.vfs.VirtualEntry
@@ -64,23 +65,29 @@ class HomeRepository(
         lastScanAtMs = 0L
     }
 
-    fun refresh(rootDir: File, scope: CoroutineScope, force: Boolean = false) {
+    fun refresh(rootDir: File, scope: CoroutineScope, force: Boolean = false) =
+        refresh(listOf(rootDir), scope, force)
+
+    fun refresh(rootDirs: List<File>, scope: CoroutineScope, force: Boolean = false) {
         val now = System.currentTimeMillis()
         if (!force && lastScanAtMs > 0L && now - lastScanAtMs < CACHE_TTL_MS) return
         if (refreshJob?.isActive == true && !force) return
         refreshJob?.cancel()
         refreshJob = scope.launch {
-            val result = withContext(Dispatchers.IO) { scanSync(rootDir) }
+            val result = withContext(Dispatchers.IO) { scanSync(rootDirs) }
             lastScanAtMs = System.currentTimeMillis()
             saveCachedOverview(prefs, result)
             _overview.value = result
         }
     }
 
-    suspend fun loadCategoryEntries(displayPath: String, rootDir: File): List<VirtualEntry> {
+    suspend fun loadCategoryEntries(displayPath: String, rootDir: File): List<VirtualEntry> =
+        loadCategoryEntries(displayPath, listOf(rootDir))
+
+    suspend fun loadCategoryEntries(displayPath: String, rootDirs: List<File>): List<VirtualEntry> {
         val cat = HomeCategory.fromRoute(displayPath) ?: return emptyList()
         if (cachedFiles.isEmpty()) {
-            val result = withContext(Dispatchers.IO) { scanSync(rootDir) }
+            val result = withContext(Dispatchers.IO) { scanSync(rootDirs) }
             lastScanAtMs = System.currentTimeMillis()
             saveCachedOverview(prefs, result)
             _overview.value = result
@@ -103,14 +110,21 @@ class HomeRepository(
     suspend fun loadCategorySnapshot(displayPath: String, rootDir: File): DirSnapshot =
         VirtualSnapshotBuilder.buildSnapshot(loadCategoryEntries(displayPath, rootDir))
 
+    suspend fun loadCategorySnapshot(displayPath: String, rootDirs: List<File>): DirSnapshot =
+        VirtualSnapshotBuilder.buildSnapshot(loadCategoryEntries(displayPath, rootDirs))
+
     fun resolvePath(id: Long): String? = idToPath[id]
 
-    private fun scanSync(rootDir: File): HomeOverview {
-        val (total, free) = readStatFs(rootDir)
+    private fun scanSync(rootDirs: List<File>): HomeOverview {
+        val roots = normalizeRoots(rootDirs)
+        val primary = roots.firstOrNull() ?: rootDirs.firstOrNull()
+        val (total, free) = if (primary != null) readStatFs(primary) else (0L to 0L)
         val buckets = HomeCategory.entries.associateWith { ArrayList<File>() }
         val allFiles = ArrayList<File>(512)
 
-        walkDir(rootDir, rootDir, buckets, allFiles)
+        for (root in roots) {
+            walkDir(root, root, buckets, allFiles)
+        }
 
         allFiles.sortByDescending { it.lastModified() }
         val recent = allFiles.take(100)
@@ -188,6 +202,23 @@ class HomeRepository(
                 HomeCategorySummary(cat, c, b)
             }
             return HomeOverview(totalBytes = total, freeBytes = free, categories = categories, scanning = false)
+        }
+
+        fun posixRoots(volumes: List<StorageVolume>, fallback: File): List<File> =
+            volumes.filter {
+                it.isAvailable && it.id != "app_private" &&
+                    !it.path.startsWith("saf:") && !it.path.startsWith("content://")
+            }.map { File(it.path) }.ifEmpty { listOf(fallback) }
+
+        fun normalizeRoots(rootDirs: List<File>): List<File> {
+            val seen = HashSet<String>()
+            val out = ArrayList<File>(rootDirs.size)
+            for (dir in rootDirs) {
+                if (!dir.exists() || !dir.isDirectory || !dir.canRead()) continue
+                val key = runCatching { dir.canonicalPath }.getOrElse { dir.absolutePath }
+                if (seen.add(key)) out.add(dir)
+            }
+            return out
         }
 
         fun readStatFs(dir: File): Pair<Long, Long> {

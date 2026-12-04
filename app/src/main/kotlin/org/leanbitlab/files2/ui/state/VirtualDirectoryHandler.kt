@@ -19,9 +19,10 @@ object VirtualDirectoryHandler {
         homeRootDir: File? = null,
         sortMode: Int = SortSpec.FIELD_NAME or SortSpec.FLAG_DIRS_FIRST,
         filterFlags: Int = 1,
+        homeRootDirs: List<File> = listOfNotNull(homeRootDir),
     ): Result<DirSnapshot>? {
-        if (displayPath.startsWith("home:cat/") && homeRepo != null && homeRootDir != null) {
-            val entries = homeRepo.loadCategoryEntries(displayPath, homeRootDir)
+        if (displayPath.startsWith("home:cat/") && homeRepo != null && homeRootDirs.isNotEmpty()) {
+            val entries = homeRepo.loadCategoryEntries(displayPath, homeRootDirs)
             return Result.success(VirtualSnapshotBuilder.buildSnapshot(sortEntries(entries, sortMode, filterFlags)))
         }
         if (displayPath == "trash:" || displayPath.startsWith("trash:/")) {

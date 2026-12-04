@@ -186,12 +186,14 @@ class DirScreenModel(
         }
 
         if (display == "home:") {
-            scope.launch(Dispatchers.IO) { navigationController.detectVolumes() }
-            homeRepository.refresh(externalRootDir ?: appFilesDir, scope)
-            _state.value = _state.value.copy(
-                currentPathDisplay = display, breadcrumbs = crumbs, selectedIds = emptySet(),
-                snapshot = null, storageMode = mode, isLoading = false, errorCode = null, errorMessage = null,
-            )
+            val initialRoots = homeRootDirs()
+            homeRepository.refresh(initialRoots, scope)
+            scope.launch(Dispatchers.IO) {
+                navigationController.detectVolumes()
+                val updated = homeRootDirs()
+                if (updated.map { it.absolutePath } != initialRoots.map { it.absolutePath }) homeRepository.refresh(updated, scope, force = true)
+            }
+            _state.value = _state.value.copy(currentPathDisplay = display, breadcrumbs = crumbs, selectedIds = emptySet(), snapshot = null, storageMode = mode, isLoading = false, errorCode = null, errorMessage = null)
             return
         }
         _state.value = _state.value.copy(
@@ -205,7 +207,7 @@ class DirScreenModel(
         scope.launch {
             val vRes = VirtualDirectoryHandler.loadVirtualSnapshot(
                 display, trashController.knownTrashDirs, trashController, archiveRepo, homeRepository,
-                externalRootDir ?: appFilesDir, sortMode, filterFlags,
+                externalRootDir ?: appFilesDir, sortMode, filterFlags, homeRootDirs(),
             )
             val (status, snap, errStr) = if (vRes != null) {
                 vRes.fold(
@@ -226,15 +228,14 @@ class DirScreenModel(
         }
     }
 
-    fun toggleSelect(id: Long) {
-        val cur = _state.value.selectedIds
-        _state.value = _state.value.copy(selectedIds = if (cur.contains(id)) cur - id else cur + id)
+    private fun homeRootDirs(): List<File> = HomeRepository.posixRoots(navigationController.volumes.value, externalRootDir ?: appFilesDir)
+
+    fun refreshHome(force: Boolean = true) {
+        scope.launch(Dispatchers.IO) { navigationController.detectVolumes(); homeRepository.refresh(homeRootDirs(), scope, force = force) }
     }
 
-    fun selectAll() {
-        val s = _state.value.snapshot ?: return
-        _state.value = _state.value.copy(selectedIds = (0 until s.count).map { s.id(it) }.toSet())
-    }
+    fun toggleSelect(id: Long) { val cur = _state.value.selectedIds; _state.value = _state.value.copy(selectedIds = if (cur.contains(id)) cur - id else cur + id) }
+    fun selectAll() { val s = _state.value.snapshot ?: return; _state.value = _state.value.copy(selectedIds = (0 until s.count).map { s.id(it) }.toSet()) }
     fun clearSelection() { _state.value = _state.value.copy(selectedIds = emptySet()) }
     fun copySelected() = clipboardController.copySelected()
     fun cutSelected() = clipboardController.cutSelected()
@@ -281,17 +282,8 @@ class DirScreenModel(
     )
     val themeChoice: StateFlow<ThemeChoice> = _themeChoice.asStateFlow()
 
-    fun setThemeChoice(choice: ThemeChoice) {
-        _themeChoice.value = choice
-        uiPrefs?.edit()?.putString(KEY_THEME_CHOICE, choice.name)?.apply()
-    }
-
-    override fun close() {
-        rowCache.evictAll()
-        transferController?.close()
-        dialogCoordinator.close()
-        scope.cancel()
-    }
+    fun setThemeChoice(choice: ThemeChoice) { _themeChoice.value = choice; uiPrefs?.edit()?.putString(KEY_THEME_CHOICE, choice.name)?.apply() }
+    override fun close() { rowCache.evictAll(); transferController?.close(); dialogCoordinator.close(); scope.cancel() }
 
     private companion object {
         const val KEY_VIEW_MODE = "view_mode"

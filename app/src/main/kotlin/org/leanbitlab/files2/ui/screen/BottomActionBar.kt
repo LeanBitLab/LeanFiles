@@ -36,7 +36,9 @@ import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
 import org.leanbitlab.files2.ui.icons.MenuIcon
 import org.leanbitlab.files2.ui.icons.NewFolderIcon
+import org.leanbitlab.files2.ui.icons.RetryIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
+import org.leanbitlab.files2.ui.icons.StorageIcon
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.state.ViewMode
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
@@ -57,6 +59,8 @@ fun BottomActionBar(
     onNewFolder: () -> Unit,
     onExtractArchive: () -> Unit = {},
     onEmptyTrash: () -> Unit = {},
+    onRescanHome: () -> Unit = {},
+    onAnalyzeHome: () -> Unit = {},
 ) {
     val isDark = LocalPaperInkColors.current.isDark
     val searchTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.CODE, isDark), isDark)
@@ -77,12 +81,18 @@ fun BottomActionBar(
         ) {
             SearchIcon(tint = it, size = 20.dp)
         }
-        SortMenuButton(
-            field = state.sortField,
-            desc = state.sortDesc,
-            contentColor = sortTint,
-            onSelect = onSetSort,
-        )
+        if (state.isHome) {
+            IconAction(label = "Rescan", contentColor = sortTint, onClick = onRescanHome) {
+                RetryIcon(tint = it, size = 20.dp)
+            }
+        } else {
+            SortMenuButton(
+                field = state.sortField,
+                desc = state.sortDesc,
+                contentColor = sortTint,
+                onSelect = onSetSort,
+            )
+        }
         ViewModeMenuButton(
             viewMode = state.viewMode,
             showHidden = state.showHidden,
@@ -91,6 +101,11 @@ fun BottomActionBar(
             onSelect = onSetViewMode,
         )
         when {
+            state.isHome -> {
+                IconAction(label = "Analyze", contentColor = folderTint, onClick = onAnalyzeHome) {
+                    StorageIcon(tint = it, size = 20.dp)
+                }
+            }
             state.isTrash -> {
                 IconAction(
                     label = "Empty trash",
