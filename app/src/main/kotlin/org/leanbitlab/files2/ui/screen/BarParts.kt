@@ -2,8 +2,10 @@ package org.leanbitlab.files2.ui.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -90,7 +93,7 @@ fun FloatingBar(
 ) {
     val colors = LocalPaperInkColors.current
     val isImeVisible = WindowInsets.isImeVisible
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .shadow(8.dp, BottomBarShape)
@@ -98,11 +101,15 @@ fun FloatingBar(
             .background(colors.surface)
             .then(if (!isImeVisible) Modifier.navigationBarsPadding() else Modifier),
     ) {
+        val narrow = maxWidth < 280.dp
+        val rowMod = if (narrow) {
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp)
+        } else {
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
+        }
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = horizontalArrangement,
+            modifier = rowMod,
+            horizontalArrangement = if (narrow) Arrangement.spacedBy(4.dp) else horizontalArrangement,
             verticalAlignment = Alignment.CenterVertically,
             content = content,
         )

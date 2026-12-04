@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -83,28 +84,35 @@ fun SettingsDialog(
         }
         Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
 
-        Column(
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            when (selectedTab) {
-                SettingsTab.THEME -> ThemeSettingsContent(themeChoice, onThemeSelect)
-                SettingsTab.GENERAL -> GeneralSettingsContent(
-                    state = generalSettings,
-                    onSelectViewMode = onSelectViewMode,
-                    onSelectSortField = onSelectSortField,
-                    onToggleShowHidden = onToggleShowHidden,
-                    onToggleDirsFirst = onToggleDirsFirst,
-                    onClearThumbnailCache = onClearThumbnailCache,
-                )
-                SettingsTab.ABOUT -> AboutSettingsContent()
-                SettingsTab.WHATS_NEW -> WhatsNewSettingsContent()
-                SettingsTab.SUPPORT -> SupportSettingsContent()
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                when (selectedTab) {
+                    SettingsTab.THEME -> ThemeSettingsContent(themeChoice, onThemeSelect)
+                    SettingsTab.GENERAL -> GeneralSettingsContent(
+                        state = generalSettings,
+                        onSelectViewMode = onSelectViewMode,
+                        onSelectSortField = onSelectSortField,
+                        onToggleShowHidden = onToggleShowHidden,
+                        onToggleDirsFirst = onToggleDirsFirst,
+                        onClearThumbnailCache = onClearThumbnailCache,
+                    )
+                    SettingsTab.ABOUT -> AboutSettingsContent()
+                    SettingsTab.WHATS_NEW -> WhatsNewSettingsContent()
+                    SettingsTab.SUPPORT -> SupportSettingsContent()
+                }
+                Spacer(modifier = Modifier.height(12.dp))
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
 
         val tabPal = FileCategoryColors.uiAccentPalette(colors.isDark)

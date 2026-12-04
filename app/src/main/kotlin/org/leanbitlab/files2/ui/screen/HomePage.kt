@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -64,13 +66,22 @@ fun HomePage(
         mounted.ifEmpty { listOf(StorageVolume("primary", "INTERNAL STORAGE", rootPath, true)) }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(scroll)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val cols = when {
+            maxWidth < 240.dp -> 1
+            maxWidth >= 720.dp -> 4
+            maxWidth >= 480.dp -> 3
+            else -> 2
+        }
+        val hPad = if (maxWidth < 320.dp) 10.dp else 16.dp
+        Column(
+            modifier = Modifier
+                .widthIn(max = 900.dp)
+                .fillMaxSize()
+                .verticalScroll(scroll)
+                .padding(horizontal = hPad, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         visibleVolumes.forEach { vol ->
             val (total, free) = remember(vol.path, overview.totalBytes) {
                 if (vol.path == rootPath && overview.totalBytes > 0L) {
@@ -93,12 +104,12 @@ fun HomePage(
             HomeCategory.entries.map { HomeCategorySummary(it, 0, 0L) }
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            summaries.chunked(2).forEach { pair ->
+            summaries.chunked(cols).forEach { rowItems ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    pair.forEach { item ->
+                    rowItems.forEach { item ->
                         CategoryTile(
                             summary = item,
                             scanning = overview.scanning,
@@ -106,7 +117,7 @@ fun HomePage(
                             onClick = { onOpenCategory(item.category) },
                         )
                     }
-                    if (pair.size == 1) {
+                    repeat(cols - rowItems.size) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
@@ -158,6 +169,7 @@ fun HomePage(
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
+        }
     }
 }
 

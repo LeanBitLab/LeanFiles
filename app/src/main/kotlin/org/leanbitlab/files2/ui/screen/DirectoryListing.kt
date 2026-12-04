@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.ArchiveFormat
@@ -66,10 +67,11 @@ fun DirectoryListing(
     val activeDragState = if (!state.isVirtual) dragState else null
     val curBytes = remember(state.currentPathDisplay) { state.currentPathDisplay.encodeToByteArray() }
 
+    val gridMin = if (LocalConfiguration.current.screenWidthDp >= 840) 116.dp else 96.dp
     Box(modifier = Modifier.fillMaxSize().pinchToStep(model::stepViewMode)) {
         if (isGrid) {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(96.dp),
+                columns = GridCells.Adaptive(gridMin),
                 modifier = Modifier.fillMaxSize(),
                 state = gridState,
                 contentPadding = PaddingValues(4.dp),
