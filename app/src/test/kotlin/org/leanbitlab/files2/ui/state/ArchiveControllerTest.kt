@@ -44,6 +44,7 @@ class ArchiveControllerTest {
         var createItems: List<String> = emptyList()
         var extractArchive: String = ""
         var extractDest: String = ""
+        var extractStatus: Int = Errors.OK
 
         override suspend fun archiveCreate(
             format: Int,
@@ -67,7 +68,7 @@ class ArchiveControllerTest {
             extractArchive = archiveBytes.decodeToString()
             extractDest = destDirBytes.decodeToString()
             onProgress?.invoke(300L, 600L, 150L, 2L, 1)
-            return Errors.OK to 600L
+            return extractStatus to if (extractStatus == Errors.OK) 600L else 0L
         }
     }
 
@@ -190,6 +191,29 @@ class ArchiveControllerTest {
 
         advanceUntilIdle()
         assertEquals(ArchiveDialogType.NONE, controller.uiState.value.dialogType)
+    }
+
+    @Test
+    fun confirmExtract_setsErrorMessageAndKeepsDialogOpenOnFailure() = testScope.runTest {
+        val tempDest = java.nio.file.Files.createTempDirectory("extract_err_dest").toFile()
+        try {
+            fakeBridge.extractStatus = Errors.ERR_IO
+            controller.openExtract("/storage/archive.zip", tempDest.parentFile?.absolutePath ?: "/storage")
+            controller.updateExtractDest(tempDest.absolutePath)
+            var successCalled = false
+            controller.confirmExtract(onSuccess = { successCalled = true })
+
+            advanceUntilIdle()
+
+            assertFalse(successCalled)
+            assertFalse(controller.uiState.value.isOperating)
+            assertEquals(ArchiveDialogType.EXTRACT, controller.uiState.value.dialogType)
+            val err = controller.uiState.value.errorMessage
+            assertNotNull(err)
+            assertTrue(err?.contains("Extraction failed") == true)
+        } finally {
+            tempDest.deleteRecursively()
+        }
     }
 
     @Test

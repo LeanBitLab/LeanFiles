@@ -1,24 +1,35 @@
 package org.leanbitlab.files2.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.leanbitlab.files2.test.FakeBridgeClient
+import org.leanbitlab.files2.ui.dialogs.ArchiveExtractDialog
 import org.leanbitlab.files2.ui.state.ActiveDialog
+import org.leanbitlab.files2.ui.state.ArchiveDialogType
+import org.leanbitlab.files2.ui.state.ArchiveUiState
 import org.leanbitlab.files2.ui.state.Clipboard
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.DirUiState
+import org.leanbitlab.files2.ui.theme.PaperInkTheme
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.file.Files
 
-/** UI-EXTRACT-001: AC-EX-01 and AC-EX-02. */
+/** UI-EXTRACT-001: AC-EX-01, AC-EX-02, and AC-EX-04. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ExtractStagingModelTest {
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
     private val root: File = Files.createTempDirectory("extract_staging").toFile()
     private val archive = File(root, "photos.zip").path
 
@@ -61,5 +72,26 @@ class ExtractStagingModelTest {
         model.copySelected()
         assertNull(model.state.value.pendingExtract)
         assertNotNull(model.state.value.clipboard)
+    }
+
+    @Test
+    fun extractDialogRendersFailureErrorTextWithoutDestinationFields() {
+        composeTestRule.setContent {
+            PaperInkTheme {
+                ArchiveExtractDialog(
+                    state = ArchiveUiState(
+                        dialogType = ArchiveDialogType.EXTRACT,
+                        extractArchivePath = archive,
+                        extractDestDir = root.path,
+                        isOperating = false,
+                        errorMessage = "Extraction failed: I/O error",
+                    ),
+                    onCancel = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("EXTRACT ARCHIVE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Extraction failed: I/O error").assertIsDisplayed()
+        composeTestRule.onNodeWithText("DESTINATION").assertDoesNotExist()
     }
 }
