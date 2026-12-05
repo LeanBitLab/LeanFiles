@@ -154,4 +154,41 @@ class ImageViewerGeometryTest {
         // Shifting content to the left (negative x)
         assertTrue(offsetRight.x < 0f)
     }
+
+    @Test
+    fun stepPinchZoomPanFreezesOffsetAtMaxZoomAndAllowsZoomOut() {
+        val startOffset = androidx.compose.ui.geometry.Offset(-180f, 120f)
+        val (scaleAtMax, offsetAtMax) = ImageViewerGeometry.stepPinchZoomPan(
+            oldScale = 4.0f,
+            zoomDelta = 1.25f,
+            pan = androidx.compose.ui.geometry.Offset(45f, -35f),
+            centroid = androidx.compose.ui.geometry.Offset(800f, 400f),
+            currentOffset = startOffset,
+            viewportW = 1080f,
+            viewportH = 1920f,
+            contentW = 1080f,
+            contentH = 1920f,
+            fitScale = 1.0f,
+            maxScale = 4.0f,
+        )
+        assertEquals(4.0f, scaleAtMax, 0.001f)
+        assertEquals(startOffset.x, offsetAtMax.x, 0.001f)
+        assertEquals(startOffset.y, offsetAtMax.y, 0.001f)
+
+        val (zoomedOutScale, zoomedOutOffset) = ImageViewerGeometry.stepPinchZoomPan(
+            oldScale = 4.0f,
+            zoomDelta = 0.75f,
+            pan = androidx.compose.ui.geometry.Offset.Zero,
+            centroid = androidx.compose.ui.geometry.Offset(540f, 960f),
+            currentOffset = startOffset,
+            viewportW = 1080f,
+            viewportH = 1920f,
+            contentW = 1080f,
+            contentH = 1920f,
+            fitScale = 1.0f,
+            maxScale = 4.0f,
+        )
+        assertEquals(3.0f, zoomedOutScale, 0.001f)
+        assertTrue(kotlin.math.abs(zoomedOutOffset.x) < kotlin.math.abs(startOffset.x))
+    }
 }

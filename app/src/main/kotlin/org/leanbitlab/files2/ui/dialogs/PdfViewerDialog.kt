@@ -120,7 +120,10 @@ fun PdfViewerDialog(
                 else -> {
                     val contentW = bmp.width.toFloat()
                     val contentH = bmp.height.toFloat()
-                    val fitScale = ImageViewerGeometry.calculateFitScale(viewportWPx, viewportHPx, contentW, contentH)
+                    val padPx = with(density) { 8.dp.toPx() }
+                    val imgViewportW = (viewportWPx - 2f * padPx).coerceAtLeast(1f)
+                    val imgViewportH = (viewportHPx - 2f * padPx).coerceAtLeast(1f)
+                    val fitScale = ImageViewerGeometry.calculateFitScale(imgViewportW, imgViewportH, contentW, contentH)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -147,6 +150,7 @@ fun PdfViewerDialog(
                                     onSingleTap = {},
                                     onSwipeNext = controller::nextPage,
                                     onSwipePrev = controller::previousPage,
+                                    maxZoom = PdfViewerController.MAX_ZOOM,
                                 )
                             },
                         contentAlignment = Alignment.Center,

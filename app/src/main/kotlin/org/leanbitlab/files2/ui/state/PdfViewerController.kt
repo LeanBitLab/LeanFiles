@@ -80,11 +80,11 @@ class PdfViewerController(
     }
 
     fun setZoom(zoom: Float) {
-        _state.value = _state.value.copy(zoom = zoom.coerceIn(1f, 4f))
+        _state.value = _state.value.copy(zoom = zoom.coerceIn(1f, MAX_ZOOM))
     }
 
     fun updateZoomPan(scale: Float, offset: Offset) {
-        val clamped = scale.coerceIn(1f, 4f)
+        val clamped = scale.coerceIn(1f, MAX_ZOOM)
         _state.value = _state.value.copy(
             zoom = clamped,
             offsetX = if (clamped > 1f) offset.x else 0f,
@@ -204,6 +204,8 @@ class PdfViewerController(
     }
 
     companion object {
+        const val MAX_ZOOM: Float = 4f
+
         fun computeBoundedScale(width: Int, height: Int, maxDim: Int = MAX_PAGE_DIM_PX): Float {
             if (width <= 0 || height <= 0) return 1f
             val longest = maxOf(width, height)

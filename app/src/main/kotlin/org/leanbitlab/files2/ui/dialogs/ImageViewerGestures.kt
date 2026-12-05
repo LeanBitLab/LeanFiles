@@ -38,6 +38,7 @@ suspend fun PointerInputScope.detectLiveViewerGestures(
     onSingleTap: (tapOffset: Offset) -> Unit,
     onSwipeNext: () -> Unit,
     onSwipePrev: () -> Unit,
+    maxZoom: Float = 5.0f,
 ) {
     coroutineScope {
         var pendingTapJob: Job? = null
@@ -71,12 +72,10 @@ suspend fun PointerInputScope.detectLiveViewerGestures(
                     val curCentroid = event.calculateCentroid(useCurrent = true)
 
                     if (zoomDelta != 1.0f || panDelta != Offset.Zero) {
-                        val oldScale = localScale
-                        val newScale = (oldScale * zoomDelta).coerceIn(1.0f, 5.0f)
                         val centroid = if (curCentroid.isSpecified) curCentroid else Offset(viewportW / 2f, viewportH / 2f)
-                        val clamped = ImageViewerGeometry.calculateFocalZoomPan(
-                            oldScale = oldScale,
-                            newScale = newScale,
+                        val (nextScale, nextOffset) = ImageViewerGeometry.stepPinchZoomPan(
+                            oldScale = localScale,
+                            zoomDelta = zoomDelta,
                             pan = panDelta,
                             centroid = centroid,
                             currentOffset = localOffset,
@@ -85,9 +84,10 @@ suspend fun PointerInputScope.detectLiveViewerGestures(
                             contentW = contentW,
                             contentH = contentH,
                             fitScale = fitScale,
+                            maxScale = maxZoom,
                         )
-                        localScale = newScale
-                        localOffset = clamped
+                        localScale = nextScale
+                        localOffset = nextOffset
                         onZoomPan(localScale, localOffset)
                     }
                     event.changes.forEach { it.consume() }

@@ -120,4 +120,48 @@ object ImageViewerGeometry {
         val top = centerY - scaledH / 2.0f
         return Rect(left, top, left + scaledW, top + scaledH)
     }
+
+    /** Computes next (scale, offset) for a pinch event, freezing focal/pan drift at min/max limits. */
+    fun stepPinchZoomPan(
+        oldScale: Float,
+        zoomDelta: Float,
+        pan: Offset,
+        centroid: Offset,
+        currentOffset: Offset,
+        viewportW: Float,
+        viewportH: Float,
+        contentW: Float,
+        contentH: Float,
+        fitScale: Float,
+        maxScale: Float = 5.0f,
+    ): Pair<Float, Offset> {
+        val newScale = (oldScale * zoomDelta).coerceIn(1.0f, maxScale)
+        val atMax = newScale == oldScale && oldScale >= maxScale && zoomDelta >= 1.0f
+        val atMin = newScale == oldScale && oldScale <= 1.0f && zoomDelta <= 1.0f
+        if (atMax || atMin) {
+            val clampedCurrent = clampPan(
+                viewportW = viewportW,
+                viewportH = viewportH,
+                contentW = contentW,
+                contentH = contentH,
+                scale = fitScale * oldScale,
+                rawOffsetX = currentOffset.x,
+                rawOffsetY = currentOffset.y,
+            )
+            return oldScale to clampedCurrent
+        }
+        val nextOffset = calculateFocalZoomPan(
+            oldScale = oldScale,
+            newScale = newScale,
+            pan = pan,
+            centroid = centroid,
+            currentOffset = currentOffset,
+            viewportW = viewportW,
+            viewportH = viewportH,
+            contentW = contentW,
+            contentH = contentH,
+            fitScale = fitScale,
+        )
+        return newScale to nextOffset
+    }
 }

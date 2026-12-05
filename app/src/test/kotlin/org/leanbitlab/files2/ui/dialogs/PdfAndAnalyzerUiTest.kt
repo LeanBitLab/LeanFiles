@@ -61,6 +61,9 @@ class PdfAndAnalyzerUiTest {
 
         controller.toggleDoubleTapZoom(Offset(200f, 300f), 400f, 800f, 400f, 600f, 1f)
         assertEquals(1.0f, controller.state.value.zoom, 0.001f)
+
+        controller.updateZoomPan(6.0f, Offset(120f, -90f))
+        assertEquals(PdfViewerController.MAX_ZOOM, controller.state.value.zoom, 0.001f)
         controller.close()
     }
 
