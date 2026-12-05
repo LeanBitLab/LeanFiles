@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -169,5 +170,38 @@ fun DupesIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
         poly(tint, false, 9f, 8f, 9f, 4f, 20f, 4f, 20f, 16f, 15f, 16f)
         line(tint, 7.5f, 12.5f, 11.5f, 12.5f)
         line(tint, 7.5f, 15.5f, 11.5f, 15.5f)
+    }
+}
+
+/** Monoline pie/sector chart glyph representing storage analysis. */
+@Composable
+fun AnalyzeIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = sx(1.5f)
+        val st = Stroke(width = sw, cap = StrokeCap.Square, join = StrokeJoin.Miter)
+        val mainPie = Path().apply {
+            moveTo(sx(10.8f), sy(13.2f))
+            lineTo(sx(18.0f), sy(13.2f))
+            arcTo(
+                rect = Rect(sx(3.6f), sy(6.0f), sx(18.0f), sy(20.4f)),
+                startAngleDegrees = 0f,
+                sweepAngleDegrees = 270f,
+                forceMoveTo = false,
+            )
+            close()
+        }
+        val slice = Path().apply {
+            moveTo(sx(13.0f), sy(11.0f))
+            lineTo(sx(13.0f), sy(3.8f))
+            arcTo(
+                rect = Rect(sx(5.8f), sy(3.8f), sx(20.2f), sy(18.2f)),
+                startAngleDegrees = 270f,
+                sweepAngleDegrees = 90f,
+                forceMoveTo = false,
+            )
+            close()
+        }
+        drawPath(mainPie, color = tint, style = st)
+        drawPath(slice, color = tint, style = st)
     }
 }

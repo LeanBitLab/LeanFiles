@@ -232,11 +232,11 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                             onNewFolder = model.dialogCoordinator::showNewFolderDialog,
                             onExtractArchive = model::extractCurrentArchive,
                             onEmptyTrash = model::emptyTrash,
-                            onRescanHome = { model.refreshHome(force = true) },
                             onAnalyzeHome = {
                                 val root = volumes.firstOrNull { it.isAvailable && it.id != "app_private" }?.path ?: "/storage/emulated/0"
                                 model.dialogCoordinator.showAnalyzer(root)
                             },
+                            onOpenSettings = model.dialogCoordinator::showSettingsDialog,
                         )
                     }
                 }

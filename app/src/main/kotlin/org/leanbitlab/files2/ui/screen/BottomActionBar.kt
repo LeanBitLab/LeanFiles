@@ -31,14 +31,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.FileCategory
+import org.leanbitlab.files2.ui.icons.AnalyzeIcon
 import org.leanbitlab.files2.ui.icons.ArchiveIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
 import org.leanbitlab.files2.ui.icons.MenuIcon
 import org.leanbitlab.files2.ui.icons.NewFolderIcon
-import org.leanbitlab.files2.ui.icons.RetryIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
-import org.leanbitlab.files2.ui.icons.StorageIcon
+import org.leanbitlab.files2.ui.icons.SettingsIcon
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.state.ViewMode
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
@@ -59,12 +59,13 @@ fun BottomActionBar(
     onNewFolder: () -> Unit,
     onExtractArchive: () -> Unit = {},
     onEmptyTrash: () -> Unit = {},
-    onRescanHome: () -> Unit = {},
     onAnalyzeHome: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
 ) {
     val isDark = LocalPaperInkColors.current.isDark
     val searchTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.CODE, isDark), isDark)
     val folderTint = FileCategoryColors.iconStroke(FileCategoryColors.folderPalette(isDark), isDark)
+    val analyzeTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.IMAGES, isDark), isDark)
     val archiveTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.ARCHIVES, isDark), isDark)
     val trashTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.VIDEO, isDark), isDark)
     val viewTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.AUDIO, isDark), isDark)
@@ -82,8 +83,18 @@ fun BottomActionBar(
             SearchIcon(tint = it, size = 20.dp)
         }
         if (state.isHome) {
-            IconAction(label = "Rescan", contentColor = sortTint, onClick = onRescanHome) {
-                RetryIcon(tint = it, size = 20.dp)
+            IconAction(label = "Analyze", contentColor = analyzeTint, onClick = onAnalyzeHome) {
+                AnalyzeIcon(tint = it, size = 20.dp)
+            }
+            ViewModeMenuButton(
+                viewMode = state.viewMode,
+                showHidden = state.showHidden,
+                onToggleHidden = onToggleHidden,
+                contentColor = viewTint,
+                onSelect = onSetViewMode,
+            )
+            IconAction(label = "Settings", contentColor = sortTint, onClick = onOpenSettings) {
+                SettingsIcon(tint = it, size = 20.dp)
             }
         } else {
             SortMenuButton(
@@ -92,46 +103,41 @@ fun BottomActionBar(
                 contentColor = sortTint,
                 onSelect = onSetSort,
             )
-        }
-        ViewModeMenuButton(
-            viewMode = state.viewMode,
-            showHidden = state.showHidden,
-            onToggleHidden = onToggleHidden,
-            contentColor = viewTint,
-            onSelect = onSetViewMode,
-        )
-        when {
-            state.isHome -> {
-                IconAction(label = "Analyze", contentColor = folderTint, onClick = onAnalyzeHome) {
-                    StorageIcon(tint = it, size = 20.dp)
+            ViewModeMenuButton(
+                viewMode = state.viewMode,
+                showHidden = state.showHidden,
+                onToggleHidden = onToggleHidden,
+                contentColor = viewTint,
+                onSelect = onSetViewMode,
+            )
+            when {
+                state.isTrash -> {
+                    IconAction(
+                        label = "Empty trash",
+                        contentColor = trashTint,
+                        onClick = onEmptyTrash,
+                    ) {
+                        DeleteIcon(tint = it, size = 20.dp)
+                    }
                 }
-            }
-            state.isTrash -> {
-                IconAction(
-                    label = "Empty trash",
-                    contentColor = trashTint,
-                    onClick = onEmptyTrash,
-                ) {
-                    DeleteIcon(tint = it, size = 20.dp)
+                state.isArchive -> {
+                    IconAction(
+                        label = "Extract archive",
+                        contentColor = archiveTint,
+                        onClick = onExtractArchive,
+                    ) {
+                        ArchiveIcon(tint = it, size = 20.dp)
+                    }
                 }
-            }
-            state.isArchive -> {
-                IconAction(
-                    label = "Extract archive",
-                    contentColor = archiveTint,
-                    onClick = onExtractArchive,
-                ) {
-                    ArchiveIcon(tint = it, size = 20.dp)
-                }
-            }
-            else -> {
-                IconAction(
-                    label = "New folder",
-                    enabled = !state.isHome && !state.isHomeCategory,
-                    contentColor = folderTint,
-                    onClick = onNewFolder,
-                ) {
-                    NewFolderIcon(tint = it, size = 20.dp)
+                else -> {
+                    IconAction(
+                        label = "New folder",
+                        enabled = !state.isHome && !state.isHomeCategory,
+                        contentColor = folderTint,
+                        onClick = onNewFolder,
+                    ) {
+                        NewFolderIcon(tint = it, size = 20.dp)
+                    }
                 }
             }
         }

@@ -3,6 +3,7 @@ package org.leanbitlab.files2.ui.screen
 import android.content.Context
 import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
@@ -86,8 +87,8 @@ class HomeMultiVolumeTest {
     }
 
     @Test
-    fun homeBottomBarReplacesSortAndNewFolderWithRescanAndAnalyze() {
-        var rescanned = false
+    fun homeBottomBarReplacesRefreshWithSettingsAndReordersActions() {
+        var settingsOpened = false
         var analyzed = false
         composeTestRule.setContent {
             PaperInkTheme {
@@ -99,17 +100,31 @@ class HomeMultiVolumeTest {
                     onSetSort = { _, _ -> },
                     onSetViewMode = {},
                     onNewFolder = {},
-                    onRescanHome = { rescanned = true },
                     onAnalyzeHome = { analyzed = true },
+                    onOpenSettings = { settingsOpened = true },
                 )
             }
         }
+        composeTestRule.onNodeWithContentDescription("Rescan").assertDoesNotExist()
         composeTestRule.onNodeWithContentDescription("Sort").assertDoesNotExist()
         composeTestRule.onNodeWithContentDescription("New folder").assertDoesNotExist()
-        composeTestRule.onNodeWithContentDescription("Rescan").performSemanticsAction(SemanticsActions.OnClick)
+
+        val menuLeft = composeTestRule.onNodeWithContentDescription("Menu").getBoundsInRoot().left
+        val searchLeft = composeTestRule.onNodeWithContentDescription("Search").getBoundsInRoot().left
+        val analyzeLeft = composeTestRule.onNodeWithContentDescription("Analyze").getBoundsInRoot().left
+        val viewLeft = composeTestRule.onNodeWithContentDescription("View mode").getBoundsInRoot().left
+        val settingsLeft = composeTestRule.onNodeWithContentDescription("Settings").getBoundsInRoot().left
+        val closeLeft = composeTestRule.onNodeWithContentDescription("Close tab").getBoundsInRoot().left
+        assertTrue(menuLeft < searchLeft)
+        assertTrue(searchLeft < analyzeLeft)
+        assertTrue(analyzeLeft < viewLeft)
+        assertTrue(viewLeft < settingsLeft)
+        assertTrue(settingsLeft < closeLeft)
+
         composeTestRule.onNodeWithContentDescription("Analyze").performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.onNodeWithContentDescription("Settings").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.waitForIdle()
-        assertTrue(rescanned)
         assertTrue(analyzed)
+        assertTrue(settingsOpened)
     }
 }

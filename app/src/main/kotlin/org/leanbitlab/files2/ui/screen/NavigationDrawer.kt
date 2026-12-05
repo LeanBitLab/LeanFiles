@@ -39,6 +39,7 @@ import org.leanbitlab.files2.data.model.Bookmark
 import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.data.model.StorageVolume
 import org.leanbitlab.files2.data.model.TabItem
+import org.leanbitlab.files2.ui.icons.AnalyzeIcon
 import org.leanbitlab.files2.ui.icons.BookmarkIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
 import org.leanbitlab.files2.ui.icons.FolderIcon
@@ -200,7 +201,7 @@ fun NavigationDrawer(
                         badgeColor = analyzePal.bg,
                         contentColor = analyzePal.text,
                         onClick = { onAnalyze(); onClose() },
-                    ) { StorageIcon(tint = analyzePal.text, size = 18.dp) }
+                    ) { AnalyzeIcon(tint = analyzePal.text, size = 18.dp) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DrawerToolTile(
