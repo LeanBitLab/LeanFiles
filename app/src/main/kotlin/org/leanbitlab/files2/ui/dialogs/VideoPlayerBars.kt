@@ -35,6 +35,7 @@ import org.leanbitlab.files2.ui.icons.PlayIcon
 import org.leanbitlab.files2.ui.icons.VolumeIcon
 import org.leanbitlab.files2.ui.icons.VolumeMuteIcon
 import org.leanbitlab.files2.ui.screen.IconAction
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -96,6 +97,7 @@ fun VideoBottomBar(
                 label = "Close",
                 modifier = Modifier.size(36.dp),
                 bordered = false,
+                contentColor = FileCategoryColors.closeStroke(colors.isDark),
                 onClick = onDismiss,
             ) { tint ->
                 CloseIcon(tint = tint, size = 18.dp)

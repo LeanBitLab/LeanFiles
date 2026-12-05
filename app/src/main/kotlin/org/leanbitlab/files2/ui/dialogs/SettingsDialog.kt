@@ -150,7 +150,11 @@ fun SettingsDialog(
                 }
             }
             Spacer(modifier = Modifier.width(6.dp))
-            IconAction(label = "Close settings", onClick = onDismiss) {
+            IconAction(
+                label = "Close settings",
+                contentColor = FileCategoryColors.closeStroke(colors.isDark),
+                onClick = onDismiss,
+            ) {
                 CloseIcon(tint = it, size = 18.dp)
             }
         }

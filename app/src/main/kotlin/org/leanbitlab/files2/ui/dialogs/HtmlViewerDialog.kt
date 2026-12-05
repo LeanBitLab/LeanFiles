@@ -198,7 +198,11 @@ private fun HtmlDockBar(
         } else {
             DockPill("SOURCE", codePal.bg, codePal.text, onViewSource)
         }
-        IconAction(label = "Close HTML viewer", onClick = onDismiss) { CloseIcon(tint = it, size = 18.dp) }
+        IconAction(
+            label = "Close HTML viewer",
+            contentColor = FileCategoryColors.closeStroke(colors.isDark),
+            onClick = onDismiss,
+        ) { CloseIcon(tint = it, size = 18.dp) }
     }
 }
 

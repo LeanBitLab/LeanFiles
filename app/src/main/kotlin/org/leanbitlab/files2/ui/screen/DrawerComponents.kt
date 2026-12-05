@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.TabItem
 import org.leanbitlab.files2.ui.icons.CloseIcon
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -184,7 +185,7 @@ internal fun DrawerTabRow(
                     .semantics { contentDescription = "Close tab" },
                 contentAlignment = Alignment.Center,
             ) {
-                CloseIcon(tint = colors.ink, size = 14.dp)
+                CloseIcon(tint = FileCategoryColors.closeStroke(colors.isDark), size = 14.dp)
             }
         }
     }

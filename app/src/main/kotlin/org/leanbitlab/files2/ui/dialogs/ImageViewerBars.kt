@@ -25,6 +25,7 @@ import org.leanbitlab.files2.data.model.ImageViewerState
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.InfoIcon
 import org.leanbitlab.files2.ui.state.ImageViewerController
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -125,7 +126,7 @@ fun ImageViewerBottomBar(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                CloseIcon(tint = colors.ink, size = 20.dp)
+                CloseIcon(tint = FileCategoryColors.closeStroke(colors.isDark), size = 20.dp)
             }
         }
     }

@@ -143,4 +143,6 @@ object FileCategoryColors {
     fun uiAccentPalette(isDark: Boolean): CategoryPalette = if (isDark) DARK_UI_ACCENT else LIGHT_DOCUMENTS
 
     fun iconStroke(palette: CategoryPalette, isDark: Boolean): Color = if (isDark) palette.text else palette.border
+
+    fun closeStroke(isDark: Boolean): Color = iconStroke(paletteFor(FileCategory.VIDEO, isDark), isDark)
 }

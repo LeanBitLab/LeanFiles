@@ -148,7 +148,11 @@ private fun AnalyzerBottomDock(
                     InfoIcon(tint = it, iconSize = 18.dp)
                 }
             }
-            IconAction(label = "Close analyzer", onClick = onDismiss) { CloseIcon(tint = it, size = 18.dp) }
+            IconAction(
+                label = "Close analyzer",
+                contentColor = FileCategoryColors.closeStroke(colors.isDark),
+                onClick = onDismiss,
+            ) { CloseIcon(tint = it, size = 18.dp) }
         }
     }
 }

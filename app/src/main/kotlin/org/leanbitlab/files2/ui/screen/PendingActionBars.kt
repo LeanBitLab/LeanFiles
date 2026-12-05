@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.DirUiState
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -54,7 +55,11 @@ fun ExtractActionBar(canExtractHere: Boolean, onExtract: () -> Unit, onCancel: (
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconAction(label = "Cancel extract", onClick = onCancel) { CloseIcon(tint = it, size = 18.dp) }
+        IconAction(
+            label = "Cancel extract",
+            contentColor = FileCategoryColors.closeStroke(colors.isDark),
+            onClick = onCancel,
+        ) { CloseIcon(tint = it, size = 18.dp) }
         BasicText(
             text = "1 ARCHIVE TO EXTRACT",
             style = PaperInkType.label.copy(color = colors.ink),

@@ -58,7 +58,12 @@ fun SelectionActionBar(
     val minWidth = if (isTrash || isArchive) 260.dp else 320.dp
     FloatingBar(horizontalArrangement = Arrangement.SpaceBetween, minFullWidth = minWidth) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconAction(label = "Clear selection", buttonSize = btnSize, onClick = onClearSelection) {
+            IconAction(
+                label = "Clear selection",
+                buttonSize = btnSize,
+                contentColor = FileCategoryColors.closeStroke(colors.isDark),
+                onClick = onClearSelection,
+            ) {
                 CloseIcon(tint = it, size = 20.dp)
             }
             BasicText(
@@ -131,7 +136,11 @@ fun ClipboardActionBar(
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconAction(label = "Cancel clipboard", onClick = onCancel) { CloseIcon(tint = it, size = 18.dp) }
+        IconAction(
+            label = "Cancel clipboard",
+            contentColor = FileCategoryColors.closeStroke(colors.isDark),
+            onClick = onCancel,
+        ) { CloseIcon(tint = it, size = 18.dp) }
         BasicText(
             text = "$itemCount TO $verb",
             style = PaperInkType.label.copy(color = colors.ink),

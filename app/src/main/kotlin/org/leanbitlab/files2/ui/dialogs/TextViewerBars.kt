@@ -121,7 +121,11 @@ fun TextViewerBottomBar(
                     }
                 }
             }
-            IconAction(label = "Close viewer", onClick = onDismiss) {
+            IconAction(
+                label = "Close viewer",
+                contentColor = FileCategoryColors.closeStroke(colors.isDark),
+                onClick = onDismiss,
+            ) {
                 CloseIcon(tint = it, size = 18.dp)
             }
         }

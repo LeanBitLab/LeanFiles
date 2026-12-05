@@ -127,4 +127,32 @@ class HomeMultiVolumeTest {
         assertTrue(analyzed)
         assertTrue(settingsOpened)
     }
+
+    @Test
+    fun homeCategoryBottomBarOmitsNewFolderAndKeepsFiveActions() {
+        composeTestRule.setContent {
+            PaperInkTheme {
+                BottomActionBar(
+                    state = DirUiState(currentPathDisplay = "home:cat/IMAGES", hasAllFilesAccess = true),
+                    onOpenDrawer = {},
+                    onToggleHidden = {},
+                    onOpenSearch = {},
+                    onSetSort = { _, _ -> },
+                    onSetViewMode = {},
+                    onNewFolder = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithContentDescription("New folder").assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("Analyze").assertDoesNotExist()
+        val menuLeft = composeTestRule.onNodeWithContentDescription("Menu").getBoundsInRoot().left
+        val searchLeft = composeTestRule.onNodeWithContentDescription("Search").getBoundsInRoot().left
+        val sortLeft = composeTestRule.onNodeWithContentDescription("Sort").getBoundsInRoot().left
+        val viewLeft = composeTestRule.onNodeWithContentDescription("View mode").getBoundsInRoot().left
+        val closeLeft = composeTestRule.onNodeWithContentDescription("Close tab").getBoundsInRoot().left
+        assertTrue(menuLeft < searchLeft)
+        assertTrue(searchLeft < sortLeft)
+        assertTrue(sortLeft < viewLeft)
+        assertTrue(viewLeft < closeLeft)
+    }
 }

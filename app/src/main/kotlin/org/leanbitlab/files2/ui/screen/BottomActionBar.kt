@@ -63,6 +63,7 @@ fun BottomActionBar(
     onOpenSettings: () -> Unit = {},
 ) {
     val isDark = LocalPaperInkColors.current.isDark
+    val menuTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.APPS, isDark), isDark)
     val searchTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.CODE, isDark), isDark)
     val folderTint = FileCategoryColors.iconStroke(FileCategoryColors.folderPalette(isDark), isDark)
     val analyzeTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.IMAGES, isDark), isDark)
@@ -70,9 +71,10 @@ fun BottomActionBar(
     val trashTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.VIDEO, isDark), isDark)
     val viewTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.AUDIO, isDark), isDark)
     val sortTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, isDark), isDark)
+    val closeTint = FileCategoryColors.closeStroke(isDark)
 
     FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
-        IconAction(label = "Menu", onClick = onOpenDrawer) {
+        IconAction(label = "Menu", contentColor = menuTint, onClick = onOpenDrawer) {
             MenuIcon(tint = it, size = 20.dp)
         }
         IconAction(
@@ -129,10 +131,10 @@ fun BottomActionBar(
                         ArchiveIcon(tint = it, size = 20.dp)
                     }
                 }
+                state.isHomeCategory -> Unit
                 else -> {
                     IconAction(
                         label = "New folder",
-                        enabled = !state.isHome && !state.isHomeCategory,
                         contentColor = folderTint,
                         onClick = onNewFolder,
                     ) {
@@ -141,7 +143,7 @@ fun BottomActionBar(
                 }
             }
         }
-        IconAction(label = "Close tab", enabled = canCloseTab, onClick = onCloseTab) {
+        IconAction(label = "Close tab", enabled = canCloseTab, contentColor = closeTint, onClick = onCloseTab) {
             CloseIcon(tint = it, size = 18.dp)
         }
     }
@@ -204,6 +206,8 @@ fun SearchStrip(
             },
         )
         Spacer(modifier = Modifier.width(8.dp))
-        IconAction(label = "Close search", onClick = onClose) { CloseIcon(tint = it, size = 18.dp) }
+        IconAction(label = "Close search", contentColor = FileCategoryColors.closeStroke(colors.isDark), onClick = onClose) {
+            CloseIcon(tint = it, size = 18.dp)
+        }
     }
 }

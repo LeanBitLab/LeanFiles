@@ -241,7 +241,11 @@ private fun PdfViewerBottomBar(
                     }
                 }
             }
-            IconAction(label = "Close PDF", onClick = onDismiss) {
+            IconAction(
+                label = "Close PDF",
+                contentColor = FileCategoryColors.closeStroke(colors.isDark),
+                onClick = onDismiss,
+            ) {
                 CloseIcon(tint = it, size = 18.dp)
             }
         }

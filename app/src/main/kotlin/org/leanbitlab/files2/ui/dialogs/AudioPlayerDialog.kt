@@ -49,6 +49,7 @@ import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.screen.FloatingBar
 import org.leanbitlab.files2.ui.screen.IconAction
 import org.leanbitlab.files2.ui.state.AudioPlayerController
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -170,7 +171,11 @@ fun AudioPlayerDialog(
                     ChevronRightIcon(tint = colors.ink, iconSize = 22.dp)
                 }
             }
-            IconAction(label = "Close player", onClick = closeAll) {
+            IconAction(
+                label = "Close player",
+                contentColor = FileCategoryColors.closeStroke(colors.isDark),
+                onClick = closeAll,
+            ) {
                 CloseIcon(tint = it, size = 18.dp)
             }
         }

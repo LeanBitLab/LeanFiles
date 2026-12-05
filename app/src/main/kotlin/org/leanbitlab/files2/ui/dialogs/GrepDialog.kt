@@ -211,7 +211,7 @@ private fun GrepBottomDock(
                 BasicText(if (running) "STOP" else "GO", style = PaperInkType.label.copy(color = btnPal.text))
             }
             Spacer(Modifier.width(4.dp))
-            IconAction(label = "Close finder", onClick = onDismiss) { CloseIcon(tint = it, size = 18.dp) }
+            IconAction(label = "Close finder", contentColor = FileCategoryColors.closeStroke(colors.isDark), onClick = onDismiss) { CloseIcon(tint = it, size = 18.dp) }
         }
     }
     LaunchedEffect(Unit) { focus.requestFocus() }
