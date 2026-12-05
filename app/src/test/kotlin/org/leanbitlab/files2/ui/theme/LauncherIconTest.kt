@@ -28,15 +28,22 @@ class LauncherIconTest {
         assertNotNull(ContextCompat.getDrawable(context, R.drawable.ic_launcher_monochrome))
 
         val fillColors = mutableListOf<Int>()
+        val strokeColors = mutableListOf<Int>()
+        val strokeWidths = mutableListOf<String>()
+        val androidNs = "http://schemas.android.com/apk/res/android"
         context.resources.getXml(R.drawable.ic_launcher_foreground).use { parser ->
             var event = parser.eventType
             while (event != XmlPullParser.END_DOCUMENT) {
                 if (event == XmlPullParser.START_TAG && parser.name == "path") {
-                    fillColors += parser.getAttributeIntValue("http://schemas.android.com/apk/res/android", "fillColor", 0)
+                    fillColors += parser.getAttributeIntValue(androidNs, "fillColor", 0)
+                    strokeColors += parser.getAttributeIntValue(androidNs, "strokeColor", 0)
+                    strokeWidths += parser.getAttributeValue(androidNs, "strokeWidth").orEmpty()
                 }
                 event = parser.next()
             }
         }
         assertEquals(listOf(Color.parseColor("#5E8368"), Color.parseColor("#7CA185")), fillColors)
+        assertEquals(listOf(Color.parseColor("#2F4836"), Color.parseColor("#2F4836")), strokeColors)
+        assertEquals(listOf("2.2", "2.2"), strokeWidths)
     }
 }
