@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -33,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.ui.icons.CloseIcon
+import org.leanbitlab.files2.ui.screen.FloatingBar
 import org.leanbitlab.files2.ui.screen.IconAction
 import org.leanbitlab.files2.ui.state.ViewMode
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
@@ -117,16 +116,7 @@ fun SettingsDialog(
 
         val tabPal = FileCategoryColors.uiAccentPalette(colors.isDark)
         val activeBg = lerp(tabPal.bg, tabPal.border, if (colors.isDark) 0.36f else 0.24f)
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surface, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -159,7 +149,7 @@ fun SettingsDialog(
                     }
                 }
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             IconAction(label = "Close settings", onClick = onDismiss) {
                 CloseIcon(tint = it, size = 18.dp)
             }

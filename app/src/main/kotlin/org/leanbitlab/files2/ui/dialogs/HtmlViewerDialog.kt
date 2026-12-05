@@ -14,13 +14,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
@@ -40,6 +38,7 @@ import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.data.model.HtmlViewerState
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
+import org.leanbitlab.files2.ui.screen.FloatingBar
 import org.leanbitlab.files2.ui.screen.IconAction
 import org.leanbitlab.files2.ui.state.HtmlViewerController
 import org.leanbitlab.files2.ui.theme.CategoryPalette
@@ -168,8 +167,6 @@ private fun HtmlBottomBars(
     }
 }
 
-private val DockShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-
 @Composable
 private fun HtmlDockBar(
     state: HtmlViewerState,
@@ -181,16 +178,7 @@ private fun HtmlDockBar(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
-    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.surface, DockShape)
-            .navigationBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -199,20 +187,18 @@ private fun HtmlDockBar(
             DockPill("A-", colors.surfaceRaised, colors.ink) { controller.stepTextScale(-0.15f) }
             BasicText("$pct%", style = PaperInkType.meta.copy(color = colors.inkMuted))
             DockPill("A+", colors.surfaceRaised, colors.ink) { controller.stepTextScale(0.15f) }
-            val searchBg = if (state.searchActive) lerp(docPal.bg, docPal.border, if (colors.isDark) 0.28f else 0.22f) else colors.surfaceRaised
-            Box(
-                modifier = Modifier.heightIn(min = 36.dp).clip(PaperInkShapes.button).background(searchBg).clickable(role = Role.Button, onClick = controller::toggleSearch).padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) { SearchIcon(tint = if (state.searchActive) docPal.text else colors.ink, size = 16.dp) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (state.isDocx) {
-                DockPill("OPEN", docPal.bg, docPal.text, onOpenExternal)
-            } else {
-                DockPill("SOURCE", codePal.bg, codePal.text, onViewSource)
-            }
-            IconAction(label = "Close HTML viewer", onClick = onDismiss) { CloseIcon(tint = it, size = 18.dp) }
+        val searchBg = if (state.searchActive) lerp(docPal.bg, docPal.border, if (colors.isDark) 0.28f else 0.22f) else colors.surfaceRaised
+        Box(
+            modifier = Modifier.heightIn(min = 36.dp).clip(PaperInkShapes.button).background(searchBg).clickable(role = Role.Button, onClick = controller::toggleSearch).padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) { SearchIcon(tint = if (state.searchActive) docPal.text else colors.ink, size = 16.dp) }
+        if (state.isDocx) {
+            DockPill("OPEN", docPal.bg, docPal.text, onOpenExternal)
+        } else {
+            DockPill("SOURCE", codePal.bg, codePal.text, onViewSource)
         }
+        IconAction(label = "Close HTML viewer", onClick = onDismiss) { CloseIcon(tint = it, size = 18.dp) }
     }
 }
 

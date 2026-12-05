@@ -105,8 +105,8 @@ fun TextViewerBottomBar(
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!state.isEditing && state.isPaged) {
+            if (!state.isEditing && state.isPaged) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     PageButton(enabled = state.hasPrev && !state.loading, onClick = onPrev) {
                         ChevronLeftIcon(tint = colors.ink, iconSize = 22.dp)
                     }
@@ -119,11 +119,10 @@ fun TextViewerBottomBar(
                     PageButton(enabled = state.hasNext && !state.loading, onClick = onNext) {
                         ChevronRightIcon(tint = colors.ink, iconSize = 22.dp)
                     }
-                    Spacer(modifier = Modifier.width(4.dp))
                 }
-                IconAction(label = "Close viewer", onClick = onDismiss) {
-                    CloseIcon(tint = it, size = 18.dp)
-                }
+            }
+            IconAction(label = "Close viewer", onClick = onDismiss) {
+                CloseIcon(tint = it, size = 18.dp)
             }
         }
     }

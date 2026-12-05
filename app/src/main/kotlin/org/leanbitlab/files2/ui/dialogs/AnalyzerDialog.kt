@@ -3,7 +3,6 @@ package org.leanbitlab.files2.ui.dialogs
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -139,29 +137,18 @@ private fun AnalyzerBottomDock(
             )
             BasicText(meta, style = PaperInkType.meta.copy(color = colors.inkMuted), maxLines = 1)
         }
-        FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AnalyzerTab.entries.forEach { tab ->
-                    AnalyzerTabIcon(tab = tab, on = state.tab == tab) { onSelectTab(tab) }
+        FloatingBar(horizontalArrangement = Arrangement.SpaceBetween, minFullWidth = 300.dp) {
+            AnalyzerTab.entries.forEach { tab ->
+                AnalyzerTabIcon(tab = tab, on = state.tab == tab) { onSelectTab(tab) }
+            }
+            if (state.node != null) {
+                val infoPal = FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, colors.isDark)
+                val infoTint = FileCategoryColors.iconStroke(infoPal, colors.isDark)
+                IconAction(label = "Open folder in manager", contentColor = infoTint, onClick = onRevealFolder) {
+                    InfoIcon(tint = it, iconSize = 18.dp)
                 }
             }
-            Spacer(Modifier.width(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (state.node != null) {
-                    val infoPal = FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, colors.isDark)
-                    val infoTint = FileCategoryColors.iconStroke(infoPal, colors.isDark)
-                    IconAction(label = "Open folder in manager", contentColor = infoTint, onClick = onRevealFolder) {
-                        InfoIcon(tint = it, iconSize = 18.dp)
-                    }
-                }
-                IconAction(label = "Close analyzer", onClick = onDismiss) { CloseIcon(tint = it, size = 18.dp) }
-            }
+            IconAction(label = "Close analyzer", onClick = onDismiss) { CloseIcon(tint = it, size = 18.dp) }
         }
     }
 }

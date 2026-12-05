@@ -104,21 +104,28 @@ fun SettingsIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
         val sw = sx(1.5f)
         val cx = sx(12f)
         val cy = sy(12f)
-        drawCircle(color = tint, radius = sx(3.5f), style = Stroke(width = sw))
-        val rInner = sx(5.5f)
-        val rOuter = sx(8.5f)
-        for (i in 0 until 6) {
-            val angle = i * (Math.PI / 3.0)
-            val cos = Math.cos(angle).toFloat()
-            val sin = Math.sin(angle).toFloat()
-            drawLine(
-                color = tint,
-                start = Offset(cx + rInner * cos, cy + rInner * sin),
-                end = Offset(cx + rOuter * cos, cy + rOuter * sin),
-                strokeWidth = sw * 1.8f,
-                cap = StrokeCap.Round,
+        drawCircle(color = tint, radius = sx(3.0f), center = Offset(cx, cy), style = Stroke(width = sw))
+        val rValley = sx(6.7f)
+        val rTip = sx(9.2f)
+        val baseHalf = Math.toRadians(13.0)
+        val tipHalf = Math.toRadians(8.5)
+        val gear = Path()
+        for (i in 0 until 8) {
+            val mid = i * (Math.PI / 4.0)
+            val pts = arrayOf(
+                mid - baseHalf to rValley,
+                mid - tipHalf to rTip,
+                mid + tipHalf to rTip,
+                mid + baseHalf to rValley,
             )
+            pts.forEachIndexed { idx, (a, r) ->
+                val px = cx + r * Math.cos(a).toFloat()
+                val py = cy + r * Math.sin(a).toFloat()
+                if (i == 0 && idx == 0) gear.moveTo(px, py) else gear.lineTo(px, py)
+            }
         }
+        gear.close()
+        drawPath(gear, color = tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
@@ -203,5 +210,47 @@ fun AnalyzeIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
         }
         drawPath(mainPie, color = tint, style = st)
         drawPath(slice, color = tint, style = st)
+    }
+}
+
+/** Outlined pastel sage folder glyph matching ic_launcher_foreground inside its 72dp safe zone. */
+@Composable
+fun LauncherFolderGlyph(modifier: Modifier = Modifier, size: Dp = 36.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        fun fx(v: Float): Float = ((v - 18f) / 72f) * this.size.width
+        fun fy(v: Float): Float = ((v - 18f) / 72f) * this.size.height
+        val sw = (2.2f / 72f) * this.size.minDimension
+        val outline = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val outlineColor = Color(0xFF2F4836)
+        val backPath = Path().apply {
+            moveTo(fx(34f), fy(42.2f))
+            quadraticTo(fx(34f), fy(39f), fx(37.2f), fy(39f))
+            lineTo(fx(46.5f), fy(39f))
+            cubicTo(fx(48.3f), fy(39f), fx(49.4f), fy(39.8f), fx(50.4f), fy(41f))
+            lineTo(fx(51.4f), fy(42.2f))
+            cubicTo(fx(52f), fy(42.8f), fx(52.8f), fy(43f), fx(53.8f), fy(43f))
+            lineTo(fx(70.8f), fy(43f))
+            quadraticTo(fx(74f), fy(43f), fx(74f), fy(46.2f))
+            lineTo(fx(74f), fy(65.8f))
+            quadraticTo(fx(74f), fy(69f), fx(70.8f), fy(69f))
+            lineTo(fx(37.2f), fy(69f))
+            quadraticTo(fx(34f), fy(69f), fx(34f), fy(65.8f))
+            close()
+        }
+        val frontPath = Path().apply {
+            moveTo(fx(34f), fy(48.7f))
+            quadraticTo(fx(34f), fy(45.5f), fx(37.2f), fy(45.5f))
+            lineTo(fx(70.8f), fy(45.5f))
+            quadraticTo(fx(74f), fy(45.5f), fx(74f), fy(48.7f))
+            lineTo(fx(74f), fy(65.8f))
+            quadraticTo(fx(74f), fy(69f), fx(70.8f), fy(69f))
+            lineTo(fx(37.2f), fy(69f))
+            quadraticTo(fx(34f), fy(69f), fx(34f), fy(65.8f))
+            close()
+        }
+        drawPath(backPath, color = Color(0xFF5E8368))
+        drawPath(backPath, color = outlineColor, style = outline)
+        drawPath(frontPath, color = Color(0xFF7CA185))
+        drawPath(frontPath, color = outlineColor, style = outline)
     }
 }

@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -53,6 +54,7 @@ fun IconAction(
     bordered: Boolean = false,
     containerColor: Color? = null,
     contentColor: Color? = null,
+    buttonSize: Dp = 40.dp,
     icon: @Composable (Color) -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
@@ -70,7 +72,7 @@ fun IconAction(
     }
     Box(
         modifier = modifier
-            .size(40.dp)
+            .size(buttonSize)
             .clip(shape)
             .alpha(if (enabled) 1f else 0.35f)
             .then(containerMod)
@@ -89,6 +91,7 @@ private val BottomBarShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp
 @Composable
 fun FloatingBar(
     horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    minFullWidth: Dp = 280.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
@@ -96,12 +99,11 @@ fun FloatingBar(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(8.dp, BottomBarShape)
-            .clip(BottomBarShape)
-            .background(colors.surface)
+            .shadow(8.dp, BottomBarShape, clip = false)
+            .background(colors.surface, BottomBarShape)
             .then(if (!isImeVisible) Modifier.navigationBarsPadding() else Modifier),
     ) {
-        val narrow = maxWidth < 280.dp
+        val narrow = maxWidth < minFullWidth
         val rowMod = if (narrow) {
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp)
         } else {

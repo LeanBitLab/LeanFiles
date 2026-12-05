@@ -1,13 +1,18 @@
 package org.leanbitlab.files2.ui.dialogs
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -119,8 +124,42 @@ class PdfAndAnalyzerUiTest {
         }
 
         composeTestRule.onNodeWithContentDescription("MAP").assertExists()
+        val storageBounds = composeTestRule.onNodeWithContentDescription("STORAGE").getBoundsInRoot()
+        val mapBounds = composeTestRule.onNodeWithContentDescription("MAP").getBoundsInRoot()
+        val dupesBounds = composeTestRule.onNodeWithContentDescription("DUPES").getBoundsInRoot()
+        val revealBounds = composeTestRule.onNodeWithContentDescription("Open folder in manager").getBoundsInRoot()
+        val closeBounds = composeTestRule.onNodeWithContentDescription("Close analyzer").getBoundsInRoot()
+        val gap1 = (mapBounds.left - storageBounds.right).value
+        val gap2 = (revealBounds.left - dupesBounds.right).value
+        val gap3 = (closeBounds.left - revealBounds.right).value
+        assertEquals("Analyzer dock gaps must be equal (gap1=$gap1, gap2=$gap2)", gap1, gap2, 2.0f)
+        assertEquals("Analyzer dock gaps must be equal (gap2=$gap2, gap3=$gap3)", gap2, gap3, 2.0f)
+
         composeTestRule.onNodeWithContentDescription("Open folder in manager").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals("/storage/emulated/0", revealedPath)
+    }
+
+    @Test
+    fun selectionActionBarDistributesWithoutClippingAt360dp() {
+        composeTestRule.setContent {
+            PaperInkTheme {
+                Box(modifier = androidx.compose.ui.Modifier.width(360.dp)) {
+                    SelectionActionBar(
+                        selectedCount = 2,
+                        onClearSelection = {},
+                        onSelectAll = {},
+                        onRename = {},
+                        onCopy = {},
+                        onMove = {},
+                        onDelete = {},
+                        canShare = true,
+                    )
+                }
+            }
+        }
+        val rootRight = composeTestRule.onRoot().getBoundsInRoot().right
+        val deleteRight = composeTestRule.onNodeWithContentDescription("Delete").getBoundsInRoot().right
+        assertTrue("Delete ($deleteRight) must not clip past 360dp ($rootRight)", deleteRight <= rootRight)
     }
 
     @Test

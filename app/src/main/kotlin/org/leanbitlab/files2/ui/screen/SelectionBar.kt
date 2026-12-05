@@ -2,16 +2,12 @@ package org.leanbitlab.files2.ui.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -56,55 +52,59 @@ fun SelectionActionBar(
     onExtractSelected: () -> Unit = {},
 ) {
     val colors = LocalPaperInkColors.current
-    FloatingBar {
-        IconAction(label = "Clear selection", onClick = onClearSelection) { CloseIcon(tint = it, size = 20.dp) }
-        BasicText(
-            text = "$selectedCount",
-            style = PaperInkType.bodyStrong.copy(color = colors.ink),
-            modifier = Modifier.padding(horizontal = 6.dp),
-        )
-        Row(
-            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconAction(label = "Select all", onClick = onSelectAll) { SelectAllIcon(tint = it) }
-            when {
-                isTrash -> {
-                    PillButton(label = "RESTORE", filled = true, onClick = onRestoreSelected)
-                    PillButton(label = "PURGE", destructive = true, onClick = onPurgeSelected)
+    val extraIcons = (if (selectedCount == 1) 1 else 0) + (if (canShare) 1 else 0)
+    val actionCount = 6 + extraIcons
+    val btnSize = if (!isTrash && !isArchive && actionCount >= 7) 36.dp else 40.dp
+    val minWidth = if (isTrash || isArchive) 260.dp else 320.dp
+    FloatingBar(horizontalArrangement = Arrangement.SpaceBetween, minFullWidth = minWidth) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconAction(label = "Clear selection", buttonSize = btnSize, onClick = onClearSelection) {
+                CloseIcon(tint = it, size = 20.dp)
+            }
+            BasicText(
+                text = "$selectedCount",
+                style = PaperInkType.bodyStrong.copy(color = colors.ink),
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        IconAction(label = "Select all", buttonSize = btnSize, onClick = onSelectAll) { SelectAllIcon(tint = it) }
+        when {
+            isTrash -> {
+                PillButton(label = "RESTORE", filled = true, onClick = onRestoreSelected)
+                PillButton(label = "PURGE", destructive = true, onClick = onPurgeSelected)
+            }
+            isArchive -> {
+                PillButton(label = "EXTRACT", filled = true, onClick = onExtractSelected)
+            }
+            else -> {
+                val infoTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, colors.isDark), colors.isDark)
+                val shareTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.APPS, colors.isDark), colors.isDark)
+                val renameTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.CODE, colors.isDark), colors.isDark)
+                val copyTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.IMAGES, colors.isDark), colors.isDark)
+                val moveTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.AUDIO, colors.isDark), colors.isDark)
+                val arcTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.ARCHIVES, colors.isDark), colors.isDark)
+                val delTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.VIDEO, colors.isDark), colors.isDark)
+                if (selectedCount == 1) {
+                    IconAction(label = "Info", buttonSize = btnSize, contentColor = infoTint, onClick = onInfo) { InfoIcon(tint = it) }
                 }
-                isArchive -> {
-                    PillButton(label = "EXTRACT", filled = true, onClick = onExtractSelected)
+                if (canShare) {
+                    IconAction(label = "Share", buttonSize = btnSize, contentColor = shareTint, onClick = onShare) { ShareIcon(tint = it) }
                 }
-                else -> {
-                    val infoTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, colors.isDark), colors.isDark)
-                    val shareTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.APPS, colors.isDark), colors.isDark)
-                    val renameTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.CODE, colors.isDark), colors.isDark)
-                    val copyTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.IMAGES, colors.isDark), colors.isDark)
-                    val moveTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.AUDIO, colors.isDark), colors.isDark)
-                    val arcTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.ARCHIVES, colors.isDark), colors.isDark)
-                    val delTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.VIDEO, colors.isDark), colors.isDark)
-                    if (selectedCount == 1) {
-                        IconAction(label = "Info", contentColor = infoTint, onClick = onInfo) { InfoIcon(tint = it) }
-                    }
-                    if (canShare) {
-                        IconAction(label = "Share", contentColor = shareTint, onClick = onShare) { ShareIcon(tint = it) }
-                    }
-                    IconAction(label = "Rename", contentColor = renameTint, onClick = onRename) { RenameIcon(tint = it) }
-                    IconAction(
-                        label = if (toOtherPane) "Copy to other pane" else "Copy",
-                        contentColor = copyTint,
-                        onClick = onCopy,
-                    ) { CopyIcon(tint = it) }
-                    IconAction(
-                        label = if (toOtherPane) "Move to other pane" else "Cut",
-                        contentColor = moveTint,
-                        onClick = onMove,
-                    ) { MoveIcon(tint = it) }
-                    IconAction(label = "Archive", contentColor = arcTint, onClick = onArchive) { ArchiveIcon(tint = it) }
-                    IconAction(label = "Delete", contentColor = delTint, onClick = onDelete) { DeleteIcon(tint = it) }
-                }
+                IconAction(label = "Rename", buttonSize = btnSize, contentColor = renameTint, onClick = onRename) { RenameIcon(tint = it) }
+                IconAction(
+                    label = if (toOtherPane) "Copy to other pane" else "Copy",
+                    buttonSize = btnSize,
+                    contentColor = copyTint,
+                    onClick = onCopy,
+                ) { CopyIcon(tint = it) }
+                IconAction(
+                    label = if (toOtherPane) "Move to other pane" else "Cut",
+                    buttonSize = btnSize,
+                    contentColor = moveTint,
+                    onClick = onMove,
+                ) { MoveIcon(tint = it) }
+                IconAction(label = "Archive", buttonSize = btnSize, contentColor = arcTint, onClick = onArchive) { ArchiveIcon(tint = it) }
+                IconAction(label = "Delete", buttonSize = btnSize, contentColor = delTint, onClick = onDelete) { DeleteIcon(tint = it) }
             }
         }
     }

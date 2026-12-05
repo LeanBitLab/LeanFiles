@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -42,7 +43,7 @@ import org.leanbitlab.files2.data.model.TabItem
 import org.leanbitlab.files2.ui.icons.AnalyzeIcon
 import org.leanbitlab.files2.ui.icons.BookmarkIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
-import org.leanbitlab.files2.ui.icons.FolderIcon
+import org.leanbitlab.files2.ui.icons.LauncherFolderGlyph
 import org.leanbitlab.files2.ui.icons.PlusIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
 import org.leanbitlab.files2.ui.icons.SettingsIcon
@@ -105,32 +106,27 @@ fun NavigationDrawer(
                 .safeDrawingPadding()
                 .verticalScroll(scrollState),
         ) {
-            val brandPal = FileCategoryColors.paletteFor(FileCategory.CODE, colors.isDark)
             val homePal = FileCategoryColors.uiAccentPalette(colors.isDark)
             val volPal = FileCategoryColors.paletteFor(FileCategory.IMAGES, colors.isDark)
-            val bmPal = FileCategoryColors.folderPalette(colors.isDark)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(brandPal.bg)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(PaperInkShapes.chip)
-                        .background(bmPal.bg),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFFDDD0B6)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    FolderIcon(tint = bmPal.text, fill = bmPal.bg, size = 20.dp)
+                    LauncherFolderGlyph(size = 36.dp)
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
-                    BasicText("LeanFiles", style = PaperInkType.title.copy(color = brandPal.text))
-                    BasicText("by LeanBitLab", style = PaperInkType.meta.copy(color = brandPal.text.copy(alpha = 0.78f)))
+                    BasicText("LeanFiles", style = PaperInkType.title.copy(color = colors.ink))
+                    BasicText("by LeanBitLab", style = PaperInkType.meta.copy(color = colors.inkMuted))
                 }
             }
             DrawerHairlineDivider()
@@ -162,6 +158,7 @@ fun NavigationDrawer(
             }
             DrawerHairlineDivider()
             DrawerSectionHeader("BOOKMARKS")
+            val bmPal = FileCategoryColors.folderPalette(colors.isDark)
             bookmarks.forEach { bm ->
                 DrawerItemRow(
                     label = bm.name,
