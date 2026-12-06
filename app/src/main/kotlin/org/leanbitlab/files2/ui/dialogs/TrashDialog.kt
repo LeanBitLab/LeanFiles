@@ -98,16 +98,7 @@ fun TrashDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                Box(
-                    modifier = Modifier
-                        .background(colors.surfaceRaised, PaperInkShapes.button)
-                        .clickable(role = Role.Button, onClick = onDismiss)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .heightIn(min = 38.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText("CLOSE", style = PaperInkType.label.copy(color = colors.ink))
-                }
+                DialogIconButton(label = "CLOSE", filled = false, onClick = onDismiss)
             }
         }
     }

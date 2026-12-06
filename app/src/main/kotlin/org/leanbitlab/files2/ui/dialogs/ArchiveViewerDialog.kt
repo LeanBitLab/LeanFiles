@@ -103,10 +103,10 @@ fun ArchiveViewerDialog(
 
             Spacer(modifier = Modifier.height(20.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                ViewerActionButton(label = "CLOSE", filled = false, onClick = onDismiss)
+                DialogIconButton(label = "CLOSE", filled = false, onClick = onDismiss)
                 if (state.viewerResult != null && state.viewerResult.entries.isNotEmpty()) {
                     Spacer(modifier = Modifier.width(10.dp))
-                    ViewerActionButton(label = "EXTRACT ALL", filled = true, onClick = onExtractAll)
+                    DialogIconButton(label = "EXTRACT ALL", filled = true, onClick = onExtractAll)
                 }
             }
         }
@@ -138,32 +138,5 @@ private fun ArchiveEntryRow(entry: ArchiveEntry) {
                 style = PaperInkType.meta.copy(color = colors.inkMuted),
             )
         }
-    }
-}
-
-@Composable
-private fun ViewerActionButton(label: String, filled: Boolean, onClick: () -> Unit) {
-    val colors = LocalPaperInkColors.current
-    val mod = if (filled) {
-        Modifier.background(colors.inverseBg, PaperInkShapes.button)
-    } else {
-        Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
-    }
-    Box(
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .then(mod)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp)
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            style = PaperInkType.label.copy(color = if (filled) colors.inverseInk else colors.ink),
-        )
     }
 }

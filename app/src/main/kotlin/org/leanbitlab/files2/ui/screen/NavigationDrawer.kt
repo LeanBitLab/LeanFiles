@@ -133,7 +133,6 @@ fun NavigationDrawer(
             DrawerSectionHeader("STORAGE VOLUMES")
             DrawerItemRow(
                 label = "Home",
-                subtext = "Categorized files",
                 isSelected = currentPath == "home:",
                 badgeColor = homePal.bg,
                 leading = { StorageIcon(tint = homePal.text, size = 16.dp) },
@@ -143,7 +142,7 @@ fun NavigationDrawer(
                 val selected = currentPath.startsWith(vol.path)
                 DrawerItemRow(
                     label = vol.name,
-                    subtext = if (vol.isAvailable) vol.path else "NOT MOUNTED",
+                    subtext = if (vol.isAvailable) null else "NOT MOUNTED",
                     isSelected = selected,
                     enabled = vol.isAvailable,
                     badgeColor = if (vol.isAvailable) volPal.bg else colors.surfaceRaised,
@@ -162,7 +161,6 @@ fun NavigationDrawer(
             bookmarks.forEach { bm ->
                 DrawerItemRow(
                     label = bm.name,
-                    subtext = bm.path,
                     isSelected = currentPath == bm.path,
                     badgeColor = bmPal.bg,
                     leading = { BookmarkIcon(tint = bmPal.text, size = 16.dp) },

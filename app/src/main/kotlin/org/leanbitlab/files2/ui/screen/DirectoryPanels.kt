@@ -19,7 +19,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.ui.icons.CloseIcon
+import org.leanbitlab.files2.ui.icons.EyeIcon
 import org.leanbitlab.files2.ui.icons.FolderIcon
+import org.leanbitlab.files2.ui.icons.RetryIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
 import org.leanbitlab.files2.ui.icons.WarningIcon
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
@@ -45,7 +48,7 @@ fun ErrorPanel(message: String, onRetry: () -> Unit) {
             Spacer(modifier = Modifier.height(6.dp))
             BasicText(message, style = PaperInkType.meta.copy(color = colors.inkMuted))
             Spacer(modifier = Modifier.height(10.dp))
-            InkButton(label = "RETRY", filled = true, onClick = onRetry)
+            InkButton(label = "RETRY", filled = true, icon = { RetryIcon(tint = it) }, onClick = onRetry)
         }
     }
 }
@@ -92,10 +95,10 @@ fun EmptyPanel(
         )
         if (searching) {
             Spacer(modifier = Modifier.height(14.dp))
-            InkButton(label = "CLEAR SEARCH", filled = false, onClick = onClearSearch)
+            InkButton(label = "CLEAR SEARCH", filled = false, icon = { CloseIcon(tint = it) }, onClick = onClearSearch)
         } else if (!showHidden) {
             Spacer(modifier = Modifier.height(14.dp))
-            InkButton(label = "SHOW HIDDEN FILES", filled = false, onClick = onShowHidden)
+            InkButton(label = "SHOW HIDDEN FILES", filled = false, icon = { EyeIcon(tint = it, visible = true) }, onClick = onShowHidden)
         }
     }
 }

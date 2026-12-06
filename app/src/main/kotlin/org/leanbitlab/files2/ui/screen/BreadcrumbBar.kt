@@ -48,7 +48,7 @@ fun BreadcrumbBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .heightIn(min = 40.dp)
             .clip(PaperInkShapes.button)
             .background(colors.surface)

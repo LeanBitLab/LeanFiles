@@ -23,9 +23,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.DupeFunnel
 import org.leanbitlab.files2.data.model.FileCategory
+import org.leanbitlab.files2.ui.icons.DupesIcon
 import org.leanbitlab.files2.ui.screen.TransferFormatters
 import org.leanbitlab.files2.ui.state.AnalyzerState
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
@@ -76,10 +79,11 @@ private fun StartPane(candidates: Int, onFind: () -> Unit) {
                     .alpha(if (candidates > 1) 1f else 0.35f)
                     .background(btnPal.bg, PaperInkShapes.button)
                     .clickable(enabled = candidates > 1, role = Role.Button, onClick = onFind)
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 24.dp)
+                    .semantics { contentDescription = "FIND DUPLICATES" },
                 contentAlignment = Alignment.Center,
             ) {
-                BasicText("FIND DUPLICATES", style = PaperInkType.label.copy(color = btnPal.text))
+                DupesIcon(tint = btnPal.text, size = 22.dp)
             }
         }
     }

@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,11 +55,12 @@ fun PaperInkModal(onDismiss: () -> Unit, content: @Composable () -> Unit) {
                 indication = null,
                 onClick = onDismiss,
             ),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.BottomCenter,
     ) {
         Box(
             modifier = Modifier
-                .padding(24.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
                 .widthIn(max = 460.dp)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
@@ -102,9 +106,9 @@ fun NewFolderDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
             )
             Spacer(modifier = Modifier.height(20.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                DialogButton(label = "CANCEL", filled = false, onClick = onDismiss)
+                DialogIconButton(label = "CANCEL", filled = false, onClick = onDismiss)
                 Spacer(modifier = Modifier.width(10.dp))
-                DialogButton(
+                DialogIconButton(
                     label = "CREATE",
                     filled = true,
                     onClick = {
@@ -152,9 +156,9 @@ fun RenameDialog(initialName: String, onDismiss: () -> Unit, onConfirm: (String)
             )
             Spacer(modifier = Modifier.height(20.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                DialogButton(label = "CANCEL", filled = false, onClick = onDismiss)
+                DialogIconButton(label = "CANCEL", filled = false, onClick = onDismiss)
                 Spacer(modifier = Modifier.width(10.dp))
-                DialogButton(
+                DialogIconButton(
                     label = "RENAME",
                     filled = true,
                     onClick = {
@@ -190,9 +194,9 @@ fun DeleteConfirmDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit
             )
             Spacer(modifier = Modifier.height(20.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                DialogButton(label = "CANCEL", filled = false, onClick = onDismiss)
+                DialogIconButton(label = "CANCEL", filled = false, onClick = onDismiss)
                 Spacer(modifier = Modifier.width(10.dp))
-                DialogButton(label = "DELETE", filled = true, destructive = true, onClick = onConfirm)
+                DialogIconButton(label = "DELETE", filled = true, destructive = true, onClick = onConfirm)
             }
         }
     }
@@ -220,39 +224,10 @@ fun CrossVolumeDeleteDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> 
             )
             Spacer(modifier = Modifier.height(20.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                DialogButton(label = "CANCEL", filled = false, onClick = onDismiss)
+                DialogIconButton(label = "CANCEL", filled = false, onClick = onDismiss)
                 Spacer(modifier = Modifier.width(10.dp))
-                DialogButton(label = "DELETE PERMANENTLY", filled = true, destructive = true, onClick = onConfirm)
+                DialogIconButton(label = "DELETE PERMANENTLY", filled = true, destructive = true, onClick = onConfirm)
             }
         }
-    }
-}
-
-@Composable
-private fun DialogButton(label: String, filled: Boolean, destructive: Boolean = false, onClick: () -> Unit) {
-    val colors = LocalPaperInkColors.current
-    val pal = when {
-        destructive -> FileCategoryColors.paletteFor(FileCategory.VIDEO, colors.isDark)
-        filled -> FileCategoryColors.uiAccentPalette(colors.isDark)
-        else -> null
-    }
-    val mod = if (pal != null) {
-        Modifier
-            .background(pal.bg, PaperInkShapes.button)
-    } else {
-        Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
-    }
-    Box(
-        modifier = Modifier
-            .heightIn(min = 40.dp)
-            .then(mod)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            style = PaperInkType.label.copy(color = pal?.text ?: colors.ink),
-        )
     }
 }

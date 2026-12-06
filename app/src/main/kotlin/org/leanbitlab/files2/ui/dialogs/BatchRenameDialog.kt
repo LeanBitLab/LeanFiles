@@ -104,9 +104,9 @@ fun BatchRenameDialog(
             }
             Spacer(modifier = Modifier.height(16.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                ActionButton(label = "CANCEL", filled = false, enabled = true, onClick = onDismiss)
+                DialogIconButton(label = "CANCEL", filled = false, enabled = true, onClick = onDismiss)
                 Spacer(modifier = Modifier.width(10.dp))
-                ActionButton(label = "RENAME ${plan.changeCount}", filled = true, enabled = plan.canApply) { onConfirm(plan) }
+                DialogIconButton(label = "RENAME ${plan.changeCount}", filled = true, enabled = plan.canApply) { onConfirm(plan) }
             }
         }
     }
@@ -187,29 +187,5 @@ private fun ToggleChip(label: String, on: Boolean, onToggle: (Boolean) -> Unit) 
         contentAlignment = Alignment.Center,
     ) {
         BasicText(label, style = PaperInkType.label.copy(color = if (on) colors.inverseInk else colors.ink))
-    }
-}
-
-@Composable
-private fun ActionButton(label: String, filled: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val colors = LocalPaperInkColors.current
-    val mod = when {
-        filled && enabled -> Modifier.background(colors.inverseBg, PaperInkShapes.button)
-        else -> Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
-    }
-    val textColor = when {
-        !enabled -> colors.inkFaint
-        filled -> colors.inverseInk
-        else -> colors.ink
-    }
-    Box(
-        modifier = Modifier
-            .heightIn(min = 40.dp)
-            .then(mod)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(text = label, style = PaperInkType.label.copy(color = textColor))
     }
 }

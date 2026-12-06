@@ -96,7 +96,7 @@ fun ArchiveCreateDialog(
                 )
                 Spacer(modifier = Modifier.height(20.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    DialogActionButton(label = "CANCEL", filled = false, onClick = onCancel)
+                    DialogIconButton(label = "CANCEL", filled = false, onClick = onCancel)
                 }
             } else {
                 BasicText(text = "FILE NAME", style = PaperInkType.meta.copy(color = colors.inkMuted))
@@ -175,9 +175,9 @@ fun ArchiveCreateDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    DialogActionButton(label = "CANCEL", filled = false, onClick = onCancel)
+                    DialogIconButton(label = "CANCEL", filled = false, onClick = onCancel)
                     Spacer(modifier = Modifier.width(10.dp))
-                    DialogActionButton(label = "CREATE", filled = true, onClick = onConfirm)
+                    DialogIconButton(label = "CREATE", filled = true, onClick = onConfirm)
                 }
             }
         }
@@ -234,33 +234,6 @@ private fun ArchiveLevelChip(label: String, selected: Boolean, onClick: () -> Un
         BasicText(
             text = label,
             style = PaperInkType.meta.copy(color = if (selected) colors.inverseInk else colors.ink),
-        )
-    }
-}
-
-@Composable
-private fun DialogActionButton(label: String, filled: Boolean, onClick: () -> Unit) {
-    val colors = LocalPaperInkColors.current
-    val mod = if (filled) {
-        Modifier.background(colors.inverseBg, PaperInkShapes.button)
-    } else {
-        Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
-    }
-    Box(
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .then(mod)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp)
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            style = PaperInkType.label.copy(color = if (filled) colors.inverseInk else colors.ink),
         )
     }
 }

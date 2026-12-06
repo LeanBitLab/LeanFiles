@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.data.model.TabItem
 import org.leanbitlab.files2.data.repo.HomeCategory
+import org.leanbitlab.files2.ui.icons.CheckIcon
 import org.leanbitlab.files2.ui.icons.PlusIcon
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.theme.CategoryPalette
@@ -54,7 +56,7 @@ fun TopLocationHeader(
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
-                        .padding(horizontal = 8.dp)
+                        .padding(horizontal = 16.dp)
                         .fillMaxWidth()
                         .background(colors.bg, PaperInkShapes.dialog)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -66,7 +68,7 @@ fun TopLocationHeader(
                         Spacer(modifier = Modifier.height(2.dp))
                         BasicText("Grant All-Files access to browse /storage/emulated/0.", style = PaperInkType.meta.copy(color = colors.inkMuted))
                     }
-                    InkButton(label = "GRANT", filled = true, onClick = onRequestStorageAccess)
+                    InkButton(label = "GRANT", filled = true, icon = { CheckIcon(tint = it) }, onClick = onRequestStorageAccess)
                 }
             }
         }
@@ -90,7 +92,7 @@ private fun TabStrip(
     }
     LazyRow(
         state = listState,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -151,7 +153,12 @@ private fun tabPalette(path: String, isDark: Boolean): CategoryPalette = when {
 }
 
 @Composable
-fun InkButton(label: String, filled: Boolean = true, onClick: () -> Unit) {
+fun InkButton(
+    label: String,
+    filled: Boolean = true,
+    icon: (@Composable (Color) -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val colors = LocalPaperInkColors.current
     val pal = FileCategoryColors.uiAccentPalette(colors.isDark)
     val mod = if (filled) {
@@ -166,9 +173,11 @@ fun InkButton(label: String, filled: Boolean = true, onClick: () -> Unit) {
             .clip(PaperInkShapes.button)
             .then(mod)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 12.dp)
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(label, style = PaperInkType.label.copy(color = if (filled) pal.text else colors.ink))
+        val fg = if (filled) pal.text else colors.ink
+        if (icon != null) icon(fg) else BasicText(label, style = PaperInkType.label.copy(color = fg))
     }
 }

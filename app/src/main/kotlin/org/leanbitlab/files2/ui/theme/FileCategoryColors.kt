@@ -102,9 +102,14 @@ object FileCategoryColors {
         text = Color(0xFFD1D1D1),
     )
     private val DARK_UI_ACCENT = CategoryPalette(
-        bg = Color(0xFF343434),
-        border = Color(0xFF828282),
-        text = Color(0xFFF5F5F5),
+        bg = Color(0xFF3A2232),
+        border = Color(0xFF9C5C7E),
+        text = Color(0xFFF5C9DD),
+    )
+    private val LIGHT_UI_ACCENT = CategoryPalette(
+        bg = Color(0xFFF8D9E6),
+        border = Color(0xFFC9869F),
+        text = Color(0xFF4A1F35),
     )
     private val DARK_FOLDER = CategoryPalette(
         bg = Color(0xFF2D2619),
@@ -140,7 +145,7 @@ object FileCategoryColors {
 
     fun folderPalette(isDark: Boolean): CategoryPalette = if (isDark) DARK_FOLDER else LIGHT_FOLDER
 
-    fun uiAccentPalette(isDark: Boolean): CategoryPalette = if (isDark) DARK_UI_ACCENT else LIGHT_DOCUMENTS
+    fun uiAccentPalette(isDark: Boolean): CategoryPalette = if (isDark) DARK_UI_ACCENT else LIGHT_UI_ACCENT
 
     fun iconStroke(palette: CategoryPalette, isDark: Boolean): Color = if (isDark) palette.text else palette.border
 

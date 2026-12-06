@@ -35,6 +35,7 @@ import org.leanbitlab.files2.ui.icons.AnalyzeIcon
 import org.leanbitlab.files2.ui.icons.ArchiveIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
+import org.leanbitlab.files2.ui.icons.HomeIcon
 import org.leanbitlab.files2.ui.icons.MenuIcon
 import org.leanbitlab.files2.ui.icons.NewFolderIcon
 import org.leanbitlab.files2.ui.icons.SearchIcon
@@ -52,6 +53,7 @@ fun BottomActionBar(
     onOpenDrawer: () -> Unit,
     canCloseTab: Boolean = false,
     onCloseTab: () -> Unit = {},
+    onGoHome: () -> Unit = {},
     onToggleHidden: () -> Unit,
     onOpenSearch: () -> Unit,
     onSetSort: (Int, Boolean) -> Unit,
@@ -143,8 +145,15 @@ fun BottomActionBar(
                 }
             }
         }
-        IconAction(label = "Close tab", enabled = canCloseTab, contentColor = closeTint, onClick = onCloseTab) {
-            CloseIcon(tint = it, size = 18.dp)
+        if (canCloseTab) {
+            IconAction(label = "Close tab", contentColor = closeTint, onClick = onCloseTab) {
+                CloseIcon(tint = it, size = 18.dp)
+            }
+        } else {
+            val homeTint = FileCategoryColors.iconStroke(FileCategoryColors.uiAccentPalette(isDark), isDark)
+            IconAction(label = "Home", contentColor = homeTint, onClick = onGoHome) {
+                HomeIcon(tint = it, size = 20.dp)
+            }
         }
     }
 }

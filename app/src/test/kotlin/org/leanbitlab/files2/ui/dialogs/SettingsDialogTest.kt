@@ -72,7 +72,7 @@ class SettingsDialogTest {
         assertEquals(ThemeChoice.DARK, chosenTheme)
 
         // Switch to GENERAL tab
-        composeTestRule.onNodeWithText("GENERAL").performClick()
+        composeTestRule.onNodeWithContentDescription("GENERAL").performClick()
         composeTestRule.onNodeWithText("GRID").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("SIZE").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("Show hidden files").performSemanticsAction(SemanticsActions.OnClick)
@@ -86,15 +86,15 @@ class SettingsDialogTest {
         assertTrue(clearedCache)
 
         // Switch to ABOUT tab
-        composeTestRule.onNodeWithText("ABOUT").performClick()
+        composeTestRule.onNodeWithContentDescription("ABOUT").performClick()
         composeTestRule.onNodeWithText("by LeanBitLab").assertExists()
 
         // Switch to WHAT'S NEW tab
-        composeTestRule.onNodeWithText("WHAT'S NEW").performClick()
+        composeTestRule.onNodeWithContentDescription("WHAT'S NEW").performClick()
         composeTestRule.onNodeWithText("RECENT UPDATES").assertExists()
 
         // Switch to SUPPORT tab
-        composeTestRule.onNodeWithText("SUPPORT").performClick()
+        composeTestRule.onNodeWithContentDescription("SUPPORT").performClick()
         composeTestRule.onNodeWithText("SUPPORT & PRIVACY").assertExists()
         composeTestRule.onNodeWithText("Open source under the GNU General Public License v3.0 (GPL-3.0).").assertExists()
 

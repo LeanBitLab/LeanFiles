@@ -37,7 +37,7 @@ import org.leanbitlab.files2.ui.icons.BarChartIcon
 import org.leanbitlab.files2.ui.icons.CategoryGridIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.DupesIcon
-import org.leanbitlab.files2.ui.icons.InfoIcon
+import org.leanbitlab.files2.ui.icons.RetryIcon
 import org.leanbitlab.files2.ui.icons.StorageIcon
 import org.leanbitlab.files2.ui.icons.TreemapIcon
 import org.leanbitlab.files2.ui.screen.FloatingBar
@@ -87,7 +87,6 @@ fun AnalyzerDialog(
                             onOpen = controller::open,
                             onUp = { controller.up() },
                             onReveal = onReveal,
-                            onRescan = controller::rescan,
                         )
                     }
                     AnalyzerTab.MAP -> state.node?.let { AnalyzerTreemap(it, controller::open) { controller.up() } }
@@ -100,7 +99,7 @@ fun AnalyzerDialog(
         AnalyzerBottomDock(
             state = state,
             onSelectTab = controller::selectTab,
-            onRevealFolder = { state.node?.path?.let(onReveal) },
+            onRescan = controller::rescan,
             onDismiss = onDismiss,
         )
     }
@@ -110,43 +109,33 @@ fun AnalyzerDialog(
 private fun AnalyzerBottomDock(
     state: AnalyzerState,
     onSelectTab: (AnalyzerTab) -> Unit,
-    onRevealFolder: () -> Unit,
+    onRescan: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
     val result = state.result
-    val meta = buildString {
-        append("${state.filesSeen} FILES · ${TransferFormatters.formatBytes(state.bytesSeen)}")
-        if (result != null && result.skipped > 0) append(" · SKIPPED ${result.skipped}")
-        if (state.scanning) append(" · SCANNING")
-    }
+    val hasOwnHeader = state.tab == AnalyzerTab.STORAGE || state.tab == AnalyzerTab.MAP
+    val meta = listOfNotNull(
+        "${state.filesSeen} FILES · ${TransferFormatters.formatBytes(state.bytesSeen)}".takeUnless { hasOwnHeader },
+        "SKIPPED ${result?.skipped}".takeIf { (result?.skipped ?: 0) > 0 },
+        "SCANNING".takeIf { state.scanning },
+    ).joinToString(" · ")
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        if (meta.isNotEmpty()) {
             BasicText(
-                text = "ANALYZE · ${state.rootPath.substringAfterLast('/').ifEmpty { state.rootPath }}",
-                style = PaperInkType.label.copy(color = colors.ink),
+                meta,
+                style = PaperInkType.meta.copy(color = colors.inkMuted),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
-            BasicText(meta, style = PaperInkType.meta.copy(color = colors.inkMuted), maxLines = 1)
         }
         FloatingBar(horizontalArrangement = Arrangement.SpaceBetween, minFullWidth = 300.dp) {
             AnalyzerTab.entries.forEach { tab ->
                 AnalyzerTabIcon(tab = tab, on = state.tab == tab) { onSelectTab(tab) }
             }
-            if (state.node != null) {
-                val infoPal = FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, colors.isDark)
-                val infoTint = FileCategoryColors.iconStroke(infoPal, colors.isDark)
-                IconAction(label = "Open folder in manager", contentColor = infoTint, onClick = onRevealFolder) {
-                    InfoIcon(tint = it, iconSize = 18.dp)
-                }
+            val rescanPal = FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, colors.isDark)
+            IconAction(label = "Rescan storage", contentColor = FileCategoryColors.iconStroke(rescanPal, colors.isDark), onClick = onRescan) {
+                RetryIcon(tint = it, size = 18.dp)
             }
             IconAction(
                 label = "Close analyzer",

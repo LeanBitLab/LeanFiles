@@ -150,11 +150,6 @@ fun HomePage(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        BasicText(
-                            bm.path.substringAfterLast('/'),
-                            style = PaperInkType.meta.copy(color = colors.inkMuted),
-                            maxLines = 1,
-                        )
                     }
                     if (idx < bookmarks.lastIndex) {
                         Box(

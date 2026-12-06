@@ -225,6 +225,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                             onOpenDrawer = model::openDrawer,
                             canCloseTab = tabs.size > 1,
                             onCloseTab = { model.closeTab(activeTabIndex) },
+                            onGoHome = { model.navigateToPath("home:") },
                             onToggleHidden = model::toggleHidden,
                             onOpenSearch = model::openSearch,
                             onSetSort = model::setSort,

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -29,8 +30,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.ui.icons.BrightnessIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
+import org.leanbitlab.files2.ui.icons.InfoIcon
+import org.leanbitlab.files2.ui.icons.PlusIcon
+import org.leanbitlab.files2.ui.icons.SettingsIcon
+import org.leanbitlab.files2.ui.icons.ShareIcon
 import org.leanbitlab.files2.ui.screen.FloatingBar
 import org.leanbitlab.files2.ui.screen.IconAction
 import org.leanbitlab.files2.ui.state.ViewMode
@@ -94,7 +103,7 @@ fun SettingsDialog(
                 modifier = Modifier
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
                 when (selectedTab) {
                     SettingsTab.THEME -> ThemeSettingsContent(themeChoice, onThemeSelect)
@@ -135,17 +144,21 @@ fun SettingsDialog(
                     }
                     Box(
                         modifier = Modifier
-                            .heightIn(min = 32.dp)
+                            .size(40.dp)
                             .clip(PaperInkShapes.chip)
                             .background(if (isActive) activeBg else colors.surfaceRaised, PaperInkShapes.chip)
-                            .clickable { selectedTab = tab }
-                            .padding(horizontal = 10.dp),
+                            .clickable(role = Role.Button) { selectedTab = tab }
+                            .semantics { contentDescription = label },
                         contentAlignment = Alignment.Center,
                     ) {
-                        BasicText(
-                            label,
-                            style = PaperInkType.label.copy(color = if (isActive) tabPal.text else colors.ink),
-                        )
+                        val tint = if (isActive) tabPal.text else colors.ink
+                        when (tab) {
+                            SettingsTab.THEME -> BrightnessIcon(tint = tint, size = 18.dp)
+                            SettingsTab.GENERAL -> SettingsIcon(tint = tint, size = 18.dp)
+                            SettingsTab.ABOUT -> InfoIcon(tint = tint, iconSize = 18.dp)
+                            SettingsTab.WHATS_NEW -> PlusIcon(tint = tint, size = 18.dp)
+                            SettingsTab.SUPPORT -> ShareIcon(tint = tint, size = 18.dp)
+                        }
                     }
                 }
             }

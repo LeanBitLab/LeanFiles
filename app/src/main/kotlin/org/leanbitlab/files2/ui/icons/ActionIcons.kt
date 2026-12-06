@@ -48,6 +48,15 @@ fun PlusIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
 }
 
 @Composable
+fun HomeIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        poly(tint, false, 3f, 11f, 12f, 4f, 21f, 11f)
+        poly(tint, false, 5f, 10f, 5f, 20f, 19f, 20f, 19f, 10f)
+        poly(tint, false, 10f, 20f, 10f, 14f, 14f, 14f, 14f, 20f)
+    }
+}
+
+@Composable
 fun CopyIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
     Canvas(modifier = modifier.size(size)) {
         poly(tint, true, 4f, 8f, 16f, 8f, 16f, 20f, 4f, 20f)

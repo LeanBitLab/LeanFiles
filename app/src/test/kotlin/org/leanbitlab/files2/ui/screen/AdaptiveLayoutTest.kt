@@ -93,6 +93,6 @@ class AdaptiveLayoutTest {
         val modalWidth = composeTestRule.onNodeWithText("MODAL BODY").getBoundsInRoot().width
         assertTrue("Modal width ($modalWidth) must be <= 460dp on 1024dp screen", modalWidth <= 460.dp)
         composeTestRule.onNodeWithContentDescription("Menu").assertExists()
-        composeTestRule.onNodeWithContentDescription("Close tab").assertExists()
+        composeTestRule.onNodeWithContentDescription("Home").assertExists()
     }
 }

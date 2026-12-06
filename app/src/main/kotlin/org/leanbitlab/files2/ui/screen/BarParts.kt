@@ -105,9 +105,9 @@ fun FloatingBar(
     ) {
         val narrow = maxWidth < minFullWidth
         val rowMod = if (narrow) {
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp)
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)
         } else {
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
         }
         Row(
             modifier = rowMod,

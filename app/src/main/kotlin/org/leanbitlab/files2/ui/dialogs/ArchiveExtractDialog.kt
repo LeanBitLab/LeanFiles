@@ -106,7 +106,7 @@ fun ArchiveExtractDialog(
                 }
                 Spacer(modifier = Modifier.height(20.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    ExtractActionButton(label = "CANCEL", filled = false, onClick = onCancel)
+                    DialogIconButton(label = "CANCEL", filled = false, onClick = onCancel)
                 }
             } else if (state.needsExtractPassword) {
                 BasicText(text = "PASSWORD REQUIRED", style = PaperInkType.meta.copy(color = colors.inkMuted))
@@ -127,9 +127,9 @@ fun ArchiveExtractDialog(
                 }
                 Spacer(modifier = Modifier.height(20.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    ExtractActionButton(label = "CANCEL", filled = false, onClick = onCancel)
+                    DialogIconButton(label = "CANCEL", filled = false, onClick = onCancel)
                     Spacer(modifier = Modifier.width(10.dp))
-                    ExtractActionButton(
+                    DialogIconButton(
                         label = "EXTRACT",
                         filled = true,
                         enabled = state.extractPassword.isNotEmpty(),
@@ -154,37 +154,9 @@ fun ArchiveExtractDialog(
 
                 Spacer(modifier = Modifier.height(20.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    ExtractActionButton(label = "CANCEL", filled = false, onClick = onCancel)
+                    DialogIconButton(label = "CANCEL", filled = false, onClick = onCancel)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ExtractActionButton(label: String, filled: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = LocalPaperInkColors.current
-    val mod = if (filled) {
-        Modifier.background(colors.inverseBg, PaperInkShapes.button)
-    } else {
-        Modifier.background(colors.surfaceRaised, PaperInkShapes.button)
-    }
-    Box(
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .alpha(if (enabled) 1f else 0.45f)
-            .then(mod)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp)
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = label,
-            style = PaperInkType.label.copy(color = if (filled) colors.inverseInk else colors.ink),
-        )
     }
 }

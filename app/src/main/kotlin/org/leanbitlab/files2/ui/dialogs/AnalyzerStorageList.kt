@@ -1,7 +1,9 @@
 package org.leanbitlab.files2.ui.dialogs
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +39,6 @@ import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.ui.icons.ChevronLeftIcon
 import org.leanbitlab.files2.ui.icons.FileSheetIcon
 import org.leanbitlab.files2.ui.icons.FolderIcon
-import org.leanbitlab.files2.ui.icons.RetryIcon
 import org.leanbitlab.files2.ui.screen.TransferFormatters
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
@@ -52,7 +53,6 @@ fun AnalyzerStorageList(
     onOpen: (DirNode) -> Unit,
     onUp: () -> Unit,
     onReveal: (String) -> Unit,
-    onRescan: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
     val folderPal = FileCategoryColors.folderPalette(colors.isDark)
@@ -93,18 +93,6 @@ fun AnalyzerStorageList(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(PaperInkShapes.chip)
-                        .background(colors.surfaceRaised)
-                        .clickable(role = Role.Button, onClick = onRescan)
-                        .semantics { contentDescription = "Rescan storage" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    RetryIcon(tint = colors.ink, size = 16.dp)
-                }
             }
             Spacer(Modifier.height(6.dp))
             Row(
@@ -136,6 +124,7 @@ fun AnalyzerStorageList(
                         barColor = folderPal.bg,
                         leading = { FolderIcon(tint = folderPal.border, fill = folderPal.bg, size = 24.dp) },
                         onClick = { onOpen(child) },
+                        onLongClick = { onReveal(child.path) },
                     )
                 }
                 if (node.fileCount > 0) {
@@ -159,6 +148,7 @@ fun AnalyzerStorageList(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun StorageBarRow(
     title: String,
@@ -168,6 +158,7 @@ private fun StorageBarRow(
     barColor: Color,
     leading: @Composable () -> Unit,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = LocalPaperInkColors.current
     Box(
@@ -176,7 +167,7 @@ private fun StorageBarRow(
             .height(IntrinsicSize.Min)
             .clip(StorageRowShape)
             .background(colors.surface, StorageRowShape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick),
     ) {
         if (fraction > 0f) {
             Box(

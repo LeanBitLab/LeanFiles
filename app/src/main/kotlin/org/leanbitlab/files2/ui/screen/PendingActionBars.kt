@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
+import org.leanbitlab.files2.ui.icons.ArchiveIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.DirUiState
@@ -48,7 +49,7 @@ fun ExtractActionBar(canExtractHere: Boolean, onExtract: () -> Unit, onCancel: (
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .shadow(4.dp, ClipboardStripShape)
             .clip(ClipboardStripShape)
             .background(colors.surfaceRaised)
@@ -65,6 +66,6 @@ fun ExtractActionBar(canExtractHere: Boolean, onExtract: () -> Unit, onCancel: (
             style = PaperInkType.label.copy(color = colors.ink),
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
-        if (canExtractHere) PillButton(label = "EXTRACT HERE", filled = true, onClick = onExtract)
+        if (canExtractHere) PillButton(label = "EXTRACT HERE", filled = true, icon = { ArchiveIcon(tint = it) }, onClick = onExtract)
     }
 }

@@ -15,15 +15,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.ui.icons.ArchiveIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.CopyIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
+import org.leanbitlab.files2.ui.icons.DownIcon
 import org.leanbitlab.files2.ui.icons.InfoIcon
 import org.leanbitlab.files2.ui.icons.MoveIcon
 import org.leanbitlab.files2.ui.icons.RenameIcon
+import org.leanbitlab.files2.ui.icons.RetryIcon
 import org.leanbitlab.files2.ui.icons.SelectAllIcon
 import org.leanbitlab.files2.ui.icons.ShareIcon
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
@@ -75,11 +80,11 @@ fun SelectionActionBar(
         IconAction(label = "Select all", buttonSize = btnSize, onClick = onSelectAll) { SelectAllIcon(tint = it) }
         when {
             isTrash -> {
-                PillButton(label = "RESTORE", filled = true, onClick = onRestoreSelected)
-                PillButton(label = "PURGE", destructive = true, onClick = onPurgeSelected)
+                PillButton(label = "RESTORE", filled = true, icon = { RetryIcon(tint = it) }, onClick = onRestoreSelected)
+                PillButton(label = "PURGE", destructive = true, icon = { DeleteIcon(tint = it) }, onClick = onPurgeSelected)
             }
             isArchive -> {
-                PillButton(label = "EXTRACT", filled = true, onClick = onExtractSelected)
+                PillButton(label = "EXTRACT", filled = true, icon = { ArchiveIcon(tint = it) }, onClick = onExtractSelected)
             }
             else -> {
                 val infoTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, colors.isDark), colors.isDark)
@@ -129,7 +134,7 @@ fun ClipboardActionBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
             .shadow(4.dp, ClipboardStripShape)
             .clip(ClipboardStripShape)
             .background(colors.surfaceRaised)
@@ -146,12 +151,18 @@ fun ClipboardActionBar(
             style = PaperInkType.label.copy(color = colors.ink),
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
-        PillButton(label = "PASTE HERE", filled = true, onClick = onPaste)
+        PillButton(label = "PASTE HERE", filled = true, icon = { DownIcon(tint = it) }, onClick = onPaste)
     }
 }
 
 @Composable
-fun PillButton(label: String, filled: Boolean = false, destructive: Boolean = false, onClick: () -> Unit) {
+fun PillButton(
+    label: String,
+    filled: Boolean = false,
+    destructive: Boolean = false,
+    icon: (@Composable (Color) -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val colors = LocalPaperInkColors.current
     val pal = when {
         destructive -> FileCategoryColors.paletteFor(FileCategory.VIDEO, colors.isDark)
@@ -170,12 +181,11 @@ fun PillButton(label: String, filled: Boolean = false, destructive: Boolean = fa
             .clip(PaperInkShapes.pill)
             .then(mod)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        BasicText(
-            text = label,
-            style = PaperInkType.label.copy(color = pal?.text ?: colors.ink),
-        )
+        val fg = pal?.text ?: colors.ink
+        if (icon != null) icon(fg) else BasicText(text = label, style = PaperInkType.label.copy(color = fg))
     }
 }

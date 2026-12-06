@@ -47,7 +47,7 @@ class NavigationDrawerTest {
     )
     private val sampleTabs = listOf(
         TabItem(1, 0, "/storage/emulated/0", "0"),
-        TabItem(2, 1, "/storage/emulated/0/Documents", "Documents"),
+        TabItem(2, 1, "/storage/emulated/0/Projects", "Projects"),
     )
 
     @Before
@@ -125,7 +125,7 @@ class NavigationDrawerTest {
             onSelectTab = { selectedTab = it },
             onClose = { drawerClosed = true },
         )
-        composeTestRule.onNodeWithText("TAB 2 · Documents").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Projects").performScrollTo().performClick()
         assertEquals(1, selectedTab)
         assertTrue(drawerClosed)
     }

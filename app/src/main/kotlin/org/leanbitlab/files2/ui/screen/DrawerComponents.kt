@@ -96,7 +96,7 @@ internal fun DrawerToolTile(
 @Composable
 internal fun DrawerItemRow(
     label: String,
-    subtext: String,
+    subtext: String? = null,
     isSelected: Boolean,
     enabled: Boolean = true,
     badgeColor: Color? = null,
@@ -138,7 +138,9 @@ internal fun DrawerItemRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            BasicText(subtext, style = PaperInkType.meta.copy(color = colors.inkMuted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtext != null) {
+                BasicText(subtext, style = PaperInkType.meta.copy(color = colors.inkMuted), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -167,12 +169,11 @@ internal fun DrawerTabRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             BasicText(
-                "TAB ${tab.tabIndex + 1} · ${tab.displayName}",
+                tab.displayName,
                 style = (if (isActive) PaperInkType.bodyStrong else PaperInkType.body).copy(color = colors.ink),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            BasicText(tab.path, style = PaperInkType.meta.copy(color = colors.inkMuted), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (canClose) {
             Spacer(modifier = Modifier.width(8.dp))

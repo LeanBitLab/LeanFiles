@@ -144,34 +144,13 @@ fun ArchivePasswordDialog(
             }
             Spacer(Modifier.height(20.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                ArchiveModalButton(label = "CANCEL", filled = false, onClick = onDismiss)
+                DialogIconButton(label = "CANCEL", filled = false, onClick = onDismiss)
                 Spacer(Modifier.width(10.dp))
-                ArchiveModalButton(label = "UNLOCK", filled = true, enabled = canSubmit, onClick = { onUnlock(password) })
+                DialogIconButton(label = "UNLOCK", filled = true, enabled = canSubmit, onClick = { onUnlock(password) })
             }
         }
     }
     LaunchedEffect(archiveName, entryName) {
         runCatching { focusRequester.requestFocus() }
-    }
-}
-
-@Composable
-private fun ArchiveModalButton(label: String, filled: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = LocalPaperInkColors.current
-    val bg = if (filled) colors.inverseBg else colors.surfaceRaised
-    Box(
-        modifier = Modifier
-            .heightIn(min = 44.dp)
-            .alpha(if (enabled) 1f else 0.45f)
-            .background(bg, PaperInkShapes.button)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp)
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(text = label, style = PaperInkType.label.copy(color = if (filled) colors.inverseInk else colors.ink))
     }
 }

@@ -114,7 +114,7 @@ class HomeMultiVolumeTest {
         val analyzeLeft = composeTestRule.onNodeWithContentDescription("Analyze").getBoundsInRoot().left
         val viewLeft = composeTestRule.onNodeWithContentDescription("View mode").getBoundsInRoot().left
         val settingsLeft = composeTestRule.onNodeWithContentDescription("Settings").getBoundsInRoot().left
-        val closeLeft = composeTestRule.onNodeWithContentDescription("Close tab").getBoundsInRoot().left
+        val closeLeft = composeTestRule.onNodeWithContentDescription("Home").getBoundsInRoot().left
         assertTrue(menuLeft < searchLeft)
         assertTrue(searchLeft < analyzeLeft)
         assertTrue(analyzeLeft < viewLeft)
@@ -149,7 +149,7 @@ class HomeMultiVolumeTest {
         val searchLeft = composeTestRule.onNodeWithContentDescription("Search").getBoundsInRoot().left
         val sortLeft = composeTestRule.onNodeWithContentDescription("Sort").getBoundsInRoot().left
         val viewLeft = composeTestRule.onNodeWithContentDescription("View mode").getBoundsInRoot().left
-        val closeLeft = composeTestRule.onNodeWithContentDescription("Close tab").getBoundsInRoot().left
+        val closeLeft = composeTestRule.onNodeWithContentDescription("Home").getBoundsInRoot().left
         assertTrue(menuLeft < searchLeft)
         assertTrue(searchLeft < sortLeft)
         assertTrue(sortLeft < viewLeft)

@@ -201,19 +201,7 @@ fun PropertiesDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .background(colors.inverseBg, PaperInkShapes.button)
-                        .clickable(onClick = onDismiss)
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText(
-                        text = "CLOSE",
-                        style = PaperInkType.label.copy(color = colors.inverseInk),
-                    )
-                }
+                DialogIconButton(label = "CLOSE", filled = false, onClick = onDismiss)
             }
         }
     }

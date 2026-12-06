@@ -57,17 +57,7 @@ fun ImageViewerExifSheet(
                 text = "EXIF METADATA",
                 style = PaperInkType.label.copy(color = colors.ink),
             )
-            Box(
-                modifier = Modifier
-                    .background(colors.surface, PaperInkShapes.button)
-                    .clickable(role = Role.Button, onClick = onDismiss)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                BasicText(
-                    text = "CLOSE",
-                    style = PaperInkType.label.copy(color = colors.inkMuted),
-                )
-            }
+            DialogIconButton(label = "CLOSE", filled = false, onClick = onDismiss)
         }
 
         Spacer(modifier = Modifier.height(12.dp))

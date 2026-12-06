@@ -86,7 +86,7 @@ class ZipEncryptionUiTest {
         }
         composeTestRule.onNodeWithText("PASSWORD REQUIRED").assertExists()
         composeTestRule.onNodeWithText("Incorrect password").assertExists()
-        composeTestRule.onNodeWithText("EXTRACT").performClick()
+        composeTestRule.onNodeWithContentDescription("EXTRACT").performClick()
         assertTrue(retried)
     }
 
@@ -108,7 +108,7 @@ class ZipEncryptionUiTest {
         composeTestRule.onNodeWithText("SHOW").performClick()
         composeTestRule.onNodeWithText("HIDE").assertExists()
         composeTestRule.onNodeWithContentDescription("Archive password").performTextInput("ENTRY99")
-        composeTestRule.onNodeWithText("UNLOCK").performClick()
+        composeTestRule.onNodeWithContentDescription("UNLOCK").performClick()
         assertEquals("ENTRY99", unlockedPw)
     }
 

@@ -10,7 +10,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -84,7 +86,6 @@ class PdfAndAnalyzerUiTest {
 
         var openedNode: DirNode? = null
         var revealedPath: String? = null
-        var rescanned = false
 
         composeTestRule.setContent {
             PaperInkTheme {
@@ -93,7 +94,6 @@ class PdfAndAnalyzerUiTest {
                     onOpen = { openedNode = it },
                     onUp = {},
                     onReveal = { revealedPath = it },
-                    onRescan = { rescanned = true },
                 )
             }
         }
@@ -102,25 +102,23 @@ class PdfAndAnalyzerUiTest {
         composeTestRule.onNodeWithText("Download").performClick()
         assertEquals(downloads, openedNode)
 
-        composeTestRule.onNodeWithContentDescription("Rescan storage").performClick()
-        assertTrue(rescanned)
+        composeTestRule.onNodeWithText("Download").performTouchInput { longClick() }
+        assertEquals(downloads.path, revealedPath)
     }
 
     @Test
-    fun analyzerBottomDockUsesIconsAndRevealsCurrentFolder() {
+    fun analyzerBottomDockUsesIconsAndHasRescan() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val analyzer = AnalyzerController(scope)
         val root = DirNode("0", "/storage/emulated/0", null).apply { bytes = 12_000_000L }
         val result = ScanResult(root = root, totalBytes = 12_000_000L, totalFiles = 3, skipped = 0, categories = emptyList(), largest = emptyList(), sizeGroups = emptyMap())
         val state = AnalyzerState(rootPath = root.path, result = result, node = root, tab = AnalyzerTab.STORAGE, filesSeen = 3, bytesSeen = 12_000_000L)
-        var revealedPath: String? = null
-
         composeTestRule.setContent {
             PaperInkTheme {
                 AnalyzerDialog(
                     state = state,
                     controller = analyzer,
-                    onReveal = { revealedPath = it },
+                    onReveal = {},
                     onDismiss = {},
                 )
             }
@@ -130,16 +128,14 @@ class PdfAndAnalyzerUiTest {
         val storageBounds = composeTestRule.onNodeWithContentDescription("STORAGE").getBoundsInRoot()
         val mapBounds = composeTestRule.onNodeWithContentDescription("MAP").getBoundsInRoot()
         val dupesBounds = composeTestRule.onNodeWithContentDescription("DUPES").getBoundsInRoot()
-        val revealBounds = composeTestRule.onNodeWithContentDescription("Open folder in manager").getBoundsInRoot()
+        val revealBounds = composeTestRule.onNodeWithContentDescription("Rescan storage").getBoundsInRoot()
         val closeBounds = composeTestRule.onNodeWithContentDescription("Close analyzer").getBoundsInRoot()
         val gap1 = (mapBounds.left - storageBounds.right).value
         val gap2 = (revealBounds.left - dupesBounds.right).value
         val gap3 = (closeBounds.left - revealBounds.right).value
         assertEquals("Analyzer dock gaps must be equal (gap1=$gap1, gap2=$gap2)", gap1, gap2, 2.0f)
         assertEquals("Analyzer dock gaps must be equal (gap2=$gap2, gap3=$gap3)", gap2, gap3, 2.0f)
-
-        composeTestRule.onNodeWithContentDescription("Open folder in manager").performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals("/storage/emulated/0", revealedPath)
+        composeTestRule.onNodeWithContentDescription("Rescan storage").assertExists()
     }
 
     @Test
@@ -188,11 +184,12 @@ class PdfAndAnalyzerUiTest {
     }
 
     @Test
-    fun darkUiAccentPaletteIsNeutralGray() {
-        val pal = org.leanbitlab.files2.ui.theme.FileCategoryColors.uiAccentPalette(isDark = true)
-        listOf(pal.bg, pal.border, pal.text).forEach { c ->
-            assertEquals(c.red, c.green, 0.001f)
-            assertEquals(c.green, c.blue, 0.001f)
+    fun uiAccentPaletteIsTintedInBothThemes() {
+        listOf(true, false).forEach { dark ->
+            val pal = org.leanbitlab.files2.ui.theme.FileCategoryColors.uiAccentPalette(isDark = dark)
+            listOf(pal.bg, pal.border, pal.text).forEach { c ->
+                assertTrue("accent must not be gray", maxOf(c.red, c.green, c.blue) - minOf(c.red, c.green, c.blue) > 0.05f)
+            }
         }
     }
 
