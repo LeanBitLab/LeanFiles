@@ -225,7 +225,7 @@ object ThumbnailCache {
         } finally {
             try {
                 retriever.release()
-            } catch (_: Throwable) {}
+            } catch (_: Exception) {}
         }
     }
 }

@@ -196,7 +196,7 @@ class ArchiveRepository(
             resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { c ->
                 if (c.moveToFirst()) size = c.getLong(0)
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) { android.util.Log.w("LF_ARCHIVE", "saf size query failed: $uri", e) }
 
         if (size > 0 && available < 2 * size) return null
 

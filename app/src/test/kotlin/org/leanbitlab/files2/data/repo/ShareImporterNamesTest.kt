@@ -26,4 +26,13 @@ class ShareImporterNamesTest {
         dir.resolve(".rc").writeText("x")
         assertEquals(".rc (1)", uniqueTarget(dir, ".rc").name)
     }
+
+    @Test
+    fun createUniqueFileNeverReturnsAnExistingFile() {
+        val first = createUniqueFile(tmp.root, "p.jpg")
+        first.writeText("keep")
+        val second = createUniqueFile(tmp.root, "p.jpg")
+        assertEquals("p (1).jpg", second.name)
+        assertEquals("keep", first.readText())
+    }
 }

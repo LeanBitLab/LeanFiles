@@ -23,7 +23,9 @@ class ShareImporter(private val resolver: ContentResolver, private val ownPackag
                 Log.w(TAG, "share import rejected: $uri")
                 continue
             }
-            val target = uniqueTarget(dir, displayName(uri))
+            val target = runCatching { createUniqueFile(dir, displayName(uri)) }
+                .onFailure { e -> Log.w(TAG, "share import failed: $uri -> ${dir.path}", e) }
+                .getOrNull() ?: continue
             runCatching {
                 val input = resolver.openInputStream(uri) ?: error("no stream for $uri")
                 input.use { src -> target.outputStream().use { src.copyTo(it) } }
@@ -39,9 +41,8 @@ class ShareImporter(private val resolver: ContentResolver, private val ownPackag
 
     /** Writes shared plain text to a new `shared-<timestamp>.txt` in [dir]. */
     suspend fun importText(text: String, dir: File): Boolean = withContext(Dispatchers.IO) {
-        val target = uniqueTarget(dir, "shared-${System.currentTimeMillis()}.txt")
-        runCatching { target.writeText(text) }
-            .onFailure { e -> Log.w(TAG, "share text failed: ${target.path}", e) }
+        runCatching { createUniqueFile(dir, "shared-${System.currentTimeMillis()}.txt").writeText(text) }
+            .onFailure { e -> Log.w(TAG, "share text failed: ${dir.path}", e) }
             .isSuccess
     }
 
@@ -83,5 +84,13 @@ fun uniqueTarget(dir: File, name: String): File {
         val candidate = File(dir, "$base ($n)$ext")
         if (!candidate.exists()) return candidate
         n++
+    }
+}
+
+/** Like [uniqueTarget] but claims the name atomically, so two writers never share one file. */
+fun createUniqueFile(dir: File, name: String): File {
+    while (true) {
+        val target = uniqueTarget(dir, name)
+        if (target.createNewFile()) return target
     }
 }

@@ -240,9 +240,9 @@ class PdfViewerController(
     }
 
     private fun closeLocked() {
-        try { renderer?.close() } catch (_: Throwable) {}
+        try { renderer?.close() } catch (_: Exception) {}
         renderer = null
-        try { pfd?.close() } catch (_: Throwable) {}
+        try { pfd?.close() } catch (_: Exception) {}
         pfd = null
         unlockedTempFile?.delete()
         unlockedTempFile = null
