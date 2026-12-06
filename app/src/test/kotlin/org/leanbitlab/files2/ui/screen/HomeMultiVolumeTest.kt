@@ -114,12 +114,11 @@ class HomeMultiVolumeTest {
         val analyzeLeft = composeTestRule.onNodeWithContentDescription("Analyze").getBoundsInRoot().left
         val viewLeft = composeTestRule.onNodeWithContentDescription("View mode").getBoundsInRoot().left
         val settingsLeft = composeTestRule.onNodeWithContentDescription("Settings").getBoundsInRoot().left
-        val closeLeft = composeTestRule.onNodeWithContentDescription("Home").getBoundsInRoot().left
         assertTrue(menuLeft < searchLeft)
         assertTrue(searchLeft < analyzeLeft)
         assertTrue(analyzeLeft < viewLeft)
         assertTrue(viewLeft < settingsLeft)
-        assertTrue(settingsLeft < closeLeft)
+        composeTestRule.onNodeWithContentDescription("Home").assertDoesNotExist()
 
         composeTestRule.onNodeWithContentDescription("Analyze").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithContentDescription("Settings").performSemanticsAction(SemanticsActions.OnClick)

@@ -175,23 +175,6 @@ fun VideoPlayerDialog(
             }
         }
 
-        // Center transport controls (Previous, Play/Pause, Next)
-        AnimatedVisibility(
-            visible = state.showControls && !state.isBuffering && state.errorMessage == null && state.gestureFeedback == null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center),
-        ) {
-            VideoCenterControls(
-                isPlaying = state.isPlaying,
-                hasPrev = state.hasPrev,
-                hasNext = state.hasNext,
-                onPrev = { controller.previousVideo() },
-                onTogglePlay = { controller.togglePlayPause() },
-                onNext = { controller.nextVideo() },
-            )
-        }
-
         // Bottom overlay bar
         AnimatedVisibility(
             visible = state.showControls,
@@ -202,6 +185,9 @@ fun VideoPlayerDialog(
             VideoBottomBar(
                 state = state,
                 onSeek = { pos -> controller.seekTo(pos) },
+                onPrev = { controller.previousVideo() },
+                onTogglePlay = { controller.togglePlayPause() },
+                onNext = { controller.nextVideo() },
                 onToggleOrientationLock = { controller.toggleOrientationLock() },
                 onToggleAspect = { controller.toggleAspectRatio() },
                 onDismiss = {
@@ -226,15 +212,15 @@ fun VideoCenterControls(
     val colors = LocalPaperInkColors.current
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CenterStepButton(label = "Previous video", enabled = hasPrev, onClick = onPrev) { tint ->
-            ChevronLeftIcon(tint = tint, iconSize = 24.dp)
+            ChevronLeftIcon(tint = tint, iconSize = 20.dp)
         }
         Box(
             modifier = Modifier
-                .size(56.dp)
+                .size(48.dp)
                 .shadow(6.dp, CircleShape, clip = false)
                 .clip(CircleShape)
                 .background(colors.surfaceRaised.copy(alpha = 0.90f))
@@ -242,10 +228,10 @@ fun VideoCenterControls(
                 .clickable(role = Role.Button, onClick = onTogglePlay),
             contentAlignment = Alignment.Center,
         ) {
-            if (isPlaying) PauseIcon(tint = colors.ink, size = 26.dp) else PlayIcon(tint = colors.ink, size = 26.dp)
+            if (isPlaying) PauseIcon(tint = colors.ink, size = 22.dp) else PlayIcon(tint = colors.ink, size = 22.dp)
         }
         CenterStepButton(label = "Next video", enabled = hasNext, onClick = onNext) { tint ->
-            ChevronRightIcon(tint = tint, iconSize = 24.dp)
+            ChevronRightIcon(tint = tint, iconSize = 20.dp)
         }
     }
 }
@@ -260,7 +246,7 @@ private fun CenterStepButton(
     val colors = LocalPaperInkColors.current
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(36.dp)
             .alpha(if (enabled) 1f else 0.35f)
             .shadow(4.dp, CircleShape, clip = false)
             .clip(CircleShape)

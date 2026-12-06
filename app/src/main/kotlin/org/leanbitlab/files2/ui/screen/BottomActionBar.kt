@@ -149,7 +149,7 @@ fun BottomActionBar(
             IconAction(label = "Close tab", contentColor = closeTint, onClick = onCloseTab) {
                 CloseIcon(tint = it, size = 18.dp)
             }
-        } else {
+        } else if (!state.isHome) {
             val homeTint = FileCategoryColors.iconStroke(FileCategoryColors.uiAccentPalette(isDark), isDark)
             IconAction(label = "Home", contentColor = homeTint, onClick = onGoHome) {
                 HomeIcon(tint = it, size = 20.dp)

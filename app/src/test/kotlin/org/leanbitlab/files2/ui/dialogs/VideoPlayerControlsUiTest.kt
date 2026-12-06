@@ -40,7 +40,7 @@ class VideoPlayerControlsUiTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun videoBottomBar_omitsPlayPauseAndStaysThin() {
+    fun videoBottomBar_hasTransportAndOneThinProgressRow() {
         var closed = false
         var aspectToggled = false
         var lockToggled = false
@@ -49,6 +49,9 @@ class VideoPlayerControlsUiTest {
                 VideoBottomBar(
                     state = VideoPlayerState(path = "/tmp/clip.mp4", title = "clip.mp4", durationMs = 90_000, positionMs = 15_000),
                     onSeek = {},
+                    onPrev = {},
+                    onTogglePlay = {},
+                    onNext = {},
                     onToggleOrientationLock = { lockToggled = true },
                     onToggleAspect = { aspectToggled = true },
                     onDismiss = { closed = true },
@@ -56,9 +59,11 @@ class VideoPlayerControlsUiTest {
             }
         }
         composeTestRule.onNodeWithText("clip.mp4").assertIsDisplayed()
-        composeTestRule.onNodeWithText("00:15 / 01:30").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Play").assertDoesNotExist()
-        composeTestRule.onNodeWithContentDescription("Pause").assertDoesNotExist()
+        composeTestRule.onNodeWithText("00:15").assertIsDisplayed()
+        composeTestRule.onNodeWithText("01:30").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Play").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Previous video").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Next video").assertIsDisplayed()
 
         val barBounds = composeTestRule.onNodeWithContentDescription("Close").getUnclippedBoundsInRoot()
         assertTrue("Bottom bar button height should be compact (<= 34dp), was ${barBounds.bottom - barBounds.top}", (barBounds.bottom - barBounds.top) <= 34.dp)

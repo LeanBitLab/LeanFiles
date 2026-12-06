@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.AspectRatioMode
@@ -57,6 +58,9 @@ private val BarShape = RoundedCornerShape(14.dp)
 fun VideoBottomBar(
     state: VideoPlayerState,
     onSeek: (Int) -> Unit,
+    onPrev: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
     onToggleOrientationLock: () -> Unit,
     onToggleAspect: () -> Unit,
     onDismiss: () -> Unit,
@@ -73,15 +77,24 @@ fun VideoBottomBar(
             .background(colors.surfaceRaised.copy(alpha = 0.94f))
             .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
-        // Scrubber across full width
-        VideoScrubber(
-            positionMs = state.positionMs,
-            durationMs = state.durationMs,
-            onSeek = onSeek,
-            modifier = Modifier.fillMaxWidth(),
+        BasicText(
+            text = state.title,
+            style = PaperInkType.meta.copy(color = colors.inkMuted, textAlign = TextAlign.Center),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         )
-
-        // Compact single-row metadata and utility controls
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            VideoCenterControls(
+                isPlaying = state.isPlaying,
+                hasPrev = state.hasPrev,
+                hasNext = state.hasNext,
+                onPrev = onPrev,
+                onTogglePlay = onTogglePlay,
+                onNext = onNext,
+            )
+        }
+        // One thin row: close, elapsed, scrubber, duration, then the utility controls
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -97,26 +110,18 @@ fun VideoBottomBar(
             ) { tint ->
                 CloseIcon(tint = tint, size = 16.dp)
             }
-
-            Spacer(modifier = Modifier.width(2.dp))
-
-            BasicText(
-                text = state.title,
-                style = PaperInkType.bodyStrong.copy(color = colors.ink),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp),
-            )
-
-            BasicText(
-                text = "${formatVideoTime(state.positionMs)} / ${formatVideoTime(state.durationMs)}",
-                style = PaperInkType.meta.copy(color = colors.inkMuted),
-            )
-
             Spacer(modifier = Modifier.width(4.dp))
-
+            BasicText(formatVideoTime(state.positionMs), style = PaperInkType.meta.copy(color = colors.inkMuted))
+            Spacer(modifier = Modifier.width(8.dp))
+            VideoScrubber(
+                positionMs = state.positionMs,
+                durationMs = state.durationMs,
+                onSeek = onSeek,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            BasicText(formatVideoTime(state.durationMs), style = PaperInkType.meta.copy(color = colors.inkMuted))
+            Spacer(modifier = Modifier.width(4.dp))
             IconAction(
                 label = if (state.isOrientationLocked) "Unlock rotation" else "Lock rotation",
                 modifier = Modifier.size(30.dp),
