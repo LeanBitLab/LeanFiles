@@ -11,7 +11,8 @@ enum class ArchiveFormat(
     ZIP(1, ".zip", "application/zip"),
     TAR(2, ".tar", "application/x-tar"),
     TAR_GZ(3, ".tar.gz", "application/gzip"),
-    TAR_XZ(4, ".tar.xz", "application/x-xz");
+    TAR_XZ(4, ".tar.xz", "application/x-xz"),
+    SEVEN_Z(5, ".7z", "application/x-7z-compressed");
 
     companion object {
         fun fromPath(path: String): ArchiveFormat? {
@@ -21,6 +22,7 @@ enum class ArchiveFormat(
                 lower.endsWith(".tar.xz") || lower.endsWith(".txz") -> TAR_XZ
                 lower.endsWith(".zip") -> ZIP
                 lower.endsWith(".tar") -> TAR
+                lower.endsWith(".7z") -> SEVEN_Z
                 else -> null
             }
         }

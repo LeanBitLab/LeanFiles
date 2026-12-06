@@ -1,7 +1,7 @@
 const std = @import("std");
 const platform = @import("../platform/probe.zig");
 
-pub fn validateAndResolvePath(
+pub noinline fn validateAndResolvePath(
     dest_root: []const u8,
     entry_name: []const u8,
     out_buf: []u8,

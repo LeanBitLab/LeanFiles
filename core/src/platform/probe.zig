@@ -98,7 +98,7 @@ pub fn currentUid() u32 {
     return 0;
 }
 
-pub fn mapOpenError(err: anyerror) CoreError {
+pub noinline fn mapOpenError(err: anyerror) CoreError {
     return switch (err) {
         error.InvalidArg, error.NameTooLong, error.BadPathName => error.ERR_INVALID_ARG,
         error.FileNotFound, error.NotDir => error.ERR_NOENT,
@@ -112,7 +112,7 @@ pub fn mapOpenError(err: anyerror) CoreError {
     };
 }
 
-pub fn toZ(buf: *[std.posix.PATH_MAX]u8, s: []const u8) CoreError![*:0]const u8 {
+pub noinline fn toZ(buf: *[std.posix.PATH_MAX]u8, s: []const u8) CoreError![*:0]const u8 {
     if (s.len == 0 or s.len >= std.posix.PATH_MAX) return error.ERR_INVALID_ARG;
     if (std.mem.indexOfScalar(u8, s, 0) != null) return error.ERR_INVALID_ARG;
     @memcpy(buf[0..s.len], s);
@@ -183,7 +183,7 @@ pub fn resolveParentOat(path_bytes: []const u8) CoreError!ParentResolve {
     return .{ .parent = .{ .handle = parent_fd }, .basename = base };
 }
 
-pub fn mkdirAtRaw(dir_fd: std.posix.fd_t, name: []const u8, mode: std.posix.mode_t) CoreError!void {
+pub noinline fn mkdirAtRaw(dir_fd: std.posix.fd_t, name: []const u8, mode: std.posix.mode_t) CoreError!void {
     var b: [std.posix.PATH_MAX]u8 = undefined;
     sys.mkdiratZ(dir_fd, try toZ(&b, name), mode) catch |e| return mapOpenError(e);
 }

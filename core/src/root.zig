@@ -49,6 +49,8 @@ test {
     _ = @import("algo/pdf_decrypt_test.zig");
     _ = @import("archive/zip_crypto.zig");
     _ = @import("archive/zip_enc_test.zig");
+    _ = @import("archive/sevenz.zig");
+    _ = @import("archive/sevenz_test.zig");
     _ = @import("algo/audio_inspect.zig");
     _ = @import("algo/html_parse.zig");
     _ = @import("algo/html_parse_test.zig");

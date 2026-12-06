@@ -124,9 +124,11 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
     ): Pair<Int, Long> = submitWithProgress(OpCode.TRANSFER, { it.putPathPair(modeFlags, srcBytes, dstBytes) },
         if (onProgress != null) { c, t, r, e, _ -> onProgress(c, t, r, e) } else null)
 
-    override suspend fun archiveList(pathBytes: ByteArray): Pair<Int, ByteArray?> =
-        submit(OpCode.ARCHIVE_LIST, 0) { it.putInt(0); it.putInt(pathBytes.size); it.put(pathBytes) }
-            .let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
+    override suspend fun archiveList(pathBytes: ByteArray): Pair<Int, ByteArray?> = archiveList(pathBytes, null)
+    override suspend fun archiveList(pathBytes: ByteArray, passwordBytes: ByteArray?): Pair<Int, ByteArray?> = submit(OpCode.ARCHIVE_LIST, 0) {
+        val pw = passwordBytes?.takeIf { it.isNotEmpty() }
+        it.putInt(if (pw != null) 1 else 0); it.putLenBytes(pathBytes); it.putOptPw(pw)
+    }.let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
 
     override suspend fun parseHtml(input: ByteArray, isRawBytes: Boolean, isDocx: Boolean): Pair<Int, ByteArray?> {
         val mode = (if (isDocx) 2 else 0) + (if (isRawBytes) 1 else 0)

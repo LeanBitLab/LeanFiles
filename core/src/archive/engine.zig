@@ -2,6 +2,7 @@ const std = @import("std");
 const platform = @import("../platform/probe.zig");
 const zip_mod = @import("zip.zig");
 const tar_mod = @import("tar.zig");
+const sevenz_mod = @import("sevenz.zig");
 
 pub const ArchiveFormat = enum(u32) {
     unknown = 0,
@@ -9,9 +10,10 @@ pub const ArchiveFormat = enum(u32) {
     tar = 2,
     tar_gz = 3,
     tar_xz = 4,
+    seven_z = 5,
 };
 
-pub fn detectFormat(path: []const u8) ArchiveFormat {
+pub noinline fn detectFormat(path: []const u8) ArchiveFormat {
     const fd = platform.openRead(path) catch return detectFromExtension(path);
     defer platform.sys.close(fd);
 
@@ -20,6 +22,7 @@ pub fn detectFormat(path: []const u8) ArchiveFormat {
     if (n >= 4 and std.mem.eql(u8, header[0..4], &std.zip.local_file_header_sig)) return .zip;
     if (n >= 2 and header[0] == 0x1F and header[1] == 0x8B) return .tar_gz;
     if (n >= 6 and std.mem.eql(u8, header[0..6], "\xFD7zXZ\x00")) return .tar_xz;
+    if (n >= 6 and std.mem.eql(u8, header[0..6], "\x37\x7A\xBC\xAF\x27\x1C")) return .seven_z;
     if (n >= 262 and std.mem.eql(u8, header[257..262], "ustar")) return .tar;
 
     return detectFromExtension(path);
@@ -30,14 +33,19 @@ fn detectFromExtension(path: []const u8) ArchiveFormat {
     if (std.mem.endsWith(u8, path, ".tar.gz") or std.mem.endsWith(u8, path, ".tgz")) return .tar_gz;
     if (std.mem.endsWith(u8, path, ".tar.xz") or std.mem.endsWith(u8, path, ".txz")) return .tar_xz;
     if (std.mem.endsWith(u8, path, ".tar")) return .tar;
+    if (std.mem.endsWith(u8, path, ".7z")) return .seven_z;
     return .unknown;
 }
 
-pub fn dispatchArchiveList(payload: []const u8, out_buf: []u8) platform.CoreError!u64 {
+pub noinline fn dispatchArchiveList(payload: []const u8, out_buf: []u8) platform.CoreError!u64 {
     if (payload.len < 8) return error.ERR_INVALID_ARG;
+    const flags = std.mem.readInt(u32, payload[0..4], .little);
     const path_len = std.mem.readInt(u32, payload[4..8], .little);
     if (payload.len < 8 + path_len) return error.ERR_INVALID_ARG;
     const path = payload[8 .. 8 + path_len];
+    var pw_buf: [256]u8 = undefined;
+    defer std.crypto.secureZero(u8, &pw_buf);
+    const password = try readTrailingPassword(payload, 8 + path_len, (flags & 1) != 0, &pw_buf);
 
     const fmt = detectFormat(path);
     const fd = try platform.openRead(path);
@@ -48,12 +56,13 @@ pub fn dispatchArchiveList(payload: []const u8, out_buf: []u8) platform.CoreErro
         .tar => tar_mod.listTar(fd, false, false, out_buf),
         .tar_gz => tar_mod.listTar(fd, true, false, out_buf),
         .tar_xz => tar_mod.listTar(fd, false, true, out_buf),
+        .seven_z => sevenz_mod.list7z(fd, password, out_buf),
         .unknown => error.ERR_UNSUPPORTED,
     };
     return @as(u64, @intCast(len));
 }
 
-pub fn dispatchArchiveExtract(
+pub noinline fn dispatchArchiveExtract(
     payload: []const u8,
     cancel_flag: ?*const std.atomic.Value(bool),
     slab: ?[]u8,
@@ -79,11 +88,12 @@ pub fn dispatchArchiveExtract(
         .tar => tar_mod.extractTar(fd, dest_dir, false, false, cancel_flag, slab),
         .tar_gz => tar_mod.extractTar(fd, dest_dir, true, false, cancel_flag, slab),
         .tar_xz => tar_mod.extractTar(fd, dest_dir, false, true, cancel_flag, slab),
+        .seven_z => sevenz_mod.extract7z(fd, dest_dir, password, cancel_flag, slab),
         .unknown => error.ERR_UNSUPPORTED,
     };
 }
 
-pub fn dispatchArchiveExtractEntry(
+pub noinline fn dispatchArchiveExtractEntry(
     payload: []const u8,
     cancel_flag: ?*const std.atomic.Value(bool),
 ) platform.CoreError!u64 {
@@ -113,11 +123,12 @@ pub fn dispatchArchiveExtractEntry(
         .tar => tar_mod.extractTarEntry(fd, entry_path, dest_file, false, false, cancel_flag),
         .tar_gz => tar_mod.extractTarEntry(fd, entry_path, dest_file, true, false, cancel_flag),
         .tar_xz => tar_mod.extractTarEntry(fd, entry_path, dest_file, false, true, cancel_flag),
+        .seven_z => sevenz_mod.extract7zEntry(fd, entry_path, dest_file, password, cancel_flag),
         .unknown => error.ERR_UNSUPPORTED,
     };
 }
 
-pub fn dispatchArchiveCreate(
+pub noinline fn dispatchArchiveCreate(
     payload: []const u8,
     cancel_flag: ?*const std.atomic.Value(bool),
     slab: ?[]u8,
@@ -131,8 +142,8 @@ pub fn dispatchArchiveCreate(
     if (payload.len < 12 + dest_len + 4) return error.ERR_INVALID_ARG;
     const dest_path = payload[12 .. 12 + dest_len];
 
-    // Amendment A2: XZ compression is unsupported
-    if (fmt_id == 4) return error.ERR_UNSUPPORTED;
+    // Amendment A2 / SEVENZIP-001: XZ and 7z creation are unsupported
+    if (fmt_id == 4 or fmt_id == 5) return error.ERR_UNSUPPORTED;
     if (has_pw and fmt_id != 1) return error.ERR_UNSUPPORTED;
 
     const item_count = std.mem.readInt(u32, payload[12 + dest_len ..][0..4], .little);
@@ -163,7 +174,7 @@ pub fn dispatchArchiveCreate(
     };
 }
 
-fn readTrailingPassword(payload: []const u8, off: usize, present: bool, buf: *[256]u8) platform.CoreError!?[]const u8 {
+noinline fn readTrailingPassword(payload: []const u8, off: usize, present: bool, buf: *[256]u8) platform.CoreError!?[]const u8 {
     if (!present) return null;
     if (off + 4 > payload.len) return error.ERR_INVALID_ARG;
     const pw_len = std.mem.readInt(u32, payload[off..][0..4], .little);

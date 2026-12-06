@@ -80,6 +80,7 @@ pub fn build(b: *std.Build) void {
             }),
         });
         lib.root_module.addImport("ndk_c", jniModule(b, target, optimize, inc_dir, arch_inc_dir));
+        lib.root_module.addImport("sevenz", sevenzModule(b, target, optimize));
 
         // Mandatory 16 KB ELF alignment and reproducible build ID removal (UQ-003).
         lib.link_z_max_page_size = 16384;
@@ -142,6 +143,7 @@ pub fn build(b: *std.Build) void {
     const host_tests = b.addTest(.{ .root_module = hostModule(b, "core/src/root.zig", optimize) });
     host_tests.root_module.link_libc = true;
     host_tests.root_module.addImport("ndk_c", jniModule(b, b.graph.host, optimize, host_ndk_inc, host_arch_inc));
+    host_tests.root_module.addImport("sevenz", sevenzModule(b, b.graph.host, optimize));
     const run_host_tests = b.addRunArtifact(host_tests);
 
     const codegen_tests = b.addTest(.{ .root_module = hostModule(b, "codegen/main.zig", .Debug) });
@@ -150,6 +152,7 @@ pub fn build(b: *std.Build) void {
     const release_tests = b.addTest(.{ .root_module = hostModule(b, "core/src/root.zig", .ReleaseFast) });
     release_tests.root_module.link_libc = true;
     release_tests.root_module.addImport("ndk_c", jniModule(b, b.graph.host, .ReleaseFast, host_ndk_inc, host_arch_inc));
+    release_tests.root_module.addImport("sevenz", sevenzModule(b, b.graph.host, .ReleaseFast));
     const run_release_tests = b.addRunArtifact(release_tests);
 
     const test_step = b.step("test", "Run native and codegen unit tests on host");
@@ -163,6 +166,15 @@ fn hostModule(b: *std.Build, path: []const u8, optimize: std.builtin.OptimizeMod
         .root_source_file = b.path(path),
         .target = b.graph.host,
         .optimize = optimize,
+    });
+}
+
+fn sevenzModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+    return b.createModule(.{
+        .root_source_file = b.path("core/src/archive/sevenz_mod.zig"),
+        .target = target,
+        .optimize = if (optimize == .debug) .debug else .small,
+        .unwind_tables = .none,
     });
 }
 

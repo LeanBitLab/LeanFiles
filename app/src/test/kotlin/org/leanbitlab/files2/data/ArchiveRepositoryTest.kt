@@ -174,4 +174,27 @@ class ArchiveRepositoryTest {
         val children = archivesDir.listFiles() ?: emptyArray()
         assertTrue(children.isEmpty())
     }
+
+    @Test
+    fun createArchive_sevenZ_returnsUnsupported() = runBlocking {
+        val res = repo.createArchive(
+            ArchiveFormat.SEVEN_Z,
+            ArchiveCompressionLevel.DEFAULT,
+            "/storage/out.7z",
+            listOf("/storage/f1.txt"),
+        )
+        assertTrue(res.isFailure)
+        val ex = res.exceptionOrNull() as ArchiveOperationException
+        assertEquals(Errors.ERR_UNSUPPORTED, ex.code)
+        assertEquals(0, fakeBridge.lastCreateFormat)
+    }
+
+    @Test
+    fun extractArchive_sevenZ_invokesBridgeAndReturnsBytes() = runBlocking {
+        val res = repo.extractArchive("/storage/in.7z", "/storage/out_7z", password = "pw")
+        assertTrue(res.isSuccess)
+        assertEquals(1024L, res.getOrThrow())
+        assertEquals("/storage/in.7z", fakeBridge.lastExtractArchive)
+        assertEquals("/storage/out_7z", fakeBridge.lastExtractDest)
+    }
 }

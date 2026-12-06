@@ -21,28 +21,33 @@ class ArchiveRepository(
     private val context: Context,
     private val contentResolver: ContentResolver? = null,
 ) {
-    suspend fun listArchive(path: String): Result<ArchiveListResult> {
+    suspend fun listArchive(path: String, password: String? = null): Result<ArchiveListResult> {
         val isSaf = isSafPath(path)
-        if (!isSaf) {
-            val (status, payload) = fileBridge.archiveList(path.encodeToByteArray())
-            if (status != Errors.OK || payload == null) {
-                return Result.failure(archiveError(status, "Archive listing failed"))
+        val pwBytes = password?.takeIf { it.isNotEmpty() }?.toByteArray(Charsets.UTF_8)
+        try {
+            if (!isSaf) {
+                val (status, payload) = fileBridge.archiveList(path.encodeToByteArray(), pwBytes)
+                if (status != Errors.OK || payload == null) {
+                    return Result.failure(archiveError(status, "Archive listing failed"))
+                }
+                return Result.success(ArchiveWireParser.parseListResult(payload, payload.size))
             }
-            return Result.success(ArchiveWireParser.parseListResult(payload, payload.size))
-        }
 
-        val stagingDir = createStagingDir()
-        return try {
-            val stagedFile = stageSafInput(path, stagingDir)
-                ?: return Result.failure(archiveError(Errors.ERR_NOSPC, "Insufficient space for SAF staging"))
-            val (status, payload) = fileBridge.archiveList(stagedFile.absolutePath.encodeToByteArray())
-            if (status != Errors.OK || payload == null) {
-                Result.failure(archiveError(status, "Archive listing failed"))
-            } else {
-                Result.success(ArchiveWireParser.parseListResult(payload, payload.size))
+            val stagingDir = createStagingDir()
+            return try {
+                val stagedFile = stageSafInput(path, stagingDir)
+                    ?: return Result.failure(archiveError(Errors.ERR_NOSPC, "Insufficient space for SAF staging"))
+                val (status, payload) = fileBridge.archiveList(stagedFile.absolutePath.encodeToByteArray(), pwBytes)
+                if (status != Errors.OK || payload == null) {
+                    Result.failure(archiveError(status, "Archive listing failed"))
+                } else {
+                    Result.success(ArchiveWireParser.parseListResult(payload, payload.size))
+                }
+            } finally {
+                stagingDir.deleteRecursively()
             }
         } finally {
-            stagingDir.deleteRecursively()
+            pwBytes?.fill(0)
         }
     }
 
@@ -92,8 +97,8 @@ class ArchiveRepository(
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)? = null,
         password: String? = null,
     ): Result<Long> {
-        if (format == ArchiveFormat.TAR_XZ) {
-            return Result.failure(archiveError(Errors.ERR_UNSUPPORTED, "XZ compression is unsupported"))
+        if (format == ArchiveFormat.TAR_XZ || format == ArchiveFormat.SEVEN_Z) {
+            return Result.failure(archiveError(Errors.ERR_UNSUPPORTED, "${format.name} creation is unsupported"))
         }
         val pwBytes = if (format == ArchiveFormat.ZIP) password?.takeIf { it.isNotEmpty() }?.toByteArray(Charsets.UTF_8) else null
         try {

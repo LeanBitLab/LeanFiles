@@ -25,7 +25,7 @@ pub const Reporter = struct {
     holt: holt_mod.Holt = .{ .tau_level = 0.35, .tau_trend = 1.0 },
     last_ns: i128 = 0,
 
-    pub fn start(slab: ?[]u8, total: u64) Reporter {
+    pub noinline fn start(slab: ?[]u8, total: u64) Reporter {
         var self = Reporter{ .slab = slab, .total = total };
         if (slab) |s| reset(s);
         self.last_ns = platform.sys.nanoTimestamp();
@@ -33,21 +33,21 @@ pub const Reporter = struct {
         return self;
     }
 
-    pub fn add(self: *Reporter, n: u64) void {
+    pub noinline fn add(self: *Reporter, n: u64) void {
         self.bytes +|= n;
         self.tick();
     }
 
-    pub fn fileDone(self: *Reporter) void {
+    pub noinline fn fileDone(self: *Reporter) void {
         self.files +|= 1;
         self.tick();
     }
 
-    pub fn finish(self: *Reporter) void {
+    pub noinline fn finish(self: *Reporter) void {
         self.write(COMPLETED);
     }
 
-    fn tick(self: *Reporter) void {
+    noinline fn tick(self: *Reporter) void {
         const now = platform.sys.nanoTimestamp();
         if (now - self.last_ns < INTERVAL_NS) return;
         const dt = @as(f64, @floatFromInt(now - self.last_ns)) / std.time.ns_per_s;
@@ -56,7 +56,7 @@ pub const Reporter = struct {
         self.write(RUNNING);
     }
 
-    fn write(self: *Reporter, status: u32) void {
+    noinline fn write(self: *Reporter, status: u32) void {
         const s = self.slab orelse return;
         if (s.len < 36) return;
         const shown = if (self.total > 0) @min(self.bytes, self.total) else self.bytes;

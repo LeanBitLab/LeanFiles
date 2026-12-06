@@ -127,7 +127,7 @@ class ArchiveWireTest {
         assertEquals(ArchiveFormat.TAR_GZ, ArchiveFormat.fromPath("test.tgz"))
         assertEquals(ArchiveFormat.TAR_XZ, ArchiveFormat.fromPath("test.tar.xz"))
         assertEquals(ArchiveFormat.TAR_XZ, ArchiveFormat.fromPath("test.txz"))
-        assertNull(ArchiveFormat.fromPath("test.7z"))
+        assertEquals(ArchiveFormat.SEVEN_Z, ArchiveFormat.fromPath("test.7z"))
     }
 
     @Test

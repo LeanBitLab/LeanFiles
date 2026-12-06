@@ -19,6 +19,7 @@ interface FileBridge : AutoCloseable {
     suspend fun hash(pathBytes: ByteArray): Pair<Int, ByteArray?>
     suspend fun dirSize(pathBytes: ByteArray): Pair<Int, ByteArray?>
     suspend fun archiveList(pathBytes: ByteArray): Pair<Int, ByteArray?>
+    suspend fun archiveList(pathBytes: ByteArray, passwordBytes: ByteArray?): Pair<Int, ByteArray?> = archiveList(pathBytes)
     suspend fun archiveExtract(
         archiveBytes: ByteArray,
         destDirBytes: ByteArray,

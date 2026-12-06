@@ -63,33 +63,43 @@ noinline fn compress256(s: *[8]u32, blk: *const [64]u8) void {
     for (0..8) |i| s[i] +%= v[i];
 }
 
-pub noinline fn sha256Parts(parts: []const []const u8, out: *[32]u8) void {
-    var st = [8]u32{ 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
-    var buf: [64]u8 = undefined;
-    var used: usize = 0;
-    var total: u64 = 0;
-    for (parts) |p| {
-        total += p.len;
+pub const Sha256Ctx = struct {
+    st: [8]u32 = .{ 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 },
+    buf: [64]u8 = undefined,
+    used: usize = 0,
+    total: u64 = 0,
+
+    pub noinline fn update(self: *Sha256Ctx, p: []const u8) void {
+        self.total += p.len;
         var rest = p;
         while (rest.len > 0) {
-            const take = @min(rest.len, 64 - used);
-            @memcpy(buf[used .. used + take], rest[0..take]);
-            used += take;
+            const take = @min(rest.len, 64 - self.used);
+            @memcpy(self.buf[self.used .. self.used + take], rest[0..take]);
+            self.used += take;
             rest = rest[take..];
-            if (used == 64) { compress256(&st, &buf); used = 0; }
+            if (self.used == 64) { compress256(&self.st, &self.buf); self.used = 0; }
         }
     }
-    buf[used] = 0x80;
-    used += 1;
-    if (used > 56) {
-        @memset(buf[used..64], 0);
-        compress256(&st, &buf);
-        used = 0;
+
+    pub noinline fn final(self: *Sha256Ctx, out: *[32]u8) void {
+        self.buf[self.used] = 0x80;
+        self.used += 1;
+        if (self.used > 56) {
+            @memset(self.buf[self.used..64], 0);
+            compress256(&self.st, &self.buf);
+            self.used = 0;
+        }
+        @memset(self.buf[self.used..56], 0);
+        std.mem.writeInt(u64, self.buf[56..64], self.total * 8, .big);
+        compress256(&self.st, &self.buf);
+        for (0..8) |i| std.mem.writeInt(u32, out[i * 4 ..][0..4], self.st[i], .big);
     }
-    @memset(buf[used..56], 0);
-    std.mem.writeInt(u64, buf[56..64], total * 8, .big);
-    compress256(&st, &buf);
-    for (0..8) |i| std.mem.writeInt(u32, out[i * 4 ..][0..4], st[i], .big);
+};
+
+pub noinline fn sha256Parts(parts: []const []const u8, out: *[32]u8) void {
+    var ctx = Sha256Ctx{};
+    for (parts) |p| ctx.update(p);
+    ctx.final(out);
 }
 
 noinline fn compressBlock(s: *[8]u64, blk: *const [128]u8) void {
