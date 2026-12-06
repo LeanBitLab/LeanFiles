@@ -11,9 +11,16 @@ sealed interface VideoGestureFeedback {
     data class Seek(val targetMs: Int, val deltaSec: Int) : VideoGestureFeedback
 }
 
+data class VideoPlaylistItem(
+    val path: String,
+    val title: String,
+)
+
 data class VideoPlayerState(
     val path: String = "",
     val title: String = "",
+    val trackIndex: Int = 0,
+    val trackCount: Int = 0,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val isCompleted: Boolean = false,
@@ -26,7 +33,10 @@ data class VideoPlayerState(
     val isOrientationLocked: Boolean = false,
     val showControls: Boolean = true,
     val gestureFeedback: VideoGestureFeedback? = null,
-)
+) {
+    val hasPrev: Boolean get() = trackIndex > 0
+    val hasNext: Boolean get() = trackIndex + 1 < trackCount
+}
 
 object VideoFormats {
     private val EXTENSIONS = setOf(

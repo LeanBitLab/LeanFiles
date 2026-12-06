@@ -4,6 +4,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.leanbitlab.files2.data.repo.RenamePlan
 import org.leanbitlab.files2.data.model.ImageFileItem
 import org.leanbitlab.files2.data.model.ImageFormats
+import org.leanbitlab.files2.data.model.VideoFormats
+import org.leanbitlab.files2.data.model.VideoPlaylistItem
 import org.leanbitlab.files2.host.DirSnapshot
 import java.io.File
 
@@ -60,7 +62,11 @@ class DialogCoordinator(
     }
 
     fun showVideoViewerDialog(path: String, displayName: String? = null) {
-        videoPlayerController?.open(path, displayName)
+        val fallbackName = displayName?.ifBlank { null } ?: File(path).name
+        val collected = collectSiblingMedia(path, displayName, VideoFormats::isVideoFilename, filterSnapRows = true)
+            .map { VideoPlaylistItem(it.path, it.name) }
+        val playlist = if (collected.any { it.path == path }) collected else listOf(VideoPlaylistItem(path, fallbackName))
+        videoPlayerController?.open(path, displayName, playlist)
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.VideoViewer(path))
     }
 
@@ -137,46 +143,50 @@ class DialogCoordinator(
     }
 
     fun showImageViewerDialog(path: String, displayName: String? = null) {
+        val items = collectSiblingMedia(path, displayName, ImageFormats::isImageFilename, filterSnapRows = false)
+        android.util.Log.i("LFViewer", "showImageViewerDialog path=$path itemsCount=${items.size}")
+        imageViewerController?.open(path, items)
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ImageViewer(path))
+    }
+
+    private fun collectSiblingMedia(
+        path: String,
+        displayName: String?,
+        acceptName: (String) -> Boolean,
+        filterSnapRows: Boolean,
+    ): List<ImageFileItem> {
         val isContent = path.startsWith("content://")
         val state = stateFlow.value
         val cur = state.currentPathDisplay
         val isSaf = cur.startsWith("saf:")
         val snap = state.snapshot
         val parentDir = if (isContent) null else File(path).parentFile
-        val items = if (isContent) {
-            listOf(ImageFileItem(1L, displayName ?: path.substringAfterLast('/'), path, false))
-        } else if (state.isHomeCategory && snap != null) {
-            (0 until snap.count).mapNotNull { row ->
-                val id = snap.id(row)
-                val resolved = resolveVirtualPath(id) ?: return@mapNotNull null
-                ImageFileItem(id, snap.displayName(row), resolved, false)
-            }.ifEmpty {
-                listOf(ImageFileItem(1L, displayName ?: File(path).name, path, false))
+        val single = listOf(ImageFileItem(1L, displayName ?: path.substringAfterLast('/'), path, false))
+        fun mapSnap(resolve: (Long, String) -> Pair<String, Boolean>?): List<ImageFileItem> {
+            val s = snap ?: return emptyList()
+            return (0 until s.count).mapNotNull { row ->
+                val name = s.displayName(row)
+                if (filterSnapRows && !acceptName(name)) return@mapNotNull null
+                val (fullPath, rowSaf) = resolve(s.id(row), name) ?: return@mapNotNull null
+                ImageFileItem(s.id(row), name, fullPath, rowSaf)
             }
-        } else if (snap != null && !isSaf && parentDir != null && parentDir.absolutePath == File(cur).absolutePath) {
-            (0 until snap.count).map { row ->
-                val name = snap.displayName(row)
-                val fullPath = if (cur == "/") "/$name" else "$cur/$name"
-                ImageFileItem(snap.id(row), name, fullPath, false)
-            }
-        } else if (parentDir != null && parentDir.exists() && parentDir.isDirectory) {
-            val files = parentDir.listFiles()?.filter { ImageFormats.isImageFilename(it.name) }?.sortedBy { it.name } ?: emptyList()
-            files.mapIndexed { idx, f ->
-                ImageFileItem(idx.toLong() + 1, f.name, f.absolutePath, false)
-            }
-        } else if (snap != null) {
-            (0 until snap.count).map { row ->
-                val name = snap.displayName(row)
-                val fullPath = if (isSaf) "$cur/$name" else if (cur == "/") "/$name" else "$cur/$name"
-                ImageFileItem(snap.id(row), name, fullPath, isSaf)
-            }
-        } else {
-            listOf(ImageFileItem(1L, displayName ?: File(path).name, path, false))
         }
-
-        android.util.Log.i("LFViewer", "showImageViewerDialog path=$path itemsCount=${items.size}")
-        imageViewerController?.open(path, items)
-        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ImageViewer(path))
+        return when {
+            isContent -> single
+            state.isHomeCategory && snap != null -> mapSnap { id, _ -> resolveVirtualPath(id)?.to(false) }.ifEmpty { single }
+            snap != null && !isSaf && parentDir != null && parentDir.absolutePath == File(cur).absolutePath ->
+                mapSnap { _, name -> (if (cur == "/") "/$name" else "$cur/$name") to false }
+            parentDir != null && parentDir.exists() && parentDir.isDirectory ->
+                parentDir.listFiles()
+                    ?.filter { !it.isDirectory && acceptName(it.name) }
+                    ?.sortedBy { it.name.lowercase() }
+                    ?.mapIndexed { idx, f -> ImageFileItem(idx.toLong() + 1, f.name, f.absolutePath, false) }
+                    ?: emptyList()
+            snap != null -> mapSnap { _, name ->
+                (if (isSaf) "$cur/$name" else if (cur == "/") "/$name" else "$cur/$name") to isSaf
+            }
+            else -> single
+        }
     }
 
     fun showTextViewerDialog(path: String, displayName: String? = null) {

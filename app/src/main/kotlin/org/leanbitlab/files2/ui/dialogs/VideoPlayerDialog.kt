@@ -7,30 +7,42 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.leanbitlab.files2.data.model.AspectRatioMode
 import org.leanbitlab.files2.data.model.VideoPlayerState
+import org.leanbitlab.files2.ui.icons.ChevronLeftIcon
+import org.leanbitlab.files2.ui.icons.ChevronRightIcon
+import org.leanbitlab.files2.ui.icons.PauseIcon
+import org.leanbitlab.files2.ui.icons.PlayIcon
 import org.leanbitlab.files2.ui.state.VideoPlayerController
 import org.leanbitlab.files2.ui.state.findActivity
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
@@ -163,7 +175,24 @@ fun VideoPlayerDialog(
             }
         }
 
-        // Overlay Controls
+        // Center transport controls (Previous, Play/Pause, Next)
+        AnimatedVisibility(
+            visible = state.showControls && !state.isBuffering && state.errorMessage == null && state.gestureFeedback == null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            VideoCenterControls(
+                isPlaying = state.isPlaying,
+                hasPrev = state.hasPrev,
+                hasNext = state.hasNext,
+                onPrev = { controller.previousVideo() },
+                onTogglePlay = { controller.togglePlayPause() },
+                onNext = { controller.nextVideo() },
+            )
+        }
+
+        // Bottom overlay bar
         AnimatedVisibility(
             visible = state.showControls,
             enter = fadeIn(),
@@ -172,7 +201,6 @@ fun VideoPlayerDialog(
         ) {
             VideoBottomBar(
                 state = state,
-                onTogglePlay = { controller.togglePlayPause() },
                 onSeek = { pos -> controller.seekTo(pos) },
                 onToggleOrientationLock = { controller.toggleOrientationLock() },
                 onToggleAspect = { controller.toggleAspectRatio() },
@@ -182,5 +210,65 @@ fun VideoPlayerDialog(
                 },
             )
         }
+    }
+}
+
+@Composable
+fun VideoCenterControls(
+    isPlaying: Boolean,
+    hasPrev: Boolean,
+    hasNext: Boolean,
+    onPrev: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalPaperInkColors.current
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CenterStepButton(label = "Previous video", enabled = hasPrev, onClick = onPrev) { tint ->
+            ChevronLeftIcon(tint = tint, iconSize = 24.dp)
+        }
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .shadow(6.dp, CircleShape, clip = false)
+                .clip(CircleShape)
+                .background(colors.surfaceRaised.copy(alpha = 0.90f))
+                .semantics { contentDescription = if (isPlaying) "Pause" else "Play" }
+                .clickable(role = Role.Button, onClick = onTogglePlay),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isPlaying) PauseIcon(tint = colors.ink, size = 26.dp) else PlayIcon(tint = colors.ink, size = 26.dp)
+        }
+        CenterStepButton(label = "Next video", enabled = hasNext, onClick = onNext) { tint ->
+            ChevronRightIcon(tint = tint, iconSize = 24.dp)
+        }
+    }
+}
+
+@Composable
+private fun CenterStepButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable (Color) -> Unit,
+) {
+    val colors = LocalPaperInkColors.current
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .alpha(if (enabled) 1f else 0.35f)
+            .shadow(4.dp, CircleShape, clip = false)
+            .clip(CircleShape)
+            .background(colors.surfaceRaised.copy(alpha = 0.85f))
+            .semantics { contentDescription = label }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        icon(colors.ink)
     }
 }

@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import org.leanbitlab.files2.data.model.AspectRatioMode
 import org.leanbitlab.files2.data.model.VideoGestureFeedback
 import org.leanbitlab.files2.data.model.VideoPlayerState
+import org.leanbitlab.files2.data.model.VideoPlaylistItem
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -35,6 +36,7 @@ class VideoPlayerController(
     private var positionJob: Job? = null
     private var autoHideJob: Job? = null
     private var feedbackJob: Job? = null
+    private var playlist: List<VideoPlaylistItem> = emptyList()
 
     private val audioHelper by lazy { VideoAudioHelper(context, ::pause) }
     private val brightnessHelper by lazy { VideoBrightnessHelper(context) }
@@ -44,26 +46,48 @@ class VideoPlayerController(
         player?.setSurface(surface)
     }
 
-    fun open(path: String, displayName: String? = null) {
+    fun open(path: String, displayName: String? = null, items: List<VideoPlaylistItem> = emptyList()) {
         release()
-        val title = displayName?.ifBlank { null }
+        brightnessHelper.captureOriginal()
+        playlist = items.ifEmpty { listOf(VideoPlaylistItem(path, resolveTitle(path, displayName))) }
+        val idx = playlist.indexOfFirst { it.path == path }.coerceAtLeast(0)
+        loadVideo(playlist[idx].path, idx, displayName ?: playlist[idx].title)
+    }
+
+    fun previousVideo() = stepVideo(-1)
+    fun nextVideo() = stepVideo(1)
+
+    private fun stepVideo(delta: Int) {
+        val idx = _state.value.trackIndex + delta
+        if (idx in playlist.indices) loadVideo(playlist[idx].path, idx, playlist[idx].title)
+    }
+
+    private fun resolveTitle(path: String, displayName: String?): String =
+        displayName?.ifBlank { null }
             ?: if (path.startsWith("saf:") || path.startsWith("content://")) {
                 Uri.parse(path.removePrefix("saf:")).lastPathSegment ?: "Video"
-            } else {
-                File(path).name
-            }
+            } else File(path).name
 
-        _state.value = VideoPlayerState(path = path, title = title, isBuffering = true)
-        brightnessHelper.captureOriginal()
+    private fun loadVideo(path: String, index: Int, displayName: String? = null) {
+        releasePlayerOnly()
+        val prevState = _state.value
+        val title = resolveTitle(path, displayName)
+        _state.value = VideoPlayerState(
+            path = path,
+            title = title,
+            trackIndex = index,
+            trackCount = playlist.size.coerceAtLeast(1),
+            isBuffering = true,
+            aspectRatio = prevState.aspectRatio,
+            isOrientationLocked = prevState.isOrientationLocked,
+        )
 
         try {
             val mp = MediaPlayer().apply {
-                if (path.startsWith("saf:")) {
-                    setDataSource(context, Uri.parse(path.removePrefix("saf:")))
-                } else if (path.startsWith("content://")) {
-                    setDataSource(context, Uri.parse(path))
-                } else {
-                    setDataSource(path)
+                when {
+                    path.startsWith("saf:") -> setDataSource(context, Uri.parse(path.removePrefix("saf:")))
+                    path.startsWith("content://") -> setDataSource(context, Uri.parse(path))
+                    else -> setDataSource(path)
                 }
                 setAudioAttributes(
                     AudioAttributes.Builder()
@@ -72,43 +96,26 @@ class VideoPlayerController(
                         .build()
                 )
                 attachedSurface?.let { setSurface(it) }
-
-                setOnPreparedListener { preparedMp ->
+                setOnPreparedListener { mp ->
                     _state.update {
-                        it.copy(
-                            isBuffering = false,
-                            durationMs = preparedMp.duration,
-                            videoWidth = preparedMp.videoWidth,
-                            videoHeight = preparedMp.videoHeight,
-                        )
+                        it.copy(isBuffering = false, durationMs = mp.duration, videoWidth = mp.videoWidth, videoHeight = mp.videoHeight)
                     }
                     play()
                 }
-
                 setOnCompletionListener {
                     _state.update { it.copy(isPlaying = false, isCompleted = true, showControls = true) }
                     stopPositionPolling()
                     brightnessHelper.setWakeLock(false)
                 }
-
                 setOnErrorListener { _, what, extra ->
-                    _state.update {
-                        it.copy(
-                            isBuffering = false,
-                            isPlaying = false,
-                            errorMessage = "Unable to play video (code: $what, extra: $extra)",
-                        )
-                    }
+                    _state.update { it.copy(isBuffering = false, isPlaying = false, errorMessage = "Unable to play video (code: $what, extra: $extra)") }
                     true
                 }
-
                 prepareAsync()
             }
             player = mp
         } catch (e: Exception) {
-            _state.update {
-                it.copy(isBuffering = false, errorMessage = e.message ?: "Failed to open video")
-            }
+            _state.update { it.copy(isBuffering = false, errorMessage = e.message ?: "Failed to open video") }
         }
     }
 
@@ -199,9 +206,7 @@ class VideoPlayerController(
 
     fun toggleAspectRatio() {
         _state.update {
-            it.copy(
-                aspectRatio = if (it.aspectRatio == AspectRatioMode.FIT) AspectRatioMode.FILL else AspectRatioMode.FIT
-            )
+            it.copy(aspectRatio = if (it.aspectRatio == AspectRatioMode.FIT) AspectRatioMode.FILL else AspectRatioMode.FIT)
         }
     }
 
@@ -253,20 +258,25 @@ class VideoPlayerController(
         positionJob = null
     }
 
-    fun release() {
-        restoreOrientation()
-        brightnessHelper.restore()
-        brightnessHelper.setWakeLock(false)
+    private fun releasePlayerOnly() {
         audioHelper.abandonAudioFocus()
         audioHelper.resetAdjustment()
         positionJob?.cancel()
         autoHideJob?.cancel()
         feedbackJob?.cancel()
+        brightnessHelper.setWakeLock(false)
         try {
             player?.stop()
             player?.release()
         } catch (_: Exception) {}
         player = null
+    }
+
+    fun release() {
+        restoreOrientation()
+        brightnessHelper.restore()
+        releasePlayerOnly()
+        playlist = emptyList()
         _state.value = VideoPlayerState()
     }
 }

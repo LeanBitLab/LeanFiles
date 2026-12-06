@@ -3,10 +3,12 @@ package org.leanbitlab.files2.ui.dialogs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.leanbitlab.files2.data.model.AspectRatioMode
 import org.leanbitlab.files2.data.model.VideoGestureFeedback
 import org.leanbitlab.files2.data.model.VideoPlayerState
+import org.leanbitlab.files2.data.model.VideoPlaylistItem
 
 class VideoPlayerBarsTest {
 
@@ -44,10 +46,33 @@ class VideoPlayerBarsTest {
         assertNull(state.errorMessage)
         assertEquals(0, state.durationMs)
         assertEquals(0, state.positionMs)
+        assertEquals(0, state.trackIndex)
+        assertEquals(0, state.trackCount)
+        assertFalse(state.hasPrev)
+        assertFalse(state.hasNext)
         assertEquals(AspectRatioMode.FIT, state.aspectRatio)
         assertFalse(state.isOrientationLocked)
         assertEquals(true, state.showControls)
         assertNull(state.gestureFeedback)
+    }
+
+    @Test
+    fun videoPlayerState_computesHasPrevAndHasNextFromPlaylistBounds() {
+        val first = VideoPlayerState(trackIndex = 0, trackCount = 3)
+        assertFalse(first.hasPrev)
+        assertTrue(first.hasNext)
+
+        val middle = VideoPlayerState(trackIndex = 1, trackCount = 3)
+        assertTrue(middle.hasPrev)
+        assertTrue(middle.hasNext)
+
+        val last = VideoPlayerState(trackIndex = 2, trackCount = 3)
+        assertTrue(last.hasPrev)
+        assertFalse(last.hasNext)
+
+        val item = VideoPlaylistItem("/tmp/a.mp4", "a.mp4")
+        assertEquals("/tmp/a.mp4", item.path)
+        assertEquals("a.mp4", item.title)
     }
 
     @Test
