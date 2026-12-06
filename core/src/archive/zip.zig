@@ -2,6 +2,7 @@ const std = @import("std");
 const platform = @import("../platform/probe.zig");
 const security = @import("security.zig");
 const progress = @import("../bridge/progress.zig");
+const enc_io = @import("zip_enc_io.zig");
 const ensureDir = platform.ensureDir;
 
 pub const ZIP_MAGIC: u32 = 0x4152434C; // "ARCL"
@@ -10,7 +11,7 @@ pub const FORMAT_ZIP: u32 = 1;
 pub fn listZip(fd: platform.sys.fd_t, out_buf: []u8) platform.CoreError!usize {
     var read_buf: [4096]u8 = undefined;
     var file = try platform.fileReader(fd, &read_buf);
-    var iter = std.zip.Iterator.init(&file) catch return error.ERR_INVALID_ARG;
+    var iter = enc_io.ZipCdIter.init(&file) catch return error.ERR_INVALID_ARG;
 
     var name_buf: [std.posix.PATH_MAX]u8 = undefined;
     var count: u32 = 0;
@@ -28,7 +29,7 @@ pub fn listZip(fd: platform.sys.fd_t, out_buf: []u8) platform.CoreError!usize {
         const is_dir = name.len > 0 and (name[name.len - 1] == '/' or name[name.len - 1] == '\\');
         var flags: u32 = 0;
         if (is_dir) flags |= 1;
-        if (entry.flags.encrypted) flags |= 4;
+        if (entry.encrypted) flags |= 4;
 
         total_uncomp += entry.uncompressed_size;
         count += 1;
@@ -66,10 +67,20 @@ pub fn extractZip(
     cancel_flag: ?*const std.atomic.Value(bool),
     slab: ?[]u8,
 ) platform.CoreError!u64 {
+    return extractZipWithPassword(fd, dest_root, null, cancel_flag, slab);
+}
+
+pub fn extractZipWithPassword(
+    fd: platform.sys.fd_t,
+    dest_root: []const u8,
+    password: ?[]const u8,
+    cancel_flag: ?*const std.atomic.Value(bool),
+    slab: ?[]u8,
+) platform.CoreError!u64 {
     ensureDir(dest_root);
     var read_buf: [4096]u8 = undefined;
     var file = try platform.fileReader(fd, &read_buf);
-    var iter = std.zip.Iterator.init(&file) catch return error.ERR_INVALID_ARG;
+    var iter = enc_io.ZipCdIter.init(&file) catch return error.ERR_INVALID_ARG;
 
     var name_buf: [std.posix.PATH_MAX]u8 = undefined;
     var resolved_buf: [std.posix.PATH_MAX]u8 = undefined;
@@ -78,7 +89,7 @@ pub fn extractZip(
     // The central directory gives the total before anything is written.
     var total: u64 = 0;
     while (iter.next() catch return error.ERR_INVALID_ARG) |entry| total +|= entry.uncompressed_size;
-    iter = std.zip.Iterator.init(&file) catch return error.ERR_INVALID_ARG;
+    iter = enc_io.ZipCdIter.init(&file) catch return error.ERR_INVALID_ARG;
     var report = progress.Reporter.start(slab, total);
 
     while (iter.next() catch return error.ERR_INVALID_ARG) |entry| {
@@ -96,10 +107,14 @@ pub fn extractZip(
         if (is_dir) {
             ensureDir(full_path);
         } else {
+            if (entry.encrypted and (password == null or password.?.len == 0)) return error.ERR_ACCES;
             if (std.fs.path.dirname(full_path)) |parent_dir| ensureDir(parent_dir);
             const out_fd = try platform.createTruncate(full_path);
             defer platform.sys.close(out_fd);
-            _ = try writeZipEntryToFd(&file, entry, out_fd, cancel_flag, &report);
+            _ = writeZipEntryToFd(&file, entry, out_fd, password, cancel_flag, &report) catch |e| {
+                unlinkQuiet(full_path);
+                return e;
+            };
             extracted_count += 1;
             report.fileDone();
         }
@@ -115,6 +130,16 @@ pub fn extractZipEntry(
     dest_file: []const u8,
     cancel_flag: ?*const std.atomic.Value(bool),
 ) platform.CoreError!u64 {
+    return extractZipEntryWithPassword(fd, entry_path, dest_file, null, cancel_flag);
+}
+
+pub fn extractZipEntryWithPassword(
+    fd: platform.sys.fd_t,
+    entry_path: []const u8,
+    dest_file: []const u8,
+    password: ?[]const u8,
+    cancel_flag: ?*const std.atomic.Value(bool),
+) platform.CoreError!u64 {
     const target = std.mem.trim(u8, entry_path, "/\\");
     if (target.len == 0) return error.ERR_INVALID_ARG;
     var resolved_buf: [std.posix.PATH_MAX]u8 = undefined;
@@ -122,7 +147,7 @@ pub fn extractZipEntry(
 
     var read_buf: [4096]u8 = undefined;
     var file = try platform.fileReader(fd, &read_buf);
-    var iter = std.zip.Iterator.init(&file) catch return error.ERR_INVALID_ARG;
+    var iter = enc_io.ZipCdIter.init(&file) catch return error.ERR_INVALID_ARG;
     var name_buf: [std.posix.PATH_MAX]u8 = undefined;
 
     while (iter.next() catch return error.ERR_INVALID_ARG) |entry| {
@@ -136,28 +161,40 @@ pub fn extractZipEntry(
         if (!std.mem.eql(u8, norm, target)) continue;
         const is_dir = name.len > 0 and (name[name.len - 1] == '/' or name[name.len - 1] == '\\');
         if (is_dir) return error.ERR_INVALID_ARG;
-        if (entry.flags.encrypted) return error.ERR_UNSUPPORTED;
+        if (entry.encrypted and (password == null or password.?.len == 0)) return error.ERR_ACCES;
 
         if (std.fs.path.dirname(dest_file)) |parent_dir| ensureDir(parent_dir);
         const out_fd = try platform.createTruncate(dest_file);
         defer platform.sys.close(out_fd);
-        return try writeZipEntryToFd(&file, entry, out_fd, cancel_flag, null);
+        return writeZipEntryToFd(&file, entry, out_fd, password, cancel_flag, null) catch |e| {
+            unlinkQuiet(dest_file);
+            return e;
+        };
     }
     return error.ERR_NOENT;
+}
+
+fn unlinkQuiet(path: []const u8) void {
+    var p = platform.resolveParentOat(path) catch return;
+    defer p.parent.close(platform.io);
+    platform.unlinkAtRaw(p.parent.handle, p.basename, false) catch {};
 }
 
 fn writeZipEntryToFd(
     file: anytype,
     entry: anytype,
     out_fd: platform.sys.fd_t,
+    password: ?[]const u8,
     cancel_flag: ?*const std.atomic.Value(bool),
     report: ?*progress.Reporter,
 ) platform.CoreError!u64 {
-    if (entry.flags.encrypted) return error.ERR_UNSUPPORTED;
     const local_hdr_off = entry.file_offset;
     file.seekTo(local_hdr_off) catch return error.ERR_IO;
     const loc = file.interface.takeStruct(std.zip.LocalFileHeader, .little) catch return error.ERR_IO;
     const data_offset = local_hdr_off + @sizeOf(std.zip.LocalFileHeader) + loc.filename_len + loc.extra_len;
+    if (entry.encrypted) {
+        return enc_io.writeEncryptedEntryToFd(file, entry, loc, local_hdr_off, data_offset, out_fd, password, cancel_flag, report);
+    }
 
     file.seekTo(data_offset) catch return error.ERR_IO;
     var lim_buf: [4096]u8 = undefined;
@@ -198,3 +235,4 @@ fn writeZipEntryToFd(
 }
 
 pub const createZip = @import("zip_write.zig").createZip;
+pub const createZipWithPassword = @import("zip_write.zig").createZipWithPassword;

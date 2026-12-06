@@ -77,9 +77,9 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
         return Errors.OK to snapshot.withSortedPerm(newGen, visCount, permRev, perm, filterFlags)
     }
 
-    private fun ByteBuffer.putPathPair(flags: Int, src: ByteArray, dst: ByteArray) {
-        putInt(flags); putInt(src.size); put(src); putInt(dst.size); put(dst)
-    }
+    private fun ByteBuffer.putLenBytes(b: ByteArray) { putInt(b.size); put(b) }
+    private fun ByteBuffer.putPathPair(flags: Int, src: ByteArray, dst: ByteArray) { putInt(flags); putLenBytes(src); putLenBytes(dst) }
+    private fun ByteBuffer.putOptPw(pw: ByteArray?) { if (pw != null && pw.isNotEmpty()) putLenBytes(pw) }
 
     override suspend fun mkdir(pathBytes: ByteArray): Pair<Int, Unit> =
         submit(OpCode.MKDIR, 0) { it.put(pathBytes) }.let { it.status to Unit }
@@ -136,28 +136,26 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
 
     override suspend fun archiveExtract(
         archiveBytes: ByteArray, destDirBytes: ByteArray,
-        onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)?,
-    ): Pair<Int, Long> = submitWithProgress(OpCode.ARCHIVE_EXTRACT, {
-        it.putInt(0); it.putInt(archiveBytes.size); it.put(archiveBytes); it.putInt(destDirBytes.size); it.put(destDirBytes)
+        onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)?, passwordBytes: ByteArray?,
+    ): Pair<Int, Long> = submitWithProgress(OpCode.ARCHIVE_EXTRACT, { b ->
+        val pw = passwordBytes?.takeIf { it.isNotEmpty() }
+        b.putPathPair(if (pw != null) 1 else 0, archiveBytes, destDirBytes); b.putOptPw(pw)
     }, onProgress)
 
     override suspend fun archiveExtractEntry(
-        archiveBytes: ByteArray, entryPathBytes: ByteArray, destFileBytes: ByteArray,
+        archiveBytes: ByteArray, entryPathBytes: ByteArray, destFileBytes: ByteArray, passwordBytes: ByteArray?,
     ): Pair<Int, Long> = submitWithProgress(OpCode.ARCHIVE_EXTRACT_ENTRY, { b ->
-        b.putInt(0); b.putInt(archiveBytes.size); b.put(archiveBytes)
-        b.putInt(entryPathBytes.size); b.put(entryPathBytes); b.putInt(destFileBytes.size); b.put(destFileBytes)
+        val pw = passwordBytes?.takeIf { it.isNotEmpty() }
+        b.putPathPair(if (pw != null) 1 else 0, archiveBytes, entryPathBytes); b.putLenBytes(destFileBytes); b.putOptPw(pw)
     }, null)
 
     override suspend fun archiveCreate(
-        format: Int,
-        level: Int,
-        destPathBytes: ByteArray,
-        items: List<ByteArray>,
-        onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)?,
+        format: Int, level: Int, destPathBytes: ByteArray, items: List<ByteArray>,
+        onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)?, passwordBytes: ByteArray?,
     ): Pair<Int, Long> = submitWithProgress(OpCode.ARCHIVE_CREATE, { buf ->
-        buf.putInt(format); buf.putInt(level); buf.putInt(destPathBytes.size); buf.put(destPathBytes)
-        buf.putInt(items.size)
-        items.forEach { buf.putInt(it.size); buf.put(it) }
+        val pw = passwordBytes?.takeIf { it.isNotEmpty() }
+        buf.putInt(if (pw != null) format or 0x100 else format); buf.putInt(level)
+        buf.putLenBytes(destPathBytes); buf.putInt(items.size); items.forEach { buf.putLenBytes(it) }; buf.putOptPw(pw)
     }, onProgress)
 
     private suspend fun submitWithProgress(

@@ -10,6 +10,7 @@ import org.leanbitlab.files2.host.ExternalOpener
 import org.leanbitlab.files2.ui.dialogs.AnalyzerDialog
 import org.leanbitlab.files2.ui.dialogs.ArchiveCreateDialog
 import org.leanbitlab.files2.ui.dialogs.ArchiveExtractDialog
+import org.leanbitlab.files2.ui.dialogs.ArchivePasswordDialog
 import org.leanbitlab.files2.ui.dialogs.ArchiveViewerDialog
 import org.leanbitlab.files2.ui.dialogs.BatchRenameDialog
 import org.leanbitlab.files2.ui.dialogs.ConflictDialog
@@ -113,6 +114,7 @@ fun DirectoryDialogHost(
             onNameChange = { model.archiveController?.updateCreateName(it) },
             onSelectFormat = { model.archiveController?.selectCreateFormat(it) },
             onSelectLevel = { model.archiveController?.selectCreateLevel(it) },
+            onPasswordChange = { model.archiveController?.updateCreatePassword(it) },
             onConfirm = {
                 model.archiveController?.confirmCreate(onSuccess = {
                     dialogs.dismissDialog()
@@ -121,11 +123,23 @@ fun DirectoryDialogHost(
             },
             onCancel = dialogs::dismissDialog,
         )
-        is ActiveDialog.ArchiveExtract -> ArchiveExtractDialog(state = archiveUiState, onCancel = dialogs::dismissDialog)
+        is ActiveDialog.ArchiveExtract -> ArchiveExtractDialog(
+            state = archiveUiState,
+            onPasswordChange = { model.archiveController?.updateExtractPassword(it) },
+            onUnlockExtract = { model.archiveController?.retryExtractWithPassword() },
+            onCancel = dialogs::dismissDialog,
+        )
         is ActiveDialog.ArchiveViewer -> ArchiveViewerDialog(
             state = archiveUiState,
             onExtractAll = { dialogs.stageExtract(archiveUiState.viewerArchivePath) },
             onDismiss = dialogs::dismissDialog,
+        )
+        is ActiveDialog.ArchiveEntryPassword -> ArchivePasswordDialog(
+            archiveName = diag.archiveName,
+            entryName = diag.itemName,
+            errorMessage = diag.errorMessage,
+            onDismiss = dialogs::dismissDialog,
+            onUnlock = { pw -> model.openArchiveEntry(diag.itemName, password = pw, onOpen = diag.onOpen) },
         )
         is ActiveDialog.ImageViewer -> {
             model.imageViewerController?.let { c ->

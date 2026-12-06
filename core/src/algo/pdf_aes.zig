@@ -57,9 +57,9 @@ fn gfMul(a_in: u8, b_in: u8) u8 {
 
 const rcon = [11]u8{ 0x8d, 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36 };
 
-noinline fn expandKey(key: []const u8, rk: *[240]u8) usize {
+pub noinline fn expandKey(key: []const u8, rk: *[240]u8) usize {
     const nk = key.len / 4;
-    const nr: usize = if (nk == 8) 14 else 10;
+    const nr: usize = if (nk == 8) 14 else if (nk == 6) 12 else 10;
     @memcpy(rk[0..key.len], key);
     var i = nk;
     while (i < 4 * (nr + 1)) : (i += 1) {

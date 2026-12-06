@@ -232,7 +232,13 @@ pub const BridgeState = struct {
             items[count] = .{ .s = self.snap_off[i], .e = self.snap_end[i] };
             count += 1;
         };
-        std.mem.sort(Iv, items[0..count], {}, struct { fn lt(_: void, a: Iv, b: Iv) bool { return a.s < b.s; } }.lt);
+        var i_idx: usize = 1;
+        while (i_idx < count) : (i_idx += 1) {
+            const key = items[i_idx];
+            var j = i_idx;
+            while (j > 0 and items[j - 1].s > key.s) : (j -= 1) items[j] = items[j - 1];
+            items[j] = key;
+        }
         var cur: u32 = @intCast(SNAPSHOT_BASE);
         var best_s: u32 = 0; var best_e: u32 = 0;
         const limit: u32 = @intCast(self.resp_region.len);

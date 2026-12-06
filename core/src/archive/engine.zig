@@ -59,19 +59,23 @@ pub fn dispatchArchiveExtract(
     slab: ?[]u8,
 ) platform.CoreError!u64 {
     if (payload.len < 12) return error.ERR_INVALID_ARG;
+    const flags = std.mem.readInt(u32, payload[0..4], .little);
     const a_len = std.mem.readInt(u32, payload[4..8], .little);
     if (payload.len < 8 + a_len + 4) return error.ERR_INVALID_ARG;
     const archive_path = payload[8 .. 8 + a_len];
     const d_len = std.mem.readInt(u32, payload[8 + a_len ..][0..4], .little);
     if (payload.len < 12 + a_len + d_len) return error.ERR_INVALID_ARG;
     const dest_dir = payload[12 + a_len .. 12 + a_len + d_len];
+    var pw_buf: [256]u8 = undefined;
+    defer std.crypto.secureZero(u8, &pw_buf);
+    const password = try readTrailingPassword(payload, 12 + a_len + d_len, (flags & 1) != 0, &pw_buf);
 
     const fmt = detectFormat(archive_path);
     const fd = try platform.openRead(archive_path);
     defer platform.sys.close(fd);
 
     return switch (fmt) {
-        .zip => zip_mod.extractZip(fd, dest_dir, cancel_flag, slab),
+        .zip => zip_mod.extractZipWithPassword(fd, dest_dir, password, cancel_flag, slab),
         .tar => tar_mod.extractTar(fd, dest_dir, false, false, cancel_flag, slab),
         .tar_gz => tar_mod.extractTar(fd, dest_dir, true, false, cancel_flag, slab),
         .tar_xz => tar_mod.extractTar(fd, dest_dir, false, true, cancel_flag, slab),
@@ -84,6 +88,7 @@ pub fn dispatchArchiveExtractEntry(
     cancel_flag: ?*const std.atomic.Value(bool),
 ) platform.CoreError!u64 {
     if (payload.len < 16) return error.ERR_INVALID_ARG;
+    const flags = std.mem.readInt(u32, payload[0..4], .little);
     const a_len = std.mem.readInt(u32, payload[4..8], .little);
     if (payload.len < 8 + a_len + 4) return error.ERR_INVALID_ARG;
     const archive_path = payload[8 .. 8 + a_len];
@@ -95,13 +100,16 @@ pub fn dispatchArchiveExtractEntry(
     const d_off = e_off + e_len + 4;
     if (payload.len < d_off + d_len) return error.ERR_INVALID_ARG;
     const dest_file = payload[d_off .. d_off + d_len];
+    var pw_buf: [256]u8 = undefined;
+    defer std.crypto.secureZero(u8, &pw_buf);
+    const password = try readTrailingPassword(payload, d_off + d_len, (flags & 1) != 0, &pw_buf);
 
     const fmt = detectFormat(archive_path);
     const fd = try platform.openRead(archive_path);
     defer platform.sys.close(fd);
 
     return switch (fmt) {
-        .zip => zip_mod.extractZipEntry(fd, entry_path, dest_file, cancel_flag),
+        .zip => zip_mod.extractZipEntryWithPassword(fd, entry_path, dest_file, password, cancel_flag),
         .tar => tar_mod.extractTarEntry(fd, entry_path, dest_file, false, false, cancel_flag),
         .tar_gz => tar_mod.extractTarEntry(fd, entry_path, dest_file, true, false, cancel_flag),
         .tar_xz => tar_mod.extractTarEntry(fd, entry_path, dest_file, false, true, cancel_flag),
@@ -116,13 +124,16 @@ pub fn dispatchArchiveCreate(
 ) platform.CoreError!u64 {
     if (payload.len < 16) return error.ERR_INVALID_ARG;
     const fmt_raw = std.mem.readInt(u32, payload[0..4], .little);
+    const fmt_id = fmt_raw & 0xFF;
+    const has_pw = (fmt_raw & 0x100) != 0;
     const level = std.mem.readInt(u32, payload[4..8], .little);
     const dest_len = std.mem.readInt(u32, payload[8..12], .little);
     if (payload.len < 12 + dest_len + 4) return error.ERR_INVALID_ARG;
     const dest_path = payload[12 .. 12 + dest_len];
 
     // Amendment A2: XZ compression is unsupported
-    if (fmt_raw == 4) return error.ERR_UNSUPPORTED;
+    if (fmt_id == 4) return error.ERR_UNSUPPORTED;
+    if (has_pw and fmt_id != 1) return error.ERR_UNSUPPORTED;
 
     const item_count = std.mem.readInt(u32, payload[12 + dest_len ..][0..4], .little);
     var off = 16 + dest_len;
@@ -140,12 +151,26 @@ pub fn dispatchArchiveCreate(
         off += i_len;
     }
 
-    return switch (fmt_raw) {
-        1 => zip_mod.createZip(items.items, dest_path, level, cancel_flag, slab),
+    var pw_buf: [256]u8 = undefined;
+    defer std.crypto.secureZero(u8, &pw_buf);
+    const password = try readTrailingPassword(payload, off, has_pw, &pw_buf);
+
+    return switch (fmt_id) {
+        1 => zip_mod.createZipWithPassword(items.items, dest_path, level, password, cancel_flag, slab),
         2 => tar_mod.createTar(items.items, dest_path, false, level, cancel_flag, slab),
         3 => tar_mod.createTar(items.items, dest_path, true, level, cancel_flag, slab),
         else => error.ERR_UNSUPPORTED,
     };
+}
+
+fn readTrailingPassword(payload: []const u8, off: usize, present: bool, buf: *[256]u8) platform.CoreError!?[]const u8 {
+    if (!present) return null;
+    if (off + 4 > payload.len) return error.ERR_INVALID_ARG;
+    const pw_len = std.mem.readInt(u32, payload[off..][0..4], .little);
+    if (pw_len > buf.len or off + 4 + pw_len > payload.len) return error.ERR_INVALID_ARG;
+    if (pw_len == 0) return null;
+    @memcpy(buf[0..pw_len], payload[off + 4 .. off + 4 + pw_len]);
+    return buf[0..pw_len];
 }
 
 test "oracle_archive_zip_and_tar_roundtrip" {

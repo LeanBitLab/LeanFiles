@@ -50,55 +50,37 @@ class ArchiveRepository(
         archivePath: String,
         destDirPath: String,
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)? = null,
+        password: String? = null,
     ): Result<Long> {
         val archiveIsSaf = isSafPath(archivePath)
         val destIsSaf = isSafPath(destDirPath)
-
-        if (!archiveIsSaf && !destIsSaf) {
-            val destDir = File(destDirPath)
-            val created = destDir.mkdirs()
-            val (status, bytes) = fileBridge.archiveExtract(
-                archivePath.encodeToByteArray(),
-                destDirPath.encodeToByteArray(),
-                onProgress,
-            )
-            // Only a folder made for this run is removed, and only once native has stopped.
-            if (status == Errors.ERR_CANCELLED && created) TrashFileOps.deleteTree(destDir)
-            return if (status == Errors.OK) Result.success(bytes) else Result.failure(archiveError(status, "Extraction failed"))
-        }
-
-        val stagingDir = createStagingDir()
-        return try {
-            val effectiveArchivePath = if (archiveIsSaf) {
-                val staged = stageSafInput(archivePath, stagingDir)
-                    ?: return Result.failure(archiveError(Errors.ERR_NOSPC, "Insufficient space for SAF archive staging"))
-                staged.absolutePath
-            } else {
-                archivePath
+        val pwBytes = password?.takeIf { it.isNotEmpty() }?.toByteArray(Charsets.UTF_8)
+        try {
+            if (!archiveIsSaf && !destIsSaf) {
+                val destDir = File(destDirPath)
+                val created = destDir.mkdirs()
+                val (status, bytes) = fileBridge.archiveExtract(archivePath.encodeToByteArray(), destDirPath.encodeToByteArray(), onProgress, pwBytes)
+                // Only a folder made for this run is removed, and only once native has stopped.
+                if (status == Errors.ERR_CANCELLED && created) TrashFileOps.deleteTree(destDir)
+                return if (status == Errors.OK) Result.success(bytes) else Result.failure(archiveError(status, "Extraction failed"))
             }
-
-            val effectiveDestPath = if (destIsSaf) {
-                val outDir = File(stagingDir, "out").apply { mkdirs() }
-                outDir.absolutePath
-            } else {
-                destDirPath
+            val stagingDir = createStagingDir()
+            return try {
+                val effectiveArchivePath = if (archiveIsSaf) {
+                    val staged = stageSafInput(archivePath, stagingDir)
+                        ?: return Result.failure(archiveError(Errors.ERR_NOSPC, "Insufficient space for SAF archive staging"))
+                    staged.absolutePath
+                } else archivePath
+                val effectiveDestPath = if (destIsSaf) File(stagingDir, "out").apply { mkdirs() }.absolutePath else destDirPath
+                val (status, bytes) = fileBridge.archiveExtract(effectiveArchivePath.encodeToByteArray(), effectiveDestPath.encodeToByteArray(), onProgress, pwBytes)
+                if (status != Errors.OK) return Result.failure(archiveError(status, "Extraction failed"))
+                if (destIsSaf) copyStagedOutToSaf(File(effectiveDestPath), destDirPath)
+                Result.success(bytes)
+            } finally {
+                stagingDir.deleteRecursively()
             }
-
-            val (status, bytes) = fileBridge.archiveExtract(
-                effectiveArchivePath.encodeToByteArray(),
-                effectiveDestPath.encodeToByteArray(),
-                onProgress,
-            )
-            if (status != Errors.OK) {
-                return Result.failure(archiveError(status, "Extraction failed"))
-            }
-
-            if (destIsSaf) {
-                copyStagedOutToSaf(File(effectiveDestPath), destDirPath)
-            }
-            Result.success(bytes)
         } finally {
-            stagingDir.deleteRecursively()
+            pwBytes?.fill(0)
         }
     }
 
@@ -108,96 +90,76 @@ class ArchiveRepository(
         destPath: String,
         itemPaths: List<String>,
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)? = null,
+        password: String? = null,
     ): Result<Long> {
         if (format == ArchiveFormat.TAR_XZ) {
             return Result.failure(archiveError(Errors.ERR_UNSUPPORTED, "XZ compression is unsupported"))
         }
-
-        val destIsSaf = isSafPath(destPath)
-        val hasSafItems = itemPaths.any { isSafPath(it) }
-
-        if (!destIsSaf && !hasSafItems) {
-            val (status, bytes) = fileBridge.archiveCreate(
-                format.code,
-                level.level,
-                destPath.encodeToByteArray(),
-                itemPaths.map { it.encodeToByteArray() },
-                onProgress,
-            )
-            return if (status == Errors.OK) Result.success(bytes) else Result.failure(archiveError(status, "Archive creation failed"))
-        }
-
-        val stagingDir = createStagingDir()
-        return try {
-            val effectiveItems = ArrayList<String>(itemPaths.size)
-            for (item in itemPaths) {
-                if (isSafPath(item)) {
-                    val staged = stageSafInput(item, stagingDir)
+        val pwBytes = if (format == ArchiveFormat.ZIP) password?.takeIf { it.isNotEmpty() }?.toByteArray(Charsets.UTF_8) else null
+        try {
+            val destIsSaf = isSafPath(destPath)
+            val hasSafItems = itemPaths.any { isSafPath(it) }
+            if (!destIsSaf && !hasSafItems) {
+                val (status, bytes) = fileBridge.archiveCreate(
+                    format.code, level.level, destPath.encodeToByteArray(), itemPaths.map { it.encodeToByteArray() }, onProgress, pwBytes,
+                )
+                return if (status == Errors.OK) Result.success(bytes) else Result.failure(archiveError(status, "Archive creation failed"))
+            }
+            val stagingDir = createStagingDir()
+            return try {
+                val effectiveItems = itemPaths.map { item ->
+                    if (isSafPath(item)) stageSafInput(item, stagingDir)?.absolutePath
                         ?: return Result.failure(archiveError(Errors.ERR_NOSPC, "Insufficient space for SAF item staging"))
-                    effectiveItems.add(staged.absolutePath)
-                } else {
-                    effectiveItems.add(item)
+                    else item
                 }
+                val effectiveDestPath = if (destIsSaf) File(stagingDir, "output" + format.primaryExtension).absolutePath else destPath
+                val (status, bytes) = fileBridge.archiveCreate(
+                    format.code, level.level, effectiveDestPath.encodeToByteArray(), effectiveItems.map { it.encodeToByteArray() }, onProgress, pwBytes,
+                )
+                if (status != Errors.OK) return Result.failure(archiveError(status, "Archive creation failed"))
+                if (destIsSaf) copyStagedFileToSaf(File(effectiveDestPath), destPath)
+                Result.success(bytes)
+            } finally {
+                stagingDir.deleteRecursively()
             }
-
-            val effectiveDestPath = if (destIsSaf) {
-                File(stagingDir, "output" + format.primaryExtension).absolutePath
-            } else {
-                destPath
-            }
-
-            val (status, bytes) = fileBridge.archiveCreate(
-                format.code,
-                level.level,
-                effectiveDestPath.encodeToByteArray(),
-                effectiveItems.map { it.encodeToByteArray() },
-                onProgress,
-            )
-            if (status != Errors.OK) {
-                return Result.failure(archiveError(status, "Archive creation failed"))
-            }
-
-            if (destIsSaf) {
-                copyStagedFileToSaf(File(effectiveDestPath), destPath)
-            }
-            Result.success(bytes)
         } finally {
-            stagingDir.deleteRecursively()
+            pwBytes?.fill(0)
         }
     }
 
-    suspend fun extractEntryToTemp(archivePath: String, entryPath: String): Result<File> {
+    suspend fun extractEntryToTemp(archivePath: String, entryPath: String, password: String? = null): Result<File> {
         val previewDir = File(File(context.cacheDir, PREVIEW_DIR), UUID.randomUUID().toString()).apply { mkdirs() }
         val safeName = entryPath.substringAfterLast('/').substringAfterLast('\\').ifEmpty { "entry.bin" }
         val destFile = File(previewDir, safeName)
-        if (!isSafPath(archivePath)) {
-            val (status, _) = fileBridge.archiveExtractEntry(
-                archivePath.encodeToByteArray(),
-                entryPath.encodeToByteArray(),
-                destFile.absolutePath.encodeToByteArray(),
-            )
-            if (status == Errors.OK && destFile.isFile) return Result.success(destFile)
-            previewDir.deleteRecursively()
-            return Result.failure(archiveError(status, "Entry preview failed"))
-        }
-        val stagingDir = createStagingDir()
-        return try {
-            val staged = stageSafInput(archivePath, stagingDir) ?: run {
+        val pwBytes = password?.takeIf { it.isNotEmpty() }?.toByteArray(Charsets.UTF_8)
+        try {
+            if (!isSafPath(archivePath)) {
+                val (status, _) = fileBridge.archiveExtractEntry(
+                    archivePath.encodeToByteArray(), entryPath.encodeToByteArray(), destFile.absolutePath.encodeToByteArray(), pwBytes,
+                )
+                if (status == Errors.OK && destFile.isFile) return Result.success(destFile)
                 previewDir.deleteRecursively()
-                return Result.failure(archiveError(Errors.ERR_NOSPC, "Insufficient space for SAF staging"))
+                return Result.failure(archiveError(status, "Entry preview failed"))
             }
-            val (status, _) = fileBridge.archiveExtractEntry(
-                staged.absolutePath.encodeToByteArray(),
-                entryPath.encodeToByteArray(),
-                destFile.absolutePath.encodeToByteArray(),
-            )
-            if (status == Errors.OK && destFile.isFile) Result.success(destFile)
-            else {
-                previewDir.deleteRecursively()
-                Result.failure(archiveError(status, "Entry preview failed"))
+            val stagingDir = createStagingDir()
+            return try {
+                val staged = stageSafInput(archivePath, stagingDir) ?: run {
+                    previewDir.deleteRecursively()
+                    return Result.failure(archiveError(Errors.ERR_NOSPC, "Insufficient space for SAF staging"))
+                }
+                val (status, _) = fileBridge.archiveExtractEntry(
+                    staged.absolutePath.encodeToByteArray(), entryPath.encodeToByteArray(), destFile.absolutePath.encodeToByteArray(), pwBytes,
+                )
+                if (status == Errors.OK && destFile.isFile) Result.success(destFile)
+                else {
+                    previewDir.deleteRecursively()
+                    Result.failure(archiveError(status, "Entry preview failed"))
+                }
+            } finally {
+                stagingDir.deleteRecursively()
             }
         } finally {
-            stagingDir.deleteRecursively()
+            pwBytes?.fill(0)
         }
     }
 

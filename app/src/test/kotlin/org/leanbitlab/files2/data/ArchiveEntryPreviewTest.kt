@@ -42,6 +42,7 @@ class ArchiveEntryPreviewTest {
             archiveBytes: ByteArray,
             entryPathBytes: ByteArray,
             destFileBytes: ByteArray,
+            passwordBytes: ByteArray?,
         ): Pair<Int, Long> {
             lastArchive = archiveBytes.decodeToString()
             lastEntry = entryPathBytes.decodeToString()

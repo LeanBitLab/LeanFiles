@@ -28,11 +28,13 @@ open class FakeBridgeClient : FileBridge {
         archiveBytes: ByteArray,
         destDirBytes: ByteArray,
         onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
+        passwordBytes: ByteArray?,
     ): Pair<Int, Long> = Errors.OK to 0L
     open override suspend fun archiveExtractEntry(
         archiveBytes: ByteArray,
         entryPathBytes: ByteArray,
         destFileBytes: ByteArray,
+        passwordBytes: ByteArray?,
     ): Pair<Int, Long> = Errors.OK to 0L
     open override suspend fun archiveCreate(
         format: Int,
@@ -40,6 +42,7 @@ open class FakeBridgeClient : FileBridge {
         destPathBytes: ByteArray,
         items: List<ByteArray>,
         onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
+        passwordBytes: ByteArray?,
     ): Pair<Int, Long> = Errors.OK to 0L
     open override suspend fun parseHtml(input: ByteArray, isRawBytes: Boolean, isDocx: Boolean): Pair<Int, ByteArray?> = Errors.OK to null
     open override suspend fun decryptPdf(srcPathBytes: ByteArray, dstPathBytes: ByteArray, passwordBytes: ByteArray): Pair<Int, Long> = Errors.ERR_UNSUPPORTED to 0L

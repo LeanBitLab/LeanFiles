@@ -23,11 +23,13 @@ interface FileBridge : AutoCloseable {
         archiveBytes: ByteArray,
         destDirBytes: ByteArray,
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)? = null,
+        passwordBytes: ByteArray? = null,
     ): Pair<Int, Long>
     suspend fun archiveExtractEntry(
         archiveBytes: ByteArray,
         entryPathBytes: ByteArray,
         destFileBytes: ByteArray,
+        passwordBytes: ByteArray? = null,
     ): Pair<Int, Long>
     suspend fun archiveCreate(
         format: Int,
@@ -35,6 +37,7 @@ interface FileBridge : AutoCloseable {
         destPathBytes: ByteArray,
         items: List<ByteArray>,
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)? = null,
+        passwordBytes: ByteArray? = null,
     ): Pair<Int, Long>
     suspend fun parseHtml(input: ByteArray, isRawBytes: Boolean = false, isDocx: Boolean = false): Pair<Int, ByteArray?>
     suspend fun decryptPdf(srcPathBytes: ByteArray, dstPathBytes: ByteArray, passwordBytes: ByteArray): Pair<Int, Long>

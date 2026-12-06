@@ -52,6 +52,7 @@ class ArchiveControllerTest {
             destPathBytes: ByteArray,
             items: List<ByteArray>,
             onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
+            passwordBytes: ByteArray?,
         ): Pair<Int, Long> {
             createFormat = format
             createDest = destPathBytes.decodeToString()
@@ -64,6 +65,7 @@ class ArchiveControllerTest {
             archiveBytes: ByteArray,
             destDirBytes: ByteArray,
             onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
+            passwordBytes: ByteArray?,
         ): Pair<Int, Long> {
             extractArchive = archiveBytes.decodeToString()
             extractDest = destDirBytes.decodeToString()

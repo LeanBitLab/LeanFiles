@@ -11,10 +11,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -30,10 +35,13 @@ import java.io.File
 @Composable
 fun ArchiveExtractDialog(
     state: ArchiveUiState,
+    onPasswordChange: (String) -> Unit = {},
+    onUnlockExtract: () -> Unit = {},
     onCancel: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
     val archiveName = File(state.extractArchivePath).name
+    val focusRequester = remember { FocusRequester() }
 
     PaperInkModal(onDismiss = onCancel) {
         Column(
@@ -100,6 +108,37 @@ fun ArchiveExtractDialog(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     ExtractActionButton(label = "CANCEL", filled = false, onClick = onCancel)
                 }
+            } else if (state.needsExtractPassword) {
+                BasicText(text = "PASSWORD REQUIRED", style = PaperInkType.meta.copy(color = colors.inkMuted))
+                Spacer(modifier = Modifier.height(4.dp))
+                BasicText(text = archiveName, style = PaperInkType.body.copy(color = colors.ink))
+                Spacer(modifier = Modifier.height(12.dp))
+                ArchivePasswordField(
+                    password = state.extractPassword,
+                    onPasswordChange = onPasswordChange,
+                    placeholder = "Enter archive password",
+                    contentDescription = "Extract archive password",
+                    focusRequester = focusRequester,
+                    onDone = { if (state.extractPassword.isNotEmpty()) onUnlockExtract() },
+                )
+                state.extractPasswordError?.let { err ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    BasicText(text = err, style = PaperInkType.meta.copy(color = colors.ink))
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    ExtractActionButton(label = "CANCEL", filled = false, onClick = onCancel)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    ExtractActionButton(
+                        label = "EXTRACT",
+                        filled = true,
+                        enabled = state.extractPassword.isNotEmpty(),
+                        onClick = onUnlockExtract,
+                    )
+                }
+                LaunchedEffect(state.extractArchivePath, state.needsExtractPassword) {
+                    runCatching { focusRequester.requestFocus() }
+                }
             } else {
                 BasicText(text = "ARCHIVE", style = PaperInkType.meta.copy(color = colors.inkMuted))
                 Spacer(modifier = Modifier.height(4.dp))
@@ -123,7 +162,7 @@ fun ArchiveExtractDialog(
 }
 
 @Composable
-private fun ExtractActionButton(label: String, filled: Boolean, onClick: () -> Unit) {
+private fun ExtractActionButton(label: String, filled: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = LocalPaperInkColors.current
     val mod = if (filled) {
         Modifier.background(colors.inverseBg, PaperInkShapes.button)
@@ -133,8 +172,9 @@ private fun ExtractActionButton(label: String, filled: Boolean, onClick: () -> U
     Box(
         modifier = Modifier
             .heightIn(min = 44.dp)
+            .alpha(if (enabled) 1f else 0.45f)
             .then(mod)
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp)
             .semantics {
                 role = Role.Button

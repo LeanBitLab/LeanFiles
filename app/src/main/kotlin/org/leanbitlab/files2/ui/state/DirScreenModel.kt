@@ -262,24 +262,26 @@ class DirScreenModel(
         if (archive.startsWith("/")) navigateToPath(archive.substringBeforeLast('/').ifEmpty { "/" })
     }
     fun extractCurrentArchive() = dialogCoordinator.extractArchive(_state.value.currentPathDisplay)
-    fun openArchiveEntry(itemName: String, onOpen: (File) -> Unit) {
-        val repo = archiveRepo ?: return
+    fun openArchiveEntry(itemName: String, password: String? = null, onOpen: (File) -> Unit) {
+        val ctrl = archiveController ?: return
         val (arc, entry) = org.leanbitlab.files2.vfs.ArchiveVirtualTree.resolveArchiveAndEntry(_state.value.currentPathDisplay, itemName)
-        scope.launch { repo.extractEntryToTemp(arc, entry).onSuccess(onOpen).onFailure { showTransientNotice(it.message ?: "Failed to open archive entry") } }
+        ctrl.openEntry(
+            arc, entry, password,
+            onSuccess = { f -> if (_state.value.activeDialog is ActiveDialog.ArchiveEntryPassword) dialogCoordinator.dismissDialog(); onOpen(f) },
+            onNeedsPassword = {
+                _state.value = _state.value.copy(
+                    activeDialog = ActiveDialog.ArchiveEntryPassword(File(arc).name, itemName, if (password != null) "Incorrect password" else null, onOpen),
+                )
+            },
+            onError = ::showTransientNotice,
+        )
     }
 
-    fun rowFor(row: Int, snap: DirSnapshot): DecodedRow {
-        val id = snap.id(row)
-        return rowCache.get(id) ?: RowDecoder.decode(row, snap).also { rowCache.put(id, it) }
-    }
-
+    fun rowFor(row: Int, snap: DirSnapshot): DecodedRow { val id = snap.id(row); return rowCache.get(id) ?: RowDecoder.decode(row, snap).also { rowCache.put(id, it) } }
     fun setTestState(testState: DirUiState) { _state.value = testState }
-
     private var noticeJob: Job? = null
-
     fun showTransientNotice(msg: String) {
-        noticeJob?.cancel()
-        _state.value = _state.value.copy(transientNotice = msg)
+        noticeJob?.cancel(); _state.value = _state.value.copy(transientNotice = msg)
         noticeJob = scope.launch { delay(2500); if (_state.value.transientNotice == msg) _state.value = _state.value.copy(transientNotice = null) }
     }
     fun dismissTransientNotice() { noticeJob?.cancel(); _state.value = _state.value.copy(transientNotice = null) }

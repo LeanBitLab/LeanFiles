@@ -38,6 +38,7 @@ fun ArchiveCreateDialog(
     onNameChange: (String) -> Unit,
     onSelectFormat: (ArchiveFormat) -> Unit,
     onSelectLevel: (ArchiveCompressionLevel) -> Unit,
+    onPasswordChange: (String) -> Unit = {},
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -152,6 +153,19 @@ fun ArchiveCreateDialog(
                             onSelectLevel(ArchiveCompressionLevel.BEST)
                         }
                     }
+                }
+
+                if (state.createFormat == ArchiveFormat.ZIP) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    BasicText(text = "PASSWORD (OPTIONAL)", style = PaperInkType.meta.copy(color = colors.inkMuted))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ArchivePasswordField(
+                        password = state.createPassword,
+                        onPasswordChange = onPasswordChange,
+                        placeholder = "Leave blank for unencrypted ZIP",
+                        contentDescription = "Optional ZIP password",
+                        onDone = onConfirm,
+                    )
                 }
 
                 state.errorMessage?.let { err ->

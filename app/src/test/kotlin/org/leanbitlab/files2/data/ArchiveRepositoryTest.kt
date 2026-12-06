@@ -53,6 +53,7 @@ class ArchiveRepositoryTest {
             archiveBytes: ByteArray,
             destDirBytes: ByteArray,
             onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
+            passwordBytes: ByteArray?,
         ): Pair<Int, Long> {
             lastExtractArchive = archiveBytes.decodeToString()
             lastExtractDest = destDirBytes.decodeToString()
@@ -65,6 +66,7 @@ class ArchiveRepositoryTest {
             destPathBytes: ByteArray,
             items: List<ByteArray>,
             onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
+            passwordBytes: ByteArray?,
         ): Pair<Int, Long> {
             lastCreateFormat = format
             lastCreateDest = destPathBytes.decodeToString()

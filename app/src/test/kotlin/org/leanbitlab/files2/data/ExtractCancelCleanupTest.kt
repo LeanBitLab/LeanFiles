@@ -29,6 +29,7 @@ class ExtractCancelCleanupTest {
                 archiveBytes: ByteArray,
                 destDirBytes: ByteArray,
                 onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
+                passwordBytes: ByteArray?,
             ): Pair<Int, Long> {
                 File(dest, "sub").mkdirs()
                 File(dest, "sub/partial.bin").writeText("partial")

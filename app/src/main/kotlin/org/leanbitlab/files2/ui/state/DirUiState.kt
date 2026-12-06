@@ -73,6 +73,12 @@ sealed interface ActiveDialog {
     data object ArchiveCreate : ActiveDialog
     data object ArchiveExtract : ActiveDialog
     data object ArchiveViewer : ActiveDialog
+    data class ArchiveEntryPassword(
+        val archiveName: String,
+        val itemName: String,
+        val errorMessage: String? = null,
+        val onOpen: (java.io.File) -> Unit,
+    ) : ActiveDialog
     data class ImageViewer(val path: String) : ActiveDialog
     data class VideoViewer(val path: String) : ActiveDialog
     data class AudioPlayer(val path: String) : ActiveDialog
