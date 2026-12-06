@@ -11,6 +11,7 @@ import java.io.FileDescriptor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.Continuation
@@ -100,6 +101,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
     }
 
     @Volatile private var activeOpReqId: Long = 0L
+    private val poller = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "lf-op-poll").apply { isDaemon = true } }
     private val cancels = NativeCancel({ respRegion.getLong(8) }, NativeBridge::nativeCancel)
 
     fun readProgress(reqId: Long = 0L): LongArray? {
@@ -165,23 +167,18 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
         writePayload: (ByteBuffer) -> Unit,
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)?,
     ): Pair<Int, Long> {
-        var running = true
-        val pollThread = if (onProgress != null) {
-            Thread({
-                while (running) {
-                    try { Thread.sleep(50) } catch (_: InterruptedException) { break }
-                    val p = readProgress(activeOpReqId)
-                    if (p != null && (p[1] > 0 || p[0] > 0)) onProgress(p[0], p[1], p[2], OperationProgress.eta(p[3]), p[5].toInt())
-                }
-            }, "lf-op-poll").apply { isDaemon = true; start() }
-        } else null
+        val poll = onProgress?.let { cb ->
+            poller.scheduleWithFixedDelay({
+                val p = readProgress(activeOpReqId)
+                if (p != null && (p[1] > 0 || p[0] > 0)) cb(p[0], p[1], p[2], OperationProgress.eta(p[3]), p[5].toInt())
+            }, 50, 50, TimeUnit.MILLISECONDS)
+        }
         try {
             val rep = cancels.run { submit(opCode, 0, it, writePayload) }
             val b = if (rep.status == Errors.OK && rep.payload.size >= 8) ByteBuffer.wrap(rep.payload).order(ByteOrder.LITTLE_ENDIAN).getLong(0) else 0L
             return rep.status to b
         } finally {
-            running = false
-            pollThread?.interrupt()
+            poll?.cancel(false)
             activeOpReqId = 0L
         }
     }
