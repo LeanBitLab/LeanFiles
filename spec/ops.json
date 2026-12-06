@@ -14,7 +14,8 @@
     "SEC-002",
     "ARC-001",
     "HTML-001",
-    "DOCX-001"
+    "DOCX-001",
+    "PDF-002"
   ],
   "ops": [
     {
@@ -186,6 +187,15 @@
       "result": "u64 bytes_written",
       "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_NOSPC", "ERR_CANCELLED", "ERR_IO", "ERR_ZIP_SLIP", "ERR_UNSUPPORTED"],
       "invariants": ["SEC-001", "ARC-001"],
+      "cancel_ms_max": 50
+    },
+    {
+      "id": "ops.decrypt_pdf",
+      "opcode": 20,
+      "args": "bytes src_len_prefixed, bytes dst_len_prefixed, bytes password_len_prefixed",
+      "result": "u64 bytes_written",
+      "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_NOSPC", "ERR_SYMLINK_LOOP", "ERR_IO", "ERR_UNSUPPORTED"],
+      "invariants": ["FS-001", "PDF-002", "BR-001"],
       "cancel_ms_max": 50
     }
   ]

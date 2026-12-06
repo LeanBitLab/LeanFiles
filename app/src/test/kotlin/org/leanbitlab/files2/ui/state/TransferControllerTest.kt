@@ -88,6 +88,7 @@ class TransferControllerTest {
             onProgress: ((Long, Long, Long, Long, Int) -> Unit)?,
         ): Pair<Int, Long> = 0 to 0L
         override suspend fun parseHtml(input: ByteArray, isRawBytes: Boolean, isDocx: Boolean): Pair<Int, ByteArray?> = 0 to null
+        override suspend fun decryptPdf(srcPathBytes: ByteArray, dstPathBytes: ByteArray, passwordBytes: ByteArray): Pair<Int, Long> = Errors.ERR_UNSUPPORTED to 0L
         override fun close() {}
     }
 

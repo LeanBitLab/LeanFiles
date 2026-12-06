@@ -1,6 +1,6 @@
 {
   "generated": true,
-  "spec_hash": "a9715019f43cafd4e12bab82bbefd8db71a9e9ef07dc537561439f3705e18a1e",
+  "spec_hash": "82bd51cfeea93c5572dc8f66f6e76a67db774db06c389d9d26575b0cf758c729",
   "specs": ["spec/budgets.json", "spec/capabilities.json", "spec/entities.json", "spec/errors.json", "spec/jni.json", "spec/ops.json"],
   "generated_files": [
     "core/src/generated/proto.zig",
@@ -11,8 +11,8 @@
     "docs/api.md",
     "MANIFEST.json"
   ],
-  "op_count": 19,
+  "op_count": 20,
   "error_count": 15,
-  "invariant_count": 14,
+  "invariant_count": 15,
   "phase0_budgets": { "apk_bytes_max": 2621440, "dex_methods_max": 20000, "arm64_so_bytes_max": 1153433 }
 }

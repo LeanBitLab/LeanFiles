@@ -37,4 +37,5 @@ interface FileBridge : AutoCloseable {
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long, processed: Int) -> Unit)? = null,
     ): Pair<Int, Long>
     suspend fun parseHtml(input: ByteArray, isRawBytes: Boolean = false, isDocx: Boolean = false): Pair<Int, ByteArray?>
+    suspend fun decryptPdf(srcPathBytes: ByteArray, dstPathBytes: ByteArray, passwordBytes: ByteArray): Pair<Int, Long>
 }

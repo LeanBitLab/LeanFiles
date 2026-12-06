@@ -19,6 +19,8 @@ data class PdfViewerState(
     val loading: Boolean = false,
     val error: String? = null,
     val isEncrypted: Boolean = false,
+    val unlocking: Boolean = false,
+    val passwordError: String? = null,
     val zoom: Float = 1f,
     val offsetX: Float = 0f,
     val offsetY: Float = 0f,

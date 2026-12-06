@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -75,7 +76,8 @@ fun PdfViewerDialog(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.bg)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .imePadding(),
     ) {
         BoxWithConstraints(
             modifier = Modifier
@@ -90,6 +92,16 @@ fun PdfViewerDialog(
             val error = state.error
             val bmp = state.bitmap
             when {
+                state.isEncrypted && bmp == null -> {
+                    PdfUnlockCard(
+                        state = state,
+                        onUnlock = controller::unlock,
+                        onOpenExternal = {
+                            ExternalOpener.open(context, state.path)
+                            closeAll()
+                        },
+                    )
+                }
                 error != null -> {
                     val btnPal = FileCategoryColors.uiAccentPalette(colors.isDark)
                     Column(
@@ -197,6 +209,7 @@ private fun PdfViewerBottomBar(
     val zoomBg = if (zoomed) lerp(zoomPal.bg, zoomPal.border, if (colors.isDark) 0.24f else 0.20f) else colors.surfaceRaised
     val meta = when {
         state.pageCount > 0 -> "PAGE ${state.pageIndex + 1} / ${state.pageCount} · ${String.format("%.1fx", state.zoom)}"
+        state.isEncrypted -> "LOCKED PDF"
         state.loading -> "OPENING PDF"
         else -> "PDF"
     }

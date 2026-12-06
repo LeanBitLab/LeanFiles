@@ -6,17 +6,16 @@ const trash = @import("trash.zig");
 const holt_mod = @import("../algo/holt.zig");
 const stat_mod = @import("stat.zig");
 const archive = @import("../archive/engine.zig");
+const pdf_decrypt = @import("../algo/pdf_decrypt.zig");
 
 pub const TransferFlags = struct {
     pub const MOVE: u32 = 1 << 0;
     pub const NO_CLOBBER: u32 = 1 << 1;
     pub const KEEP_PARTIAL: u32 = 1 << 2;
 };
-
 pub const DeleteFlags = struct {
     pub const RECURSIVE: u32 = 1 << 0;
 };
-
 pub fn mkdir(path_bytes: []const u8, wal_opt: ?*wal.Wal, seq: u64) platform.CoreError!void {
     if (wal_opt) |w| try w.append(.intent, seq, path_bytes, true);
     var res = try platform.resolveParentOat(path_bytes);
@@ -263,6 +262,11 @@ pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const 
             const val = res catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
             if (op != @intFromEnum(proto.OpCode.archive_list) and slab.len >= 8) std.mem.writeInt(u64, slab[0..8], val, .little);
             return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = if (op == @intFromEnum(proto.OpCode.archive_list)) @intCast(val) else 8 };
+        },
+        @intFromEnum(proto.OpCode.decrypt_pdf) => {
+            const bytes = pdf_decrypt.dispatchDecryptPdf(payload) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
+            if (slab.len >= 8) std.mem.writeInt(u64, slab[0..8], bytes, .little);
+            return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = 8 };
         },
         else => return .{ .status = @intFromEnum(proto.ErrorCode.ERR_UNSUPPORTED), .len = 0 },
     }

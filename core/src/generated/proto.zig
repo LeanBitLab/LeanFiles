@@ -1,4 +1,4 @@
-// @generated spec-hash:a9715019f43cafd4e12bab82bbefd8db71a9e9ef07dc537561439f3705e18a1e DO NOT EDIT
+// @generated spec-hash:82bd51cfeea93c5572dc8f66f6e76a67db774db06c389d9d26575b0cf758c729 DO NOT EDIT
 const std = @import("std");
 
 pub const REQ_ARENA_BYTES: usize = 1048576;
@@ -29,6 +29,7 @@ pub const OpCode = enum(u32) {
     archive_create = 17,
     parse_html = 18,
     archive_extract_entry = 19,
+    decrypt_pdf = 20,
 };
 
 pub const ErrorCode = enum(i32) {

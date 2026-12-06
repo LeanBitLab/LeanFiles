@@ -55,7 +55,7 @@ class DirScreenModel(
     val imageViewerController = context?.let { ImageViewerController(it, scope) }
     val videoPlayerController = context?.let { VideoPlayerController(it, scope) }
     val audioPlayerController = context?.let { AudioPlayerController(it, scope) }
-    val pdfViewerController = context?.let { PdfViewerController(it, scope) }
+    val pdfViewerController = context?.let { PdfViewerController(it, scope, bridge) }
     val textViewerController = TextViewerController(context?.contentResolver, scope)
     val htmlViewerController = HtmlViewerController(bridge, context?.contentResolver, scope)
     val analyzerController = AnalyzerController(scope)

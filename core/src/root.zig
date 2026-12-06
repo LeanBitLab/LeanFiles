@@ -43,6 +43,10 @@ test {
     _ = @import("algo/treemap.zig"); _ = @import("algo/sample.zig");
     _ = @import("algo/prefetch.zig"); _ = @import("algo/smith.zig");
     _ = @import("algo/pdf_inspect.zig");
+    _ = @import("algo/pdf_aes.zig");
+    _ = @import("algo/pdf_sha2.zig");
+    _ = @import("algo/pdf_decrypt.zig");
+    _ = @import("algo/pdf_decrypt_test.zig");
     _ = @import("algo/audio_inspect.zig");
     _ = @import("algo/html_parse.zig");
     _ = @import("algo/html_parse_test.zig");

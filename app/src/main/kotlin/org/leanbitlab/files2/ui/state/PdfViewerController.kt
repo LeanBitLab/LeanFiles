@@ -4,9 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.pdf.LoadParams
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
+import androidx.annotation.RequiresApi
 import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,13 +22,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.leanbitlab.files2.data.model.PdfViewerState
+import org.leanbitlab.files2.generated.Errors
+import org.leanbitlab.files2.host.FileBridge
 import java.io.File
+import java.util.UUID
 
 private const val MAX_PAGE_DIM_PX = 2048
 
 class PdfViewerController(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val fileBridge: FileBridge? = null,
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
     private val _state = MutableStateFlow(PdfViewerState())
     val state: StateFlow<PdfViewerState> = _state.asStateFlow()
@@ -33,6 +41,7 @@ class PdfViewerController(
     private val mutex = Mutex()
     private var renderer: PdfRenderer? = null
     private var pfd: ParcelFileDescriptor? = null
+    private var unlockedTempFile: File? = null
     private var loadJob: Job? = null
 
     fun open(path: String, displayName: String? = null) {
@@ -43,7 +52,27 @@ class PdfViewerController(
             val result = withContext(Dispatchers.IO) {
                 mutex.withLock {
                     closeLocked()
-                    openAndRenderLocked(path, 0, name)
+                    openAndRenderLocked(path, 0, name, password = null)
+                }
+            }
+            _state.value = result
+        }
+    }
+
+    fun unlock(password: String) {
+        val cur = _state.value
+        if (!cur.isEncrypted || cur.unlocking) return
+        loadJob?.cancel()
+        _state.value = cur.copy(unlocking = true, passwordError = null)
+        loadJob = scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                mutex.withLock {
+                    closeLocked()
+                    if (sdkInt >= 35) {
+                        openAndRenderLocked(cur.path, 0, cur.name, password = password)
+                    } else {
+                        unlockViaBridgeLocked(cur, password)
+                    }
                 }
             }
             _state.value = result
@@ -51,7 +80,6 @@ class PdfViewerController(
     }
 
     fun nextPage() = goToPage(_state.value.pageIndex + 1)
-
     fun previousPage() = goToPage(_state.value.pageIndex - 1)
 
     fun goToPage(index: Int) {
@@ -60,19 +88,9 @@ class PdfViewerController(
         _state.value = cur.copy(loading = true)
         loadJob?.cancel()
         loadJob = scope.launch {
-            val rendered = withContext(Dispatchers.IO) {
-                mutex.withLock { renderPageLocked(index) }
-            }
+            val rendered = withContext(Dispatchers.IO) { mutex.withLock { renderPageLocked(index) } }
             _state.value = if (rendered != null) {
-                _state.value.copy(
-                    pageIndex = index,
-                    bitmap = rendered,
-                    loading = false,
-                    error = null,
-                    zoom = 1f,
-                    offsetX = 0f,
-                    offsetY = 0f,
-                )
+                _state.value.copy(pageIndex = index, bitmap = rendered, loading = false, error = null, zoom = 1f, offsetX = 0f, offsetY = 0f)
             } else {
                 _state.value.copy(loading = false, error = "Unable to render page ${index + 1}")
             }
@@ -122,6 +140,10 @@ class PdfViewerController(
         _state.value = _state.value.copy(zoom = 1f, offsetX = 0f, offsetY = 0f)
     }
 
+    internal fun seedEncryptedStateForTest(path: String, name: String) {
+        _state.value = PdfViewerState(path = path, name = name, isEncrypted = true)
+    }
+
     fun close() {
         loadJob?.cancel()
         val prev = _state.value
@@ -134,7 +156,42 @@ class PdfViewerController(
         }
     }
 
-    private fun openAndRenderLocked(path: String, pageIndex: Int, name: String): PdfViewerState {
+    private suspend fun unlockViaBridgeLocked(cur: PdfViewerState, password: String): PdfViewerState {
+        val bridge = fileBridge ?: return cur.copy(unlocking = false, passwordError = "Unlock unavailable")
+        val dir = File(context.cacheDir, "pdf_unlock").apply { mkdirs() }
+        var stagedIn: File? = null
+        val outFile = File(dir, "out_${UUID.randomUUID()}.pdf")
+        val pwBytes = password.toByteArray(Charsets.UTF_8)
+        try {
+            val srcPath = if (cur.path.startsWith("saf:") || cur.path.startsWith("content://")) {
+                val uri = Uri.parse(cur.path.removePrefix("saf:"))
+                val tmp = File(dir, "in_${UUID.randomUUID()}.pdf")
+                val input = context.contentResolver.openInputStream(uri)
+                    ?: return cur.copy(unlocking = false, passwordError = "Cannot open file")
+                input.use { src -> tmp.outputStream().use { dst -> src.copyTo(dst) } }
+                stagedIn = tmp
+                tmp.absolutePath
+            } else {
+                cur.path
+            }
+            val (status, _) = bridge.decryptPdf(srcPath.encodeToByteArray(), outFile.absolutePath.encodeToByteArray(), pwBytes)
+            if (status != Errors.OK) {
+                outFile.delete()
+                val msg = if (status == Errors.ERR_ACCES) "Incorrect password" else "Unsupported PDF encryption"
+                return cur.copy(unlocking = false, isEncrypted = true, passwordError = msg)
+            }
+            unlockedTempFile = outFile
+            return openAndRenderLocked(outFile.absolutePath, 0, cur.name, password = null)
+        } catch (t: Throwable) {
+            outFile.delete()
+            return cur.copy(unlocking = false, isEncrypted = true, passwordError = t.message ?: "Unable to unlock PDF")
+        } finally {
+            pwBytes.fill(0)
+            stagedIn?.delete()
+        }
+    }
+
+    private fun openAndRenderLocked(path: String, pageIndex: Int, name: String, password: String?): PdfViewerState {
         return try {
             val fd = when {
                 path.startsWith("saf:") -> context.contentResolver.openFileDescriptor(Uri.parse(path.removePrefix("saf:")), "r")
@@ -143,37 +200,29 @@ class PdfViewerController(
             } ?: return PdfViewerState(path = path, name = name, error = "Cannot open file")
 
             pfd = fd
-            val r = PdfRenderer(fd)
+            val r = if (password != null && sdkInt >= 35) createRendererWithPassword(fd, password) else PdfRenderer(fd)
             renderer = r
             val count = r.pageCount
-            if (count <= 0) {
-                return PdfViewerState(path = path, name = name, error = "Empty PDF document")
-            }
+            if (count <= 0) return PdfViewerState(path = path, name = name, error = "Empty PDF document")
             val bmp = renderPageLocked(pageIndex)
-            PdfViewerState(
-                path = path,
-                name = name,
-                pageIndex = pageIndex,
-                pageCount = count,
-                bitmap = bmp,
-                loading = false,
-            )
+            PdfViewerState(path = path, name = name, pageIndex = pageIndex, pageCount = count, bitmap = bmp, loading = false)
         } catch (_: SecurityException) {
             closeLocked()
             PdfViewerState(
                 path = path,
                 name = name,
-                error = "Password-protected PDF is not supported",
                 isEncrypted = true,
+                passwordError = if (password != null) "Incorrect password" else null,
             )
         } catch (t: Throwable) {
             closeLocked()
-            PdfViewerState(
-                path = path,
-                name = name,
-                error = t.message ?: "Unable to open PDF",
-            )
+            PdfViewerState(path = path, name = name, error = t.message ?: "Unable to open PDF")
         }
+    }
+
+    @RequiresApi(35)
+    private fun createRendererWithPassword(fd: ParcelFileDescriptor, password: String): PdfRenderer {
+        return PdfRenderer(fd, LoadParams.Builder().setPassword(password).build())
     }
 
     private fun renderPageLocked(index: Int): Bitmap? {
@@ -191,16 +240,12 @@ class PdfViewerController(
     }
 
     private fun closeLocked() {
-        try {
-            renderer?.close()
-        } catch (_: Throwable) {
-        }
+        try { renderer?.close() } catch (_: Throwable) {}
         renderer = null
-        try {
-            pfd?.close()
-        } catch (_: Throwable) {
-        }
+        try { pfd?.close() } catch (_: Throwable) {}
         pfd = null
+        unlockedTempFile?.delete()
+        unlockedTempFile = null
     }
 
     companion object {

@@ -203,6 +203,11 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
     override suspend fun dirSize(pathBytes: ByteArray): Pair<Int, ByteArray?> =
         submit(OpCode.DIR_SIZE, 0) { it.put(pathBytes) }.let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
 
+    override suspend fun decryptPdf(srcPathBytes: ByteArray, dstPathBytes: ByteArray, passwordBytes: ByteArray): Pair<Int, Long> =
+        submit(OpCode.DECRYPT_PDF, 0) { b ->
+            b.putInt(srcPathBytes.size); b.put(srcPathBytes); b.putInt(dstPathBytes.size); b.put(dstPathBytes); b.putInt(passwordBytes.size); b.put(passwordBytes)
+        }.let { it.status to if (it.status == Errors.OK && it.payload.size >= 8) ByteBuffer.wrap(it.payload).order(ByteOrder.LITTLE_ENDIAN).getLong(0) else 0L }
+
     suspend fun submit(opCode: Int, flags: Int, ticket: NativeCancel.Ticket? = null, writePayload: (ByteBuffer) -> Unit): BridgeReply =
         suspendCoroutine { cont ->
             submitExec.execute {
@@ -219,14 +224,9 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
                 val totalLen = reqArena.position()
 
                 val reqId = cancels.submit(ticket) { NativeBridge.nativeSubmit(totalLen) }
-                if (reqId <= 0L) {
-                    cont.resume(BridgeReply(reqId.toInt(), ByteArray(0), 0L))
-                    return@execute
-                }
+                if (reqId <= 0L) { cont.resume(BridgeReply(reqId.toInt(), ByteArray(0), 0L)); return@execute }
                 if (opCode == OpCode.TRANSFER || opCode == OpCode.ARCHIVE_EXTRACT || opCode == OpCode.ARCHIVE_CREATE) activeOpReqId = reqId
-                val early = synchronized(handoffLock) {
-                    earlyReplies.remove(reqId) ?: run { pending[reqId] = cont; null }
-                }
+                val early = synchronized(handoffLock) { earlyReplies.remove(reqId) ?: run { pending[reqId] = cont; null } }
                 early?.let { cont.resume(it) }
             }
         }
