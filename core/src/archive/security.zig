@@ -85,16 +85,12 @@ pub noinline fn validateAndResolvePath(
     return res;
 }
 
-pub fn validateSymlinkTarget(dest_root: []const u8, target: []const u8) platform.CoreError!void {
+pub fn validateSymlinkTarget(target: []const u8) platform.CoreError!void {
     if (std.mem.indexOfScalar(u8, target, 0) != null) return error.ERR_ZIP_SLIP;
 
-    // Disallow absolute symlinks escaping dest_root
-    if (target.len > 0 and target[0] == '/') {
-        if (!std.mem.startsWith(u8, target, dest_root)) {
-            return error.ERR_ZIP_SLIP;
-        }
-        return;
-    }
+    // Absolute targets are rejected: a prefix check passes `root/../..` and `root-evil`,
+    // and a later entry written through the link would land outside dest_root.
+    if (target.len > 0 and target[0] == '/') return error.ERR_ZIP_SLIP;
 
     // Relative symlink: check traversal depth
     var depth: i32 = 0;
@@ -134,7 +130,13 @@ test "oracle_zip_slip_rejection" {
     try std.testing.expectError(error.ERR_ZIP_SLIP, validateAndResolvePath(root, "foo\\..\\..\\..\\etc\\passwd", &buf));
 
     // Vector 6: symlink targeting system path
-    try std.testing.expectError(error.ERR_ZIP_SLIP, validateSymlinkTarget(root, "/data/data/com.android.settings"));
+    try std.testing.expectError(error.ERR_ZIP_SLIP, validateSymlinkTarget("/data/data/com.android.settings"));
+
+    // Vector 6b: absolute target that only looks like it is inside the root
+    try std.testing.expectError(error.ERR_ZIP_SLIP, validateSymlinkTarget("/target/extracted/../../x"));
+    try std.testing.expectError(error.ERR_ZIP_SLIP, validateSymlinkTarget("/target/extracted-evil/x"));
+    try std.testing.expectError(error.ERR_ZIP_SLIP, validateSymlinkTarget("/target/extracted/sub"));
+    try validateSymlinkTarget("sub/file.txt");
 
     // Vector 7: null byte injection
     try std.testing.expectError(error.ERR_ZIP_SLIP, validateAndResolvePath(root, "foo\x00.txt", &buf));

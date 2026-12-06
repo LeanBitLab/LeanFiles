@@ -131,14 +131,15 @@ fn extractTarGeneric(
             ensureDir(full_path);
         } else if (entry.kind == .sym_link) {
             // Security check: inv:SEC-002 Symlink escape prevention
-            try security.validateSymlinkTarget(dest_root, entry.link_name);
+            try security.validateSymlinkTarget(entry.link_name);
             var parent_res = try platform.resolveParentOat(full_path);
             defer parent_res.parent.close(platform.io);
             var target_z: [std.posix.PATH_MAX]u8 = undefined;
             const tz = try platform.toZ(&target_z, entry.link_name);
             var base_z: [std.posix.PATH_MAX]u8 = undefined;
             const bz = try platform.toZ(&base_z, parent_res.basename);
-            _ = platform.sys.symlinkatZ(tz, parent_res.parent.handle, bz) catch {};
+            // FAT/exFAT cannot hold symlinks: skip the entry instead of counting it.
+            _ = platform.sys.symlinkatZ(tz, parent_res.parent.handle, bz) catch continue;
             extracted_count += 1;
             report.fileDone();
         } else {
