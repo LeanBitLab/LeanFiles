@@ -102,14 +102,14 @@ object FileCategoryColors {
         text = Color(0xFFD1D1D1),
     )
     private val DARK_UI_ACCENT = CategoryPalette(
-        bg = Color(0xFF3A3218),
-        border = Color(0xFFA08A3C),
-        text = Color(0xFFF5E6A8),
+        bg = Color(0xFF342F1D),
+        border = Color(0xFF8E7C42),
+        text = Color(0xFFEDE0B0),
     )
     private val LIGHT_UI_ACCENT = CategoryPalette(
-        bg = Color(0xFFFAEBA3),
-        border = Color(0xFFCDAA3F),
-        text = Color(0xFF4A3A0C),
+        bg = Color(0xFFFBF0BD),
+        border = Color(0xFFD2B966),
+        text = Color(0xFF54451A),
     )
     private val DARK_FOLDER = CategoryPalette(
         bg = Color(0xFF2D2619),
