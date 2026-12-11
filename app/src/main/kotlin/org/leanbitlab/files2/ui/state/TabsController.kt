@@ -208,6 +208,7 @@ class TabsController(
                     base.substringAfterLast('/').ifEmpty { "ARCHIVE" }
                 }
             }
+            path.startsWith("saf:") && path.substringAfterLast('/').contains('%') -> PathCrumbBuilder.treeName(path)
             else -> path.substringAfterLast('/').ifEmpty { "ROOT" }
         }
         return formatTabDisplayName(rawName)

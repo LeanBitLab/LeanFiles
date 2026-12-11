@@ -126,6 +126,12 @@ class ArchiveRepository(
                 if (status != Errors.OK) return Result.failure(archiveError(status, "Archive creation failed"))
                 if (destIsSaf) copyStagedFileToSaf(File(effectiveDestPath), destPath)
                 Result.success(bytes)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Providers throw for folders and for documents that do not exist yet.
+                android.util.Log.w("LF_ARCHIVE", "saf archive create failed", e)
+                Result.failure(archiveError(Errors.ERR_IO, "Archive creation failed"))
             } finally {
                 stagingDir.deleteRecursively()
             }
@@ -252,9 +258,8 @@ class ArchiveRepository(
     private fun copyStagedFileToSaf(stagedFile: File, safDestDoc: String) {
         val resolver = contentResolver ?: return
         val uri = SafHost.documentUri(safDestDoc)
-        resolver.openOutputStream(uri)?.use { out ->
-            stagedFile.inputStream().use { it.copyTo(out) }
-        }
+        val out = resolver.openOutputStream(uri) ?: throw java.io.IOException("cannot write $uri")
+        out.use { stream -> stagedFile.inputStream().use { it.copyTo(stream) } }
     }
 
     private fun archiveError(code: Int, message: String): Exception =

@@ -15,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.leanbitlab.files2.ui.state.PathCrumbBuilder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -138,5 +139,13 @@ class SafHostTest {
         assertEquals("id-sub", SafHost.resolve(resolver, "$tree/Sub")?.second)
         assertEquals("id-file", DocumentsContract.getDocumentId(SafHost.documentUri("$tree/Sub/a b.txt")))
         assertEquals(null, SafHost.resolve(resolver, "$tree/Missing"))
+    }
+
+    @Test
+    fun pickedFolderPathsBuildNamedCrumbs() {
+        val path = "saf:content://test.docs/tree/primary%3ADocuments/Work/Old".encodeToByteArray()
+        val crumbs = PathCrumbBuilder.buildCrumbs(path, "/storage/emulated/0".encodeToByteArray())
+        assertEquals(listOf("Documents", "Work", "Old"), crumbs.map { it.label })
+        assertEquals("saf:content://test.docs/tree/primary%3ADocuments/Work", crumbs[1].pathBytes.decodeToString())
     }
 }

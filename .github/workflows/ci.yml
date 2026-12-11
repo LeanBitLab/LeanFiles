@@ -108,7 +108,7 @@ jobs:
         if: always()
         with:
           name: app-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: warn
 
       - name: Upload Verification Artifacts and Test Reports

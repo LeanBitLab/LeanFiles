@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             runCatching { contentResolver.takePersistableUriPermission(uri, flags) }
             val safPath = "saf:$uri"
-            metadataRepo.saveSafRoot(safPath, uri.lastPathSegment ?: "SAF")
+            metadataRepo.saveSafRoot(safPath, org.leanbitlab.files2.ui.state.PathCrumbBuilder.treeName(uri.toString()))
             screenModel.navigationController.detectVolumes()
             screenModel.navigateToPath(safPath)
         }
@@ -123,6 +123,11 @@ class MainActivity : ComponentActivity() {
                 DirectoryScreen(
                     model = screenModel,
                     onRequestStorageAccess = ::requestStorageAccess,
+                    // Some TVs ship without a document picker.
+                    onAddFolder = {
+                        runCatching { openDocumentTreeLauncher.launch(null) }
+                            .onFailure { Log.w("LF_SAF", "no folder picker", it) }
+                    },
                 )
             }
         }

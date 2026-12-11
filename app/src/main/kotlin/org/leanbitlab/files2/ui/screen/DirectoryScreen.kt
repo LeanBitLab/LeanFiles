@@ -38,7 +38,7 @@ import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
 @Composable
-fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
+fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit, onAddFolder: () -> Unit = {}) {
     val state by model.state.collectAsState()
     val undoState by model.trashController.undoState.collectAsState()
     val isDrawerOpen by model.navigationController.isDrawerOpen.collectAsState()
@@ -266,6 +266,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
                 onAnalyze = { model.dialogCoordinator.showAnalyzer(state.currentPathDisplay) },
                 onFindInFiles = { model.dialogCoordinator.showGrep(state.currentPathDisplay) },
                 onOpenSettings = model.dialogCoordinator::showSettingsDialog,
+                onAddFolder = onAddFolder,
                 onClose = model::closeDrawer,
                 visibilityScope = this,
             )

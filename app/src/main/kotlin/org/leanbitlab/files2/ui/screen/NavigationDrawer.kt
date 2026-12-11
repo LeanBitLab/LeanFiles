@@ -71,6 +71,7 @@ fun NavigationDrawer(
     onFindInFiles: () -> Unit,
     onClose: () -> Unit,
     onOpenSettings: () -> Unit = {},
+    onAddFolder: () -> Unit = {},
     modifier: Modifier = Modifier,
     visibilityScope: AnimatedVisibilityScope? = null,
 ) {
@@ -155,6 +156,13 @@ fun NavigationDrawer(
                     onClick = { if (vol.isAvailable) { onNavigateToPath(vol.path); onClose() } },
                 )
             }
+            DrawerItemRow(
+                label = "Add folder",
+                isSelected = false,
+                badgeColor = colors.surfaceRaised,
+                leading = { StorageIcon(tint = colors.inkMuted, size = 16.dp) },
+                onClick = { onAddFolder(); onClose() },
+            )
             DrawerHairlineDivider()
             DrawerSectionHeader("BOOKMARKS")
             val bmPal = FileCategoryColors.folderPalette(colors.isDark)

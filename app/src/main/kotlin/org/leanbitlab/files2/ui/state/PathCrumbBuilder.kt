@@ -3,6 +3,11 @@ package org.leanbitlab.files2.ui.state
 import org.leanbitlab.files2.data.repo.HomeCategory
 
 object PathCrumbBuilder {
+    /** Folder name from the last part of a tree URI, such as "primary%3ADocuments%2FWork". */
+    fun treeName(treeUri: String): String =
+        treeUri.substringAfterLast('/').replace("%3A", ":").replace("%2F", "/").trimEnd(':', '/')
+            .substringAfterLast(':').substringAfterLast('/').ifEmpty { "FOLDER" }
+
     fun buildCrumbs(pathBytes: ByteArray, rootPathBytes: ByteArray): List<PathCrumb> {
         val pathStr = pathBytes.decodeToString()
         if (pathStr == "home:") {
@@ -37,6 +42,19 @@ object PathCrumbBuilder {
                 acc = if (acc.isEmpty()) seg else "$acc/$seg"
                 val subPath = "$prefix$archiveFilePath!$acc"
                 out.add(PathCrumb(seg, subPath.encodeToByteArray()))
+            }
+            return out
+        }
+
+        if (pathStr.startsWith("saf:")) {
+            // "saf:<treeUri>/name/name": the tree URI is one crumb, labelled with its folder.
+            val marker = pathStr.indexOf("/tree/")
+            val end = pathStr.indexOf('/', marker + "/tree/".length).let { if (marker < 0 || it < 0) pathStr.length else it }
+            var path = pathStr.substring(0, end)
+            val out = arrayListOf(PathCrumb(treeName(path), path.encodeToByteArray()))
+            for (name in pathStr.substring(end).split('/').filter { it.isNotEmpty() }) {
+                path = "$path/$name"
+                out.add(PathCrumb(name, path.encodeToByteArray()))
             }
             return out
         }

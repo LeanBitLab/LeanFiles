@@ -1,3 +1,4 @@
+import com.android.build.api.variant.FilterConfiguration
 import java.util.Properties
 import org.gradle.api.InvalidUserDataException
 
@@ -25,6 +26,17 @@ val releaseKeyPassword: String? = signingProps.getProperty("RELEASE_KEY_PASSWORD
     ?: System.getenv("LF_RELEASE_KEY_PASSWORD")
     ?: releaseStorePassword
 
+// Each per-ABI APK needs its own version code (universal keeps the base one).
+val abiVersionCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 3)
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            val abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
+            abiVersionCodes[abi]?.let { output.versionCode.set(output.versionCode.getOrElse(1) * 10 + it) }
+        }
+    }
+}
+
 android {
     namespace = "org.leanbitlab.files2"
     compileSdk = 36
@@ -39,8 +51,15 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testProguardFiles("proguard-rules-test.pro")
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+    }
+
+    // One APK per phone type, plus a universal one that the verification gates measure.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
         }
     }
 
@@ -89,6 +108,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = false
+            // Splits do not filter the universal APK; we ship no 32-bit x86 core.
+            excludes += "lib/x86/**"
         }
     }
 
