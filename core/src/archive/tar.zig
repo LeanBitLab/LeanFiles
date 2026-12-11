@@ -59,11 +59,11 @@ fn listTarGeneric(reader: *std.Io.Reader, format_id: u32, out_buf: []u8) platfor
         if (entry.kind == .directory) flags |= 1;
         if (entry.kind == .sym_link) flags |= 2;
 
-        total_uncomp += entry.size;
-        count += 1;
-
         const needed = off + 2 + entry.name.len + 8 + 8 + 8 + 4;
-        if (needed <= out_buf.len) {
+        if (needed > out_buf.len) break;
+        total_uncomp +|= entry.size;
+        count += 1;
+        {
             std.mem.writeInt(u16, out_buf[off..][0..2], @intCast(entry.name.len), .little);
             off += 2;
             @memcpy(out_buf[off .. off + entry.name.len], entry.name);
@@ -128,11 +128,11 @@ fn extractTarGeneric(
         const full_path = try security.validateAndResolvePath(dest_root, entry.name, &resolved_buf);
 
         if (entry.kind == .directory) {
-            ensureDir(full_path);
+            platform.ensureDirBeneath(dest_root.len, full_path);
         } else if (entry.kind == .sym_link) {
             // Security check: inv:SEC-002 Symlink escape prevention
             try security.validateSymlinkTarget(entry.link_name);
-            var parent_res = try platform.resolveParentOat(full_path);
+            var parent_res = try platform.openParentBeneath(dest_root.len, full_path);
             defer parent_res.parent.close(platform.io);
             var target_z: [std.posix.PATH_MAX]u8 = undefined;
             const tz = try platform.toZ(&target_z, entry.link_name);
@@ -143,8 +143,7 @@ fn extractTarGeneric(
             extracted_count += 1;
             report.fileDone();
         } else {
-            if (std.fs.path.dirname(full_path)) |parent_dir| ensureDir(parent_dir);
-            const out_fd = try platform.createTruncate(full_path);
+            const out_fd = try platform.createBeneath(dest_root.len, full_path);
             defer platform.sys.close(out_fd);
             _ = try copyTarEntryToFd(reader, &iter, entry.size, out_fd, cancel_flag, &report);
             extracted_count += 1;
@@ -270,12 +269,12 @@ fn createTarGeneric(
         if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
 
         const base_name = std.fs.path.basename(item_path);
-        const src_fd = platform.openRead(item_path) catch continue;
+        const src_fd = try platform.openRead(item_path);
         defer platform.sys.close(src_fd);
 
         var read_buf: [4096]u8 = undefined;
-        var src = platform.fileReader(src_fd, &read_buf) catch continue;
-        const size = src.size orelse continue;
+        var src = try platform.fileReader(src_fd, &read_buf);
+        const size = src.size orelse return error.ERR_IO;
         var counted = CountingReader.init(&src.interface, &report);
         tar_w.writeFileStream(base_name, size, &counted.reader, .{}) catch return error.ERR_IO;
 

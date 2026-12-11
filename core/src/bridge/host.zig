@@ -11,6 +11,13 @@ pub const HostUpcallFn = *const fn (call_id: i64, kind: i32, offset: i32, len: i
 pub var host_upcall_fn: ?HostUpcallFn = null;
 
 var host_events: [ring.RING_SLOTS]std.Io.Event = @as([ring.RING_SLOTS]std.Io.Event, @splat(.unset));
+/// Request each slot is waiting for (low 32 bits, 32-bit targets have no wider atomics); a late or
+/// repeated callback does not match and is dropped.
+var host_pending: [ring.RING_SLOTS]std.atomic.Value(u32) = blk: {
+    var arr: [ring.RING_SLOTS]std.atomic.Value(u32) = undefined;
+    for (&arr) |*v| v.* = std.atomic.Value(u32).init(0);
+    break :blk arr;
+};
 var host_status: [ring.RING_SLOTS]std.atomic.Value(i32) = blk: {
     var arr: [ring.RING_SLOTS]std.atomic.Value(i32) = undefined;
     for (&arr) |*v| v.* = std.atomic.Value(i32).init(0);
@@ -24,6 +31,7 @@ var host_len: [ring.RING_SLOTS]std.atomic.Value(u32) = blk: {
 
 pub fn hostComplete(req_id: u64, status: i32, len: u32) void {
     const slot: u6 = @intCast(req_id & 63);
+    if (host_pending[slot].cmpxchgStrong(@truncate(req_id), 0, .acq_rel, .acquire) != null) return;
     host_status[slot].store(status, .release);
     host_len[slot].store(len, .release);
     host_events[slot].set(platform.io);
@@ -54,6 +62,7 @@ pub fn executeSafList(
     @memcpy(state.resp_region[slab_off + 12 .. slab_off + 12 + path.len], path);
 
     host_events[slot].reset();
+    host_pending[slot].store(@truncate(req_id), .release);
     const call_res = upcall(@intCast(req_id), KIND_SAF_LIST, @intCast(slab_off), @intCast(12 + path.len));
     if (call_res != 0) {
         state.freeSnapGap(slot);
@@ -67,6 +76,11 @@ pub fn executeSafList(
     if (status != 0) {
         state.freeSnapGap(slot);
         return state.finishOp(slot, req_id, status, 0, 0);
+    }
+
+    if (cursor_len > gap.end - gap.start) {
+        state.freeSnapGap(slot);
+        return state.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.ERR_IO), 0, 0);
     }
 
     const wr = saf.parseCursor(

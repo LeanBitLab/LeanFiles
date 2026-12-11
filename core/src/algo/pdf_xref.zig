@@ -38,8 +38,8 @@ pub fn findStreamBounds(data: []const u8, dict_start: usize, dict_end: usize) ?s
                 break :blk r < dict_slice.len and dict_slice[r] == 'R';
             } else false;
             if (!is_ref and li.val >= 0) {
-                const ulen: usize = @intCast(li.val);
-                if (pos + ulen <= data.len) return .{ .stm_start = pos, .stm_end = pos + ulen };
+                const ulen = std.math.cast(usize, li.val) orelse return null;
+                if (ulen <= data.len -| pos) return .{ .stm_start = pos, .stm_end = pos + ulen };
             }
         }
     }
@@ -76,7 +76,7 @@ fn captureTrailerMeta(alloc: std.mem.Allocator, data: []const u8, dict_slice: []
     _ = data;
     if (pp.findDictValue(dict_slice, "/Prev")) |p| {
         if (pp.parseIntAt(dict_slice, p)) |pv| {
-            if (pv.val >= 0) return @intCast(pv.val);
+            return std.math.cast(usize, pv.val);
         }
     }
     return null;
@@ -125,10 +125,10 @@ noinline fn parseClassicXref(alloc: std.mem.Allocator, data: []const u8, pos_in:
             if (pos >= data.len) return error.ERR_INVALID_ARG;
             const kind = data[pos];
             pos += 1;
-            const obj_num: u32 = @intCast(first.val + idx);
+            const obj_num = std.math.cast(u32, first.val +| idx) orelse return error.ERR_INVALID_ARG;
             if (kind == 'n' and off_i.val > 0 and obj_num > 0) {
                 if (!map.entries.contains(obj_num)) {
-                    map.entries.put(obj_num, .{ .offset = @intCast(off_i.val) }) catch return error.ERR_NOSPC;
+                    map.entries.put(obj_num, .{ .offset = std.math.cast(usize, off_i.val) orelse return error.ERR_INVALID_ARG }) catch return error.ERR_NOSPC;
                 }
             }
         }
@@ -169,7 +169,7 @@ noinline fn parseXrefStream(alloc: std.mem.Allocator, data: []const u8, pos_in: 
     const w_pos = pp.findDictValue(dict, "/W") orelse return error.ERR_INVALID_ARG;
     const w_arr = parseIntArray(alloc, dict, w_pos) catch return error.ERR_INVALID_ARG;
     defer alloc.free(w_arr);
-    if (w_arr.len != 3 or w_arr[0] < 0 or w_arr[1] < 0 or w_arr[2] < 0) return error.ERR_INVALID_ARG;
+    if (w_arr.len != 3 or w_arr[0] < 0 or w_arr[1] < 0 or w_arr[2] < 0 or w_arr[0] > 32 or w_arr[1] > 32 or w_arr[2] > 32) return error.ERR_INVALID_ARG;
     const w0: usize = @intCast(w_arr[0]);
     const w1: usize = @intCast(w_arr[1]);
     const w2: usize = @intCast(w_arr[2]);
@@ -195,7 +195,7 @@ noinline fn parseXrefStream(alloc: std.mem.Allocator, data: []const u8, pos_in: 
             const dp_end = pp.skipBalancedDict(dict, dp);
             const dp_dict = dict[dp..dp_end];
             if (pp.findDictValue(dp_dict, "/Predictor")) |p| predictor = if (pp.parseIntAt(dp_dict, p)) |v| v.val else 1;
-            if (pp.findDictValue(dp_dict, "/Columns")) |c| cols = @intCast(@max(1, if (pp.parseIntAt(dp_dict, c)) |v| v.val else @as(i64, @intCast(row_len))));
+            if (pp.findDictValue(dp_dict, "/Columns")) |c| cols = std.math.cast(u16, @max(1, if (pp.parseIntAt(dp_dict, c)) |v| v.val else @as(i64, @intCast(row_len)))) orelse return error.ERR_INVALID_ARG;
         }
         raw_stm = try pp.applyPngPredictor(alloc, dec, predictor, cols);
         alloc.free(dec);
@@ -217,12 +217,12 @@ noinline fn parseXrefStream(alloc: std.mem.Allocator, data: []const u8, pos_in: 
             const f0: u64 = if (w0 == 0) 1 else readBeUint(row[0..w0]);
             const f1: u64 = readBeUint(row[w0 .. w0 + w1]);
             const f2: u64 = readBeUint(row[w0 + w1 .. row_len]);
-            const obj_num: u32 = @intCast(start_num + j);
+            const obj_num = std.math.cast(u32, start_num +| j) orelse return error.ERR_INVALID_ARG;
             if (obj_num == 0 or out.map.entries.contains(obj_num)) continue;
             if (f0 == 1 and f1 > 0) {
-                out.map.entries.put(obj_num, .{ .offset = @intCast(f1) }) catch return error.ERR_NOSPC;
+                out.map.entries.put(obj_num, .{ .offset = std.math.cast(usize, f1) orelse return error.ERR_INVALID_ARG }) catch return error.ERR_NOSPC;
             } else if (f0 == 2) {
-                out.map.entries.put(obj_num, .{ .compressed = .{ .stm_num = @intCast(f1), .index = @intCast(f2) } }) catch return error.ERR_NOSPC;
+                out.map.entries.put(obj_num, .{ .compressed = .{ .stm_num = std.math.cast(u32, f1) orelse return error.ERR_INVALID_ARG, .index = std.math.cast(u32, f2) orelse return error.ERR_INVALID_ARG } }) catch return error.ERR_NOSPC;
             }
         }
     }

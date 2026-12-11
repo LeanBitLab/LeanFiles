@@ -182,7 +182,28 @@ fn decodeLzma1(alloc: std.mem.Allocator, props: []const u8, src: []const u8, exp
     return accum.buf.toOwnedSlice(alloc) catch return error.ERR_NOSPC;
 }
 
+/// Sums the sizes the LZMA2 chunk headers declare, so a bomb is refused before anything is decoded.
+pub fn lzma2DeclaredSize(src: []const u8) u64 {
+    var total: u64 = 0;
+    var i: usize = 0;
+    while (i + 3 <= src.len and src[i] != 0) {
+        const control = src[i];
+        const low = (@as(u32, src[i + 1]) << 8) | src[i + 2];
+        if (control < 0x80) {
+            total += low + 1;
+            i += 3 + low + 1;
+        } else {
+            if (i + 5 > src.len) break;
+            total += ((@as(u32, control & 0x1F) << 16) | low) + 1;
+            const packed_len = ((@as(usize, src[i + 3]) << 8) | src[i + 4]) + 1;
+            i += 5 + @as(usize, @intFromBool(control >= 0xC0)) + packed_len;
+        }
+    }
+    return total;
+}
+
 fn decodeLzma2(alloc: std.mem.Allocator, src: []const u8, expected: usize) CoreError![]u8 {
+    if (lzma2DeclaredSize(src) > expected) return error.ERR_INVALID_ARG;
     var dec = std.compress.lzma2.Decode.init(alloc) catch return error.ERR_NOSPC;
     defer dec.deinit(alloc);
     var reader = std.Io.Reader.fixed(src);

@@ -39,16 +39,18 @@ pub fn createZipWithPassword(
         if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
 
         const base_name = std.fs.path.basename(item_path);
-        const src_fd = platform.openRead(item_path) catch continue;
+        const src_fd = try platform.openRead(item_path);
         defer platform.sys.close(src_fd);
 
-        const st = platform.fstatFd(src_fd) catch continue;
+        const st = try platform.fstatFd(src_fd);
+        if (st.is_dir) return error.ERR_INVALID_ARG;
         const uncomp_size: u32 = @intCast(st.size);
 
         // Read file contents
         const content = std.heap.page_allocator.alloc(u8, uncomp_size) catch return error.ERR_NOSPC;
         defer std.heap.page_allocator.free(content);
-        _ = platform.sys.readAll(src_fd, content) catch continue;
+        const got = platform.sys.readAll(src_fd, content) catch return error.ERR_IO;
+        if (got != content.len) return error.ERR_IO;
 
         var crc = std.hash.Crc32.init();
         crc.update(content);

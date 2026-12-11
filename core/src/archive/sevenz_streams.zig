@@ -110,6 +110,7 @@ pub noinline fn parseStreamsInfo(alloc: std.mem.Allocator, r: *Reader) CoreError
             0x06 => {
                 info.pack_pos = try r.readNum();
                 const np = try readCount(r, 65536);
+                if (np > MAX_STREAMS) return error.ERR_INVALID_ARG;
                 info.pack_sizes = alloc.alloc(u64, np) catch return error.ERR_NOSPC;
                 @memset(info.pack_sizes, 0);
                 while (true) {
@@ -161,6 +162,9 @@ pub noinline fn parseStreamsInfo(alloc: std.mem.Allocator, r: *Reader) CoreError
     return info;
 }
 
+/// Far above any real archive; stops a few header bytes requesting gigabytes.
+const MAX_STREAMS = 1 << 20;
+
 noinline fn parseSubStreams(alloc: std.mem.Allocator, r: *Reader, info: *StreamsInfo) CoreError!void {
     const num_streams = alloc.alloc(usize, info.folders.len) catch return error.ERR_NOSPC;
     @memset(num_streams, 1);
@@ -174,7 +178,9 @@ noinline fn parseSubStreams(alloc: std.mem.Allocator, r: *Reader, info: *Streams
         if (sub == 0x0D) {
             total_sub = 0;
             for (num_streams) |*ns| {
-                ns.* = @intCast(try r.readNum());
+                const n = try r.readNum();
+                if (n > MAX_STREAMS - total_sub) return error.ERR_INVALID_ARG;
+                ns.* = @intCast(n);
                 total_sub += ns.*;
             }
         } else if (sub == 0x09) {

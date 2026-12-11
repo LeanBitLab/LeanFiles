@@ -25,8 +25,8 @@ pub const HostOps = struct {
     ctx: ?*anyopaque = null,
     file_size: *const fn (fd: i32) CoreError!u64,
     pread: *const fn (fd: i32, buf: []u8, offset: u64) CoreError!usize,
-    ensure_dir: *const fn (path: []const u8) void,
-    write_file: *const fn (dest: []const u8, data: []const u8) CoreError!void,
+    ensure_dir: *const fn (root_len: usize, path: []const u8) void,
+    write_file: *const fn (root_len: usize, dest: []const u8, data: []const u8) CoreError!void,
     validate_path: *const fn (dest_root: []const u8, entry: []const u8, out_buf: []u8) CoreError![]const u8,
     decode_deflate: *const fn (alloc: std.mem.Allocator, src: []const u8, expected: usize) CoreError![]u8,
     aes_cbc_decrypt: *const fn (key: []const u8, iv: [16]u8, src: []const u8, dst: []u8) void,
@@ -46,9 +46,10 @@ pub fn list7z(alloc: std.mem.Allocator, fd: i32, password: ?[]const u8, out_buf:
     for (parsed.files) |f| {
         if (count >= 1000) break;
         const flags: u32 = @as(u32, @intFromBool(f.is_dir)) | (@as(u32, @intFromBool(f.encrypted)) << 2);
-        total_uncomp += f.size;
+        if (off + 30 + f.name.len > out_buf.len or f.name.len > std.math.maxInt(u16)) break;
+        total_uncomp +|= f.size;
         count += 1;
-        if (off + 30 + f.name.len <= out_buf.len and f.name.len <= std.math.maxInt(u16)) {
+        {
             std.mem.writeInt(u16, out_buf[off..][0..2], @intCast(f.name.len), .little);
             @memcpy(out_buf[off + 2 .. off + 2 + f.name.len], f.name);
             off += 2 + f.name.len;
@@ -103,11 +104,11 @@ fn decodeFolderByIdx(
     return codec.decodeFolder(alloc, views, parsed.folders[fi], password, ops);
 }
 
-fn writeCheckedSlice(dec: []const u8, f: hdr.SevenzFile, dest: []const u8, ops: *const HostOps) CoreError!u64 {
+fn writeCheckedSlice(dec: []const u8, f: hdr.SevenzFile, root_len: usize, dest: []const u8, ops: *const HostOps) CoreError!u64 {
     if (f.offset_in_folder > dec.len or f.size > dec.len - f.offset_in_folder) return error.ERR_INVALID_ARG;
     const ch = dec[@intCast(f.offset_in_folder) .. @intCast(f.offset_in_folder + f.size)];
     if (f.has_crc and std.hash.Crc32.hash(ch) != f.crc) return if (f.encrypted) error.ERR_ACCES else error.ERR_INVALID_ARG;
-    try ops.write_file(dest, ch);
+    try ops.write_file(root_len, dest, ch);
     return ch.len;
 }
 
@@ -124,12 +125,13 @@ fn extractImpl(
 ) CoreError!u64 {
     var resolved_buf: [std.posix.PATH_MAX]u8 = undefined;
     var target: []const u8 = "";
+    const entry_root: usize = if (std.mem.lastIndexOfScalar(u8, dest_file, '/')) |i| i else 0;
     if (entry_path) |ep| {
         target = std.mem.trim(u8, ep, "/\\");
         if (target.len == 0) return error.ERR_INVALID_ARG;
         _ = try ops.validate_path("/p", target, &resolved_buf);
     } else {
-        ops.ensure_dir(dest_root);
+        ops.ensure_dir(dest_root.len, dest_root);
     }
 
     const parsed = try hdr.parseArchiveHeaderFd(hdr_alloc, fd, password, ops);
@@ -143,12 +145,12 @@ fn extractImpl(
         const f = found orelse return error.ERR_NOENT;
         if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
         if (f.folder_idx == null) {
-            try ops.write_file(dest_file, &.{});
+            try ops.write_file(entry_root, dest_file, &.{});
             return 0;
         }
         const dec = try decodeFolderByIdx(scratch, fd, &parsed, f.folder_idx.?, password, ops);
         defer scratch.free(dec);
-        return writeCheckedSlice(dec, f, dest_file, ops);
+        return writeCheckedSlice(dec, f, entry_root, dest_file, ops);
     }
 
     var total_bytes: u64 = 0;
@@ -164,10 +166,10 @@ fn extractImpl(
         if (f.name.len == 0) continue;
         const resolved = try ops.validate_path(dest_root, f.name, &resolved_buf);
         if (f.is_dir) {
-            ops.ensure_dir(resolved);
+            ops.ensure_dir(dest_root.len, resolved);
             ops.progress_step(ops.ctx, 0, true);
         } else if (f.folder_idx == null) {
-            try ops.write_file(resolved, &.{});
+            try ops.write_file(dest_root.len, resolved, &.{});
             ops.progress_step(ops.ctx, 0, true);
         }
     }
@@ -186,7 +188,7 @@ fn extractImpl(
         for (parsed.files) |f| {
             if (f.folder_idx != fi or f.is_dir or f.name.len == 0) continue;
             if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
-            const n = try writeCheckedSlice(dec, f, try ops.validate_path(dest_root, f.name, &resolved_buf), ops);
+            const n = try writeCheckedSlice(dec, f, dest_root.len, try ops.validate_path(dest_root, f.name, &resolved_buf), ops);
             written += n;
             ops.progress_step(ops.ctx, @intCast(n), true);
         }

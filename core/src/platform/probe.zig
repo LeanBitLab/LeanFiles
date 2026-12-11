@@ -284,3 +284,6 @@ pub const fileReader = files.fileReader;
 pub const openRead = files.openRead;
 pub const createTruncate = files.createTruncate;
 pub const ensureDir = files.ensureDir;
+pub const ensureDirBeneath = files.ensureDirBeneath;
+pub const createBeneath = files.createBeneath;
+pub const openParentBeneath = files.openParentBeneath;

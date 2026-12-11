@@ -166,15 +166,20 @@ fn calcDirInternal(
             }
         }
 
-        if (entry.kind == .directory) {
+        var kind = entry.kind;
+        if (kind == .unknown) {
+            const st = platform.fstatAtRaw(dir.handle, entry.name, false) catch continue;
+            kind = if (st.is_dir) .directory else if (st.is_symlink) .sym_link else .file;
+        }
+        if (kind == .directory) {
             dir_count.* += 1;
             var sub_dir = dir.openDir(platform.io, entry.name, .{ .iterate = true }) catch continue;
             defer sub_dir.close(platform.io);
             try calcDirInternal(sub_dir, cancel_flag, total_bytes, file_count, dir_count);
-        } else if (entry.kind == .file) {
+        } else if (kind == .file) {
             file_count.* += 1;
             const st = platform.fstatAtRaw(dir.handle, entry.name, true) catch continue;
-            total_bytes.* += @intCast(st.size);
+            total_bytes.* += @intCast(@max(st.size, 0));
         }
     }
 }

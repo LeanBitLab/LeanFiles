@@ -100,13 +100,13 @@ fn readPosixBounded(alloc: std.mem.Allocator, path_bytes: []const u8) platform.C
     defer platform.sys.close(fd);
 
     var cap: usize = @intCast(@min(@as(u64, @intCast(@max(st.size, 0))), @as(u64, MAX_HTML_INPUT_BYTES + 1)));
-    if (cap == 0) cap = 4096;
+    // Pseudo files report size 0: read them against the full limit.
+    if (cap == 0) cap = MAX_HTML_INPUT_BYTES + 1;
     const buf = alloc.alloc(u8, cap) catch return error.ERR_IO;
     errdefer alloc.free(buf);
 
     var total: usize = 0;
-    while (total < MAX_HTML_INPUT_BYTES) {
-        if (total == buf.len) break;
+    while (total < buf.len) {
         const n = platform.sys.read(fd, buf[total..]) catch return error.ERR_IO;
         if (n == 0) break;
         total += n;
@@ -114,6 +114,6 @@ fn readPosixBounded(alloc: std.mem.Allocator, path_bytes: []const u8) platform.C
     const truncated = total > MAX_HTML_INPUT_BYTES;
     const keep = @min(total, MAX_HTML_INPUT_BYTES);
     if (keep == buf.len) return .{ .buf = buf, .truncated = truncated };
-    const shrunk = alloc.realloc(buf, keep) catch return .{ .buf = buf[0..keep], .truncated = truncated };
+    const shrunk = alloc.realloc(buf, keep) catch return error.ERR_IO;
     return .{ .buf = shrunk, .truncated = truncated };
 }

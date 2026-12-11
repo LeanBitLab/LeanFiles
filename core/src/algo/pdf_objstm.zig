@@ -48,8 +48,10 @@ pub noinline fn extractFromObjStm(
     const dict_start = pp.skipWsAndComments(data, hdr.body_start);
     const dict_end = pp.skipBalancedDict(data, dict_start);
     const dict = data[dict_start..dict_end];
-    const n_val: usize = @intCast((pp.parseIntAt(dict, pp.findDictValue(dict, "/N") orelse return error.ERR_INVALID_ARG) orelse return error.ERR_INVALID_ARG).val);
-    const first_val: usize = @intCast((pp.parseIntAt(dict, pp.findDictValue(dict, "/First") orelse return error.ERR_INVALID_ARG) orelse return error.ERR_INVALID_ARG).val);
+    const n_raw = (pp.parseIntAt(dict, pp.findDictValue(dict, "/N") orelse return error.ERR_INVALID_ARG) orelse return error.ERR_INVALID_ARG).val;
+    const first_raw = (pp.parseIntAt(dict, pp.findDictValue(dict, "/First") orelse return error.ERR_INVALID_ARG) orelse return error.ERR_INVALID_ARG).val;
+    const n_val = std.math.cast(u32, n_raw) orelse return error.ERR_INVALID_ARG;
+    const first_val = std.math.cast(u32, first_raw) orelse return error.ERR_INVALID_ARG;
     if (target_idx >= n_val or first_val > plain.len) return error.ERR_INVALID_ARG;
 
     var pos: usize = 0;
@@ -59,9 +61,9 @@ pub noinline fn extractFromObjStm(
         const num_i = pp.parseIntAt(plain, pos) orelse return error.ERR_INVALID_ARG;
         const off_i = pp.parseIntAt(plain, num_i.next) orelse return error.ERR_INVALID_ARG;
         pos = off_i.next;
-        if (i == target_idx) start_rel = @intCast(off_i.val);
-        if (i == target_idx + 1) end_rel = @intCast(off_i.val);
+        if (i == target_idx) start_rel = std.math.cast(u32, off_i.val) orelse return error.ERR_INVALID_ARG;
+        if (i == target_idx + 1) end_rel = std.math.cast(u32, off_i.val) orelse return error.ERR_INVALID_ARG;
     }
-    if (first_val + start_rel > plain.len or first_val + end_rel > plain.len or end_rel < start_rel) return error.ERR_INVALID_ARG;
+    if (start_rel > plain.len - first_val or end_rel > plain.len - first_val or end_rel < start_rel) return error.ERR_INVALID_ARG;
     return plain[first_val + start_rel .. first_val + end_rel];
 }

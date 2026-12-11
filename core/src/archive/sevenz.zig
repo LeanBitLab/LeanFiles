@@ -21,9 +21,9 @@ fn hostPread(fd: i32, buf: []u8, offset: u64) sz.CoreError!usize {
     return platform.sys.pread(fd, buf, offset) catch return error.ERR_IO;
 }
 
-fn hostWriteFile(dest: []const u8, data: []const u8) sz.CoreError!void {
-    if (std.fs.path.dirname(dest)) |p| platform.ensureDir(p);
-    const out_fd = try platform.createTruncate(dest);
+fn hostWriteFile(root_len: usize, dest: []const u8, data: []const u8) sz.CoreError!void {
+    platform.ensureDir(dest[0..root_len]);
+    const out_fd = try platform.createBeneath(root_len, dest);
     defer platform.sys.close(out_fd);
     platform.sys.writeAll(out_fd, data) catch return error.ERR_IO;
 }
@@ -94,7 +94,7 @@ fn hostProgressFinish(ctx: ?*anyopaque) void {
 const base_ops = sz.HostOps{
     .file_size = hostFileSize,
     .pread = hostPread,
-    .ensure_dir = platform.ensureDir,
+    .ensure_dir = platform.ensureDirBeneath,
     .write_file = hostWriteFile,
     .validate_path = security.validateAndResolvePath,
     .decode_deflate = hostDecodeDeflate,

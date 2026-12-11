@@ -127,6 +127,13 @@ fn hexVal(c: u8) ?u8 {
 
 /// Skips one balanced PDF value starting at `pos` (dict, array, string, hex, name, or atom).
 pub noinline fn skipValue(data: []const u8, pos_in: usize) usize {
+    return skipNested(data, pos_in, 0);
+}
+
+const MAX_NESTING = 64;
+
+fn skipNested(data: []const u8, pos_in: usize, depth: usize) usize {
+    if (depth > MAX_NESTING) return data.len;
     var pos = skipWsAndComments(data, pos_in);
     if (pos >= data.len) return pos;
     if (data[pos] == '(') {
@@ -139,7 +146,7 @@ pub noinline fn skipValue(data: []const u8, pos_in: usize) usize {
         return pos;
     }
     if (data[pos] == '<' and pos + 1 < data.len and data[pos + 1] == '<') {
-        return skipBalancedDict(data, pos);
+        return skipDict(data, pos, depth);
     }
     if (data[pos] == '<') {
         while (pos < data.len and data[pos] != '>') : (pos += 1) {}
@@ -151,7 +158,8 @@ pub noinline fn skipValue(data: []const u8, pos_in: usize) usize {
             pos = skipWsAndComments(data, pos);
             if (pos >= data.len) break;
             if (data[pos] == ']') return pos + 1;
-            pos = skipValue(data, pos);
+            const next = skipNested(data, pos, depth + 1);
+            pos = if (next == pos) pos + 1 else next;
         }
         return pos;
     }
@@ -161,6 +169,10 @@ pub noinline fn skipValue(data: []const u8, pos_in: usize) usize {
 }
 
 pub fn skipBalancedDict(data: []const u8, pos_in: usize) usize {
+    return skipDict(data, pos_in, 0);
+}
+
+fn skipDict(data: []const u8, pos_in: usize, depth: usize) usize {
     var pos = pos_in;
     if (pos + 1 >= data.len or data[pos] != '<' or data[pos + 1] != '<') return pos;
     pos += 2;
@@ -168,7 +180,7 @@ pub fn skipBalancedDict(data: []const u8, pos_in: usize) usize {
         pos = skipWsAndComments(data, pos);
         if (pos + 1 < data.len and data[pos] == '>' and data[pos + 1] == '>') return pos + 2;
         if (pos >= data.len) break;
-        const next = skipValue(data, pos);
+        const next = skipNested(data, pos, depth + 1);
         if (next == pos) return pos + 1;
         pos = next;
     }

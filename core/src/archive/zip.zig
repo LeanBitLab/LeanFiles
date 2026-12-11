@@ -31,11 +31,11 @@ pub fn listZip(fd: platform.sys.fd_t, out_buf: []u8) platform.CoreError!usize {
         if (is_dir) flags |= 1;
         if (entry.encrypted) flags |= 4;
 
-        total_uncomp += entry.uncompressed_size;
-        count += 1;
-
         const needed = off + 2 + name.len + 8 + 8 + 8 + 4;
-        if (needed <= out_buf.len) {
+        if (needed > out_buf.len) break;
+        total_uncomp +|= entry.uncompressed_size;
+        count += 1;
+        {
             std.mem.writeInt(u16, out_buf[off..][0..2], @intCast(name.len), .little);
             off += 2;
             @memcpy(out_buf[off .. off + name.len], name);
@@ -105,11 +105,10 @@ pub fn extractZipWithPassword(
 
         const is_dir = name.len > 0 and (name[name.len - 1] == '/' or name[name.len - 1] == '\\');
         if (is_dir) {
-            ensureDir(full_path);
+            platform.ensureDirBeneath(dest_root.len, full_path);
         } else {
             if (entry.encrypted and (password == null or password.?.len == 0)) return error.ERR_ACCES;
-            if (std.fs.path.dirname(full_path)) |parent_dir| ensureDir(parent_dir);
-            const out_fd = try platform.createTruncate(full_path);
+            const out_fd = try platform.createBeneath(dest_root.len, full_path);
             defer platform.sys.close(out_fd);
             _ = writeZipEntryToFd(&file, entry, out_fd, password, cancel_flag, &report) catch |e| {
                 unlinkQuiet(full_path);
@@ -224,6 +223,7 @@ fn writeZipEntryToFd(
                 if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
                 const n = inflate.reader.readSliceShort(&chunk) catch return error.ERR_IO;
                 if (n == 0) break;
+                if (n > entry.uncompressed_size - written) return error.ERR_IO;
                 platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
                 written += n;
                 if (report) |r| r.add(n);

@@ -147,7 +147,7 @@ fn decryptWinZipAesToFd(
 
     zc.aesCtrXor(dk[0..key_len], buf, buf);
     var crc = std.hash.Crc32.init();
-    const written = try decompressSliceToFd(buf, info.actual_method, out_fd, cancel_flag, report, &crc);
+    const written = try decompressSliceToFd(buf, info.actual_method, entry.uncompressed_size, out_fd, cancel_flag, report, &crc);
     if (info.vendor_version == 1 and crc.final() != entry.crc32) return error.ERR_ACCES;
     return written;
 }
@@ -183,7 +183,7 @@ fn decryptZipCryptoToFd(
     state.decryptSlice(buf);
 
     var crc = std.hash.Crc32.init();
-    const written = try decompressSliceToFd(buf, @intFromEnum(entry.compression_method), out_fd, cancel_flag, report, &crc);
+    const written = try decompressSliceToFd(buf, @intFromEnum(entry.compression_method), entry.uncompressed_size, out_fd, cancel_flag, report, &crc);
     if (crc.final() != entry.crc32) return error.ERR_ACCES;
     return written;
 }
@@ -191,6 +191,7 @@ fn decryptZipCryptoToFd(
 fn decompressSliceToFd(
     payload: []const u8,
     method: u16,
+    expected: u64,
     out_fd: platform.sys.fd_t,
     cancel_flag: ?*const std.atomic.Value(bool),
     report: ?*progress.Reporter,
@@ -217,6 +218,7 @@ fn decompressSliceToFd(
             if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
             const n = inflate.reader.readSliceShort(&chunk) catch return error.ERR_ACCES;
             if (n == 0) break;
+            if (n > expected - written) return error.ERR_IO;
             platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
             crc.update(chunk[0..n]);
             written += n;

@@ -100,9 +100,9 @@ pub fn serializeSidecar(
     crc.update(src_path);
     const checksum = crc.final();
 
-    _ = platform.sys.write(fd, std.mem.asBytes(hdr)) catch |e| return platform.mapOpenError(e);
-    _ = platform.sys.write(fd, src_path) catch |e| return platform.mapOpenError(e);
-    _ = platform.sys.write(fd, std.mem.asBytes(&checksum)) catch |e| return platform.mapOpenError(e);
+    platform.sys.writeAll(fd, std.mem.asBytes(hdr)) catch |e| return platform.mapOpenError(e);
+    platform.sys.writeAll(fd, src_path) catch |e| return platform.mapOpenError(e);
+    platform.sys.writeAll(fd, std.mem.asBytes(&checksum)) catch |e| return platform.mapOpenError(e);
     return checksum;
 }
 
@@ -233,17 +233,17 @@ pub fn restoreEntry(trash_dir_path: []const u8, trash_id: u64, dst_path_override
     defer platform.sys.close(sc_fd);
 
     var hdr: SidecarHeader = undefined;
-    const n_hdr = std.posix.read(sc_fd, std.mem.asBytes(&hdr)) catch |e| return platform.mapOpenError(e);
+    const n_hdr = platform.sys.readAll(sc_fd, std.mem.asBytes(&hdr)) catch |e| return platform.mapOpenError(e);
     if (n_hdr != @sizeOf(SidecarHeader)) return error.ERR_IO;
     if (!std.mem.eql(u8, &hdr.magic, &MAGIC) or hdr.version != VERSION) return error.ERR_IO;
 
     var path_store: [std.posix.PATH_MAX]u8 = undefined;
     if (hdr.path_len >= path_store.len) return error.ERR_INVALID_ARG;
-    const n_path = std.posix.read(sc_fd, path_store[0..hdr.path_len]) catch |e| return platform.mapOpenError(e);
+    const n_path = platform.sys.readAll(sc_fd, path_store[0..hdr.path_len]) catch |e| return platform.mapOpenError(e);
     if (n_path != hdr.path_len) return error.ERR_IO;
 
     var expected_crc: u32 = 0;
-    const n_crc = std.posix.read(sc_fd, std.mem.asBytes(&expected_crc)) catch |e| return platform.mapOpenError(e);
+    const n_crc = platform.sys.readAll(sc_fd, std.mem.asBytes(&expected_crc)) catch |e| return platform.mapOpenError(e);
     if (n_crc != 4) return error.ERR_IO;
 
     var crc = std.hash.crc.@"CRC-32/ISCSI".init();
