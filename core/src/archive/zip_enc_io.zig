@@ -4,8 +4,6 @@ const platform = @import("../platform/probe.zig");
 const progress = @import("../bridge/progress.zig");
 const zc = @import("zip_crypto.zig");
 
-const MAX_ENC_ENTRY_BYTES: usize = 64 * 1024 * 1024;
-
 pub const CdEntry = struct {
     header_zip_offset: u64,
     file_offset: u64,
@@ -50,14 +48,45 @@ pub const ZipCdIter = struct {
         if (!std.mem.eql(u8, &h.signature, &std.zip.central_file_header_sig)) return error.ZipBadCdOffset;
         self.cd_record_index += 1;
         self.cd_record_offset += @sizeOf(std.zip.CentralDirectoryFileHeader) + h.filename_len + h.extra_len + h.comment_len;
+        var uncomp: u64 = h.uncompressed_size;
+        var comp: u64 = h.compressed_size;
+        var local_off: u64 = h.local_file_header_offset;
+        const big = std.math.maxInt(u32);
+        if ((uncomp == big or comp == big or local_off == big) and h.extra_len >= 4) {
+            // ZIP64: the real values are in extra field 1, in this order, for each field that is 0xFFFFFFFF.
+            try self.input.seekTo(off + @sizeOf(std.zip.CentralDirectoryFileHeader) + h.filename_len);
+            const r = &self.input.interface;
+            var left: usize = h.extra_len;
+            while (left >= 4) {
+                const id = try r.takeInt(u16, .little);
+                var size: usize = try r.takeInt(u16, .little);
+                left -= 4;
+                if (size > left) return error.ZipBadCdOffset;
+                left -= size;
+                if (id != 1) {
+                    try r.discardAll(size);
+                    continue;
+                }
+                if (uncomp == big and size >= 8) {
+                    uncomp = try r.takeInt(u64, .little);
+                    size -= 8;
+                }
+                if (comp == big and size >= 8) {
+                    comp = try r.takeInt(u64, .little);
+                    size -= 8;
+                }
+                if (local_off == big and size >= 8) local_off = try r.takeInt(u64, .little);
+                break;
+            }
+        }
         return .{
             .header_zip_offset = off,
-            .file_offset = h.local_file_header_offset,
+            .file_offset = local_off,
             .filename_len = h.filename_len,
             .extra_len = h.extra_len,
             .crc32 = h.crc32,
-            .compressed_size = h.compressed_size,
-            .uncompressed_size = h.uncompressed_size,
+            .compressed_size = comp,
+            .uncompressed_size = uncomp,
             .compression_method = h.compression_method,
             .encrypted = h.flags.encrypted,
         };
@@ -118,8 +147,7 @@ fn decryptWinZipAesToFd(
     const salt_len = info.saltLen();
     const key_len = info.keyLen();
     if (entry.compressed_size < salt_len + 12) return error.ERR_INVALID_ARG;
-    const ct_len: usize = @intCast(entry.compressed_size - salt_len - 12);
-    if (ct_len > MAX_ENC_ENTRY_BYTES) return error.ERR_NOSPC;
+    const ct_len: u64 = entry.compressed_size - salt_len - 12;
 
     file.seekTo(data_offset) catch return error.ERR_IO;
     var salt_and_ver: [18]u8 = undefined;
@@ -132,22 +160,31 @@ fn decryptWinZipAesToFd(
         return error.ERR_ACCES;
     }
 
-    const gpa = std.heap.page_allocator;
-    const buf = gpa.alloc(u8, ct_len) catch return error.ERR_NOSPC;
-    defer gpa.free(buf);
-    file.interface.readSliceAll(buf) catch return error.ERR_IO;
+    // Authenticate the whole body before writing any of it.
+    var chunk: [4096]u8 = undefined;
+    var mac = zc.HmacSha1.init(dk[key_len .. 2 * key_len]);
+    var left = ct_len;
+    while (left > 0) {
+        if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
+        const n: usize = @intCast(@min(left, chunk.len));
+        file.interface.readSliceAll(chunk[0..n]) catch return error.ERR_IO;
+        mac.update(chunk[0..n]);
+        left -= n;
+    }
     var auth_tag: [10]u8 = undefined;
     file.interface.readSliceAll(&auth_tag) catch return error.ERR_IO;
-
-    var mac = zc.HmacSha1.init(dk[key_len .. 2 * key_len]);
-    mac.update(buf);
     var mac_out: [20]u8 = undefined;
     mac.final(&mac_out);
     if (!std.crypto.timing_safe.eql([10]u8, mac_out[0..10].*, auth_tag)) return error.ERR_ACCES;
 
-    zc.aesCtrXor(dk[0..key_len], buf, buf);
+    file.seekTo(data_offset + salt_len + 2) catch return error.ERR_IO;
+    var key: [32]u8 = @splat(0);
+    defer std.crypto.secureZero(u8, &key);
+    @memcpy(key[0..key_len], dk[0..key_len]);
+    var in_buf: [4096]u8 = undefined;
+    var dec = DecryptReader.init(&file.interface, ct_len, .{ .aes = .{ .key = key, .len = key_len } }, &in_buf);
     var crc = std.hash.Crc32.init();
-    const written = try decompressSliceToFd(buf, info.actual_method, entry.uncompressed_size, out_fd, cancel_flag, report, &crc);
+    const written = try drainToFd(&dec.interface, info.actual_method, entry.uncompressed_size, out_fd, cancel_flag, report, &crc);
     if (info.vendor_version == 1 and crc.final() != entry.crc32) return error.ERR_ACCES;
     return written;
 }
@@ -163,8 +200,7 @@ fn decryptZipCryptoToFd(
     report: ?*progress.Reporter,
 ) platform.CoreError!u64 {
     if (entry.compressed_size < 12) return error.ERR_INVALID_ARG;
-    const ct_len: usize = @intCast(entry.compressed_size - 12);
-    if (ct_len > MAX_ENC_ENTRY_BYTES) return error.ERR_NOSPC;
+    const ct_len: u64 = entry.compressed_size - 12;
 
     file.seekTo(data_offset) catch return error.ERR_IO;
     var hdr: [12]u8 = undefined;
@@ -176,20 +212,58 @@ fn decryptZipCryptoToFd(
     const expected_check: u8 = if (has_dd) @truncate(loc.last_modification_time >> 8) else @truncate(entry.crc32 >> 24);
     if (hdr[11] != expected_check) return error.ERR_ACCES;
 
-    const gpa = std.heap.page_allocator;
-    const buf = gpa.alloc(u8, ct_len) catch return error.ERR_NOSPC;
-    defer gpa.free(buf);
-    file.interface.readSliceAll(buf) catch return error.ERR_IO;
-    state.decryptSlice(buf);
-
+    var in_buf: [4096]u8 = undefined;
+    var dec = DecryptReader.init(&file.interface, ct_len, .{ .zipcrypto = state }, &in_buf);
     var crc = std.hash.Crc32.init();
-    const written = try decompressSliceToFd(buf, @intFromEnum(entry.compression_method), entry.uncompressed_size, out_fd, cancel_flag, report, &crc);
+    const written = try drainToFd(&dec.interface, @intFromEnum(entry.compression_method), entry.uncompressed_size, out_fd, cancel_flag, report, &crc);
     if (crc.final() != entry.crc32) return error.ERR_ACCES;
     return written;
 }
 
-fn decompressSliceToFd(
-    payload: []const u8,
+/// Decrypts an entry body as it is read, so memory does not depend on the entry size.
+const DecryptReader = struct {
+    interface: std.Io.Reader,
+    src: *std.Io.Reader,
+    remaining: u64,
+    done: u64 = 0,
+    cipher: Cipher,
+    scratch: [4096]u8 = undefined,
+
+    const Cipher = union(enum) {
+        aes: struct { key: [32]u8, len: usize },
+        zipcrypto: zc.ZipCrypto,
+    };
+
+    fn init(src: *std.Io.Reader, len: u64, cipher: Cipher, buffer: []u8) DecryptReader {
+        return .{
+            .interface = .{ .vtable = &.{ .stream = stream }, .buffer = buffer, .seek = 0, .end = 0 },
+            .src = src,
+            .remaining = len,
+            .cipher = cipher,
+        };
+    }
+
+    fn stream(r: *std.Io.Reader, w: *std.Io.Writer, limit: std.Io.Limit) std.Io.Reader.StreamError!usize {
+        const self: *DecryptReader = @alignCast(@fieldParentPtr("interface", r));
+        if (self.remaining == 0) return error.EndOfStream;
+        const n: usize = @intCast(@min(@min(self.scratch.len, self.remaining), @intFromEnum(limit)));
+        if (n == 0) return 0;
+        const part = self.scratch[0..n];
+        self.src.readSliceAll(part) catch return error.ReadFailed;
+        switch (self.cipher) {
+            .aes => |a| zc.aesCtrXorAt(a.key[0..a.len], self.done, part, part),
+            .zipcrypto => |*s| s.decryptSlice(part),
+        }
+        try w.writeAll(part);
+        self.done += n;
+        self.remaining -= n;
+        return n;
+    }
+};
+
+/// Copies a decrypted body to `out_fd`, inflating it when the method is deflate.
+fn drainToFd(
+    reader: *std.Io.Reader,
     method: u16,
     expected: u64,
     out_fd: platform.sys.fd_t,
@@ -197,36 +271,23 @@ fn decompressSliceToFd(
     report: ?*progress.Reporter,
     crc: *std.hash.Crc32,
 ) platform.CoreError!u64 {
-    if (method == 0) {
-        var off: usize = 0;
-        while (off < payload.len) {
-            if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
-            const n = @min(payload.len - off, 65536);
-            platform.sys.writeAll(out_fd, payload[off .. off + n]) catch return error.ERR_IO;
-            crc.update(payload[off .. off + n]);
-            if (report) |r| r.add(n);
-            off += n;
-        }
-        return @intCast(payload.len);
-    } else if (method == 8) {
-        var reader = std.Io.Reader.fixed(payload);
-        var window: [std.compress.flate.max_window_len]u8 = undefined;
-        var inflate = std.compress.flate.Decompress.init(&reader, .raw, &window);
-        var chunk: [65536]u8 = undefined;
-        var written: u64 = 0;
-        while (true) {
-            if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
-            const n = inflate.reader.readSliceShort(&chunk) catch return error.ERR_ACCES;
-            if (n == 0) break;
-            if (n > expected - written) return error.ERR_IO;
-            platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
-            crc.update(chunk[0..n]);
-            written += n;
-            if (report) |r| r.add(n);
-        }
-        return written;
+    var window: [std.compress.flate.max_window_len]u8 = undefined;
+    var inflate: std.compress.flate.Decompress = undefined;
+    if (method == 8) inflate = std.compress.flate.Decompress.init(reader, .raw, &window) else if (method != 0) return error.ERR_UNSUPPORTED;
+    const src: *std.Io.Reader = if (method == 8) &inflate.reader else reader;
+    var chunk: [65536]u8 = undefined;
+    var written: u64 = 0;
+    while (true) {
+        if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
+        const n = src.readSliceShort(&chunk) catch return error.ERR_ACCES;
+        if (n == 0) break;
+        if (n > expected - written) return error.ERR_IO;
+        platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
+        crc.update(chunk[0..n]);
+        written += n;
+        if (report) |r| r.add(n);
     }
-    return error.ERR_UNSUPPORTED;
+    return written;
 }
 
 pub fn buildAe2Extra(actual_method: u16) [11]u8 {
@@ -244,7 +305,7 @@ pub fn buildAe2Extra(actual_method: u16) [11]u8 {
 /// Encrypts a stored entry body in place, in chunks. The file holds 18 free bytes at `start`
 /// followed by `data_len` bytes of body; this fills the 18 (salt and check value), encrypts
 /// the body and appends the 10-byte tag. `fd` is write-only, so `read_fd` reads the same file.
-/// `buf` size must be a multiple of 16.
+
 pub fn encryptFdRegion(fd: platform.sys.fd_t, read_fd: platform.sys.fd_t, start: u64, data_len: u64, password: []const u8, buf: []u8) platform.CoreError!void {
     var head: [18]u8 = undefined;
     try zc.randomBytes(head[0..16]);
@@ -260,7 +321,7 @@ pub fn encryptFdRegion(fd: platform.sys.fd_t, read_fd: platform.sys.fd_t, start:
         const at = start + 18 + done;
         const got = platform.sys.pread(read_fd, buf[0..want], at) catch return error.ERR_IO;
         if (got != want) return error.ERR_IO;
-        zc.aesCtrXorAt(dk[0..32], done / 16 + 1, buf[0..want], buf[0..want]);
+        zc.aesCtrXorAt(dk[0..32], done, buf[0..want], buf[0..want]);
         mac.update(buf[0..want]);
         platform.sys.seekTo(fd, at) catch return error.ERR_IO;
         platform.sys.writeAll(fd, buf[0..want]) catch return error.ERR_IO;

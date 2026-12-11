@@ -172,24 +172,25 @@ pub noinline fn pbkdf2HmacSha1(pw: []const u8, salt: []const u8, iterations: u32
 
 /// WinZip AES-CTR XOR using 16-byte little-endian counter starting at 1.
 pub noinline fn aesCtrXor(key: []const u8, src: []const u8, dst: []u8) void {
-    aesCtrXorAt(key, 1, src, dst);
+    aesCtrXorAt(key, 0, src, dst);
 }
 
-/// Same as `aesCtrXor` but starts at counter block `first_block` (1 is the start of the stream),
-/// so a long stream can be processed in chunks whose sizes are multiples of 16.
-pub noinline fn aesCtrXorAt(key: []const u8, first_block: u64, src: []const u8, dst: []u8) void {
+/// Same as `aesCtrXor` for a chunk that starts `byte_off` bytes into the stream, so a long
+/// stream can be processed in pieces of any size. `src` and `dst` may be the same slice.
+pub noinline fn aesCtrXorAt(key: []const u8, byte_off: u64, src: []const u8, dst: []u8) void {
     var rk: [240]u8 = undefined;
     defer crypto.secureZero(u8, &rk);
     const nr = pa.expandKey(key, &rk);
     var counter: [16]u8 = @splat(0);
-    var blk_idx: u64 = first_block;
     var off: usize = 0;
-    while (off < src.len) : (blk_idx += 1) {
-        std.mem.writeInt(u64, counter[0..8], blk_idx, .little);
+    while (off < src.len) {
+        const at = byte_off + off;
+        std.mem.writeInt(u64, counter[0..8], at / 16 + 1, .little);
         var ks: [16]u8 = undefined;
         pa.encryptBlock(&rk, nr, &counter, &ks);
-        const take = @min(16, src.len - off);
-        for (0..take) |i| dst[off + i] = src[off + i] ^ ks[i];
+        const skip: usize = @intCast(at % 16);
+        const take = @min(16 - skip, src.len - off);
+        for (0..take) |i| dst[off + i] = src[off + i] ^ ks[skip + i];
         off += take;
     }
 }

@@ -38,9 +38,6 @@ pub fn createZipWithPassword(
     var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
     const list = try sources.collect(arena.allocator(), items, try platform.fstatFd(dest_fd));
-    // The classic ZIP records written here hold 16-bit counts and 32-bit sizes.
-    // 0xFFFF in the end record means ZIP64.
-    if (list.len >= std.math.maxInt(u16)) return error.ERR_UNSUPPORTED;
     var report = progress.Reporter.start(slab, sources.totalBytes(list));
 
     // Bodies are streamed through this buffer: memory stays flat whatever the file size.
@@ -61,15 +58,16 @@ pub fn createZipWithPassword(
             std.mem.concat(arena.allocator(), u8, &.{ source.name, "/" }) catch return error.ERR_NOSPC
         else
             source.name;
-        const uncomp_size = std.math.cast(u32, source.size) orelse return error.ERR_UNSUPPORTED;
+        const uncomp_size: u64 = source.size;
         const encrypt = use_enc and !source.is_dir;
-        const entry_off = std.math.cast(u32, pos) orelse return error.ERR_UNSUPPORTED;
-        const extra_len: u64 = if (encrypt) 11 else 0;
-        const data_start = pos + 30 + base_name.len + extra_len;
+        // Stored or deflated, a body never exceeds its file by more than the 28 bytes of encryption framing.
+        const zip64 = uncomp_size >= zip64_at -| 32;
+        const entry_off = pos;
+        const data_start = pos + 30 + base_name.len + extraLen(encrypt, zip64);
         const gap: u64 = if (encrypt) 18 else 0; // salt and check value, filled in after the body
 
         // Placeholder header; rewritten below once method, size and checksum are known.
-        try writeHeader(dest_fd, entry_off, base_name, encrypt, 0, 0, 0, uncomp_size);
+        try writeHeader(dest_fd, entry_off, base_name, encrypt, zip64, 0, 0, 0, uncomp_size);
         if (gap > 0) platform.sys.writeAll(dest_fd, &@as([18]u8, @splat(0))) catch return error.ERR_IO;
 
         var crc = std.hash.Crc32.init();
@@ -92,27 +90,23 @@ pub fn createZipWithPassword(
             }
         }
         if (encrypt) try enc_io.encryptFdRegion(dest_fd, read_fd, data_start, body_len, password.?, io_buf);
-        const final_comp_size = std.math.cast(u32, body_len + @as(u64, if (encrypt) 28 else 0)) orelse return error.ERR_UNSUPPORTED;
-        const write_method: u16 = if (encrypt) 99 else method;
+        const final_comp_size = body_len + @as(u64, if (encrypt) 28 else 0);
         const write_crc: u32 = if (encrypt) 0 else crc.final();
-        try writeHeader(dest_fd, entry_off, base_name, encrypt, method, write_crc, final_comp_size, uncomp_size);
+        try writeHeader(dest_fd, entry_off, base_name, encrypt, zip64, method, write_crc, final_comp_size, uncomp_size);
         platform.sys.seekEnd(dest_fd) catch return error.ERR_IO;
-        const write_flags: u16 = if (encrypt) 1 else 0;
-        const write_ver: u16 = if (encrypt) 51 else 20;
-        const actual_method = method;
 
-        const entry = ZipCdEntry{
+        entries.append(gpa, .{
             .name = base_name,
             .offset = entry_off,
             .crc = write_crc,
             .comp_size = final_comp_size,
             .uncomp_size = uncomp_size,
-            .method = write_method,
-            .flags = write_flags,
-            .ver = write_ver,
-            .actual_method = actual_method,
-        };
-        entries.append(gpa, entry) catch return error.ERR_NOSPC;
+            .method = if (encrypt) 99 else method,
+            .flags = if (encrypt) 1 else 0,
+            .ver = entryVersion(encrypt, zip64),
+            .actual_method = method,
+            .zip64 = zip64,
+        }) catch return error.ERR_NOSPC;
 
         pos = data_start + final_comp_size;
         processed_count += 1;
@@ -120,75 +114,140 @@ pub fn createZipWithPassword(
     }
 
     // Write Central Directory
-    var current_offset = std.math.cast(u32, pos) orelse return error.ERR_UNSUPPORTED;
-    const cd_start = current_offset;
+    const cd_start = pos;
+    var cd_end = pos;
     for (entries.items) |e| {
-        var cd_extra_buf: [11]u8 = undefined;
-        const cd_extra: []const u8 = if (e.flags != 0) blk: {
-            cd_extra_buf = enc_io.buildAe2Extra(e.actual_method);
-            break :blk &cd_extra_buf;
-        } else &.{};
+        // Fields too big for 32 bits are 0xFFFFFFFF here and live in a ZIP64 extra field.
+        const big_offset = e.offset >= zip64_at;
+        var extra: [4 + 24 + 11]u8 = undefined;
+        var n: usize = 0;
+        if (e.zip64 or big_offset) {
+            std.mem.writeInt(u16, extra[0..2], 1, .little);
+            n = 4;
+            if (e.zip64) {
+                std.mem.writeInt(u64, extra[n..][0..8], e.uncomp_size, .little);
+                std.mem.writeInt(u64, extra[n + 8 ..][0..8], e.comp_size, .little);
+                n += 16;
+            }
+            if (big_offset) {
+                std.mem.writeInt(u64, extra[n..][0..8], e.offset, .little);
+                n += 8;
+            }
+            std.mem.writeInt(u16, extra[2..4], @intCast(n - 4), .little);
+        }
+        if (e.flags != 0) {
+            const ae2 = enc_io.buildAe2Extra(e.actual_method);
+            @memcpy(extra[n..][0..ae2.len], &ae2);
+            n += ae2.len;
+        }
+        const ver: u16 = if (big_offset) @max(e.ver, 45) else e.ver;
         var cdh: [46]u8 = undefined;
         @memcpy(cdh[0..4], &std.zip.central_file_header_sig);
-        std.mem.writeInt(u16, cdh[4..6], e.ver, .little);
-        std.mem.writeInt(u16, cdh[6..8], e.ver, .little);
+        std.mem.writeInt(u16, cdh[4..6], ver, .little);
+        std.mem.writeInt(u16, cdh[6..8], ver, .little);
         std.mem.writeInt(u16, cdh[8..10], e.flags, .little);
         std.mem.writeInt(u16, cdh[10..12], e.method, .little);
         std.mem.writeInt(u16, cdh[12..14], 0, .little);
         std.mem.writeInt(u16, cdh[14..16], 0, .little);
         std.mem.writeInt(u32, cdh[16..20], e.crc, .little);
-        std.mem.writeInt(u32, cdh[20..24], e.comp_size, .little);
-        std.mem.writeInt(u32, cdh[24..28], e.uncomp_size, .little);
+        std.mem.writeInt(u32, cdh[20..24], if (e.zip64) @as(u32, big) else @intCast(e.comp_size), .little);
+        std.mem.writeInt(u32, cdh[24..28], if (e.zip64) @as(u32, big) else @intCast(e.uncomp_size), .little);
         std.mem.writeInt(u16, cdh[28..30], @intCast(e.name.len), .little);
-        std.mem.writeInt(u16, cdh[30..32], @intCast(cd_extra.len), .little);
+        std.mem.writeInt(u16, cdh[30..32], @intCast(n), .little);
         std.mem.writeInt(u16, cdh[32..34], 0, .little);
         std.mem.writeInt(u16, cdh[34..36], 0, .little);
         std.mem.writeInt(u16, cdh[36..38], 0, .little);
         std.mem.writeInt(u32, cdh[38..42], 0, .little);
-        std.mem.writeInt(u32, cdh[42..46], e.offset, .little);
+        std.mem.writeInt(u32, cdh[42..46], if (big_offset) @as(u32, big) else @intCast(e.offset), .little);
 
         platform.sys.writeAll(dest_fd, &cdh) catch return error.ERR_IO;
         platform.sys.writeAll(dest_fd, e.name) catch return error.ERR_IO;
-        if (cd_extra.len > 0) platform.sys.writeAll(dest_fd, cd_extra) catch return error.ERR_IO;
-        current_offset += 46 + @as(u32, @intCast(e.name.len)) + @as(u32, @intCast(cd_extra.len));
+        if (n > 0) platform.sys.writeAll(dest_fd, extra[0..n]) catch return error.ERR_IO;
+        cd_end += 46 + e.name.len + n;
     }
 
-    const cd_len = current_offset - cd_start;
+    const cd_len = cd_end - cd_start;
+    const count: u64 = entries.items.len;
+    var total = cd_end;
+    // Counts or offsets that do not fit the classic record go to a ZIP64 record and locator first.
+    const need64 = count >= 0xFFFF or cd_start >= zip64_at or cd_len >= zip64_at;
+    if (need64) {
+        var r64: [56 + 20]u8 = undefined;
+        @memcpy(r64[0..4], &std.zip.end_record64_sig);
+        std.mem.writeInt(u64, r64[4..12], 44, .little);
+        std.mem.writeInt(u16, r64[12..14], 45, .little);
+        std.mem.writeInt(u16, r64[14..16], 45, .little);
+        std.mem.writeInt(u32, r64[16..20], 0, .little);
+        std.mem.writeInt(u32, r64[20..24], 0, .little);
+        std.mem.writeInt(u64, r64[24..32], count, .little);
+        std.mem.writeInt(u64, r64[32..40], count, .little);
+        std.mem.writeInt(u64, r64[40..48], cd_len, .little);
+        std.mem.writeInt(u64, r64[48..56], cd_start, .little);
+        @memcpy(r64[56..60], &std.zip.end_locator64_sig);
+        std.mem.writeInt(u32, r64[60..64], 0, .little);
+        std.mem.writeInt(u64, r64[64..72], cd_end, .little);
+        std.mem.writeInt(u32, r64[72..76], 1, .little);
+        platform.sys.writeAll(dest_fd, &r64) catch return error.ERR_IO;
+        total += r64.len;
+    }
+
     // End of central directory record (22 bytes)
     var eocd: [22]u8 = undefined;
     @memcpy(eocd[0..4], &std.zip.end_record_sig);
     std.mem.writeInt(u16, eocd[4..6], 0, .little);
     std.mem.writeInt(u16, eocd[6..8], 0, .little);
-    std.mem.writeInt(u16, eocd[8..10], @intCast(entries.items.len), .little);
-    std.mem.writeInt(u16, eocd[10..12], @intCast(entries.items.len), .little);
-    std.mem.writeInt(u32, eocd[12..16], cd_len, .little);
-    std.mem.writeInt(u32, eocd[16..20], cd_start, .little);
+    std.mem.writeInt(u16, eocd[8..10], if (need64) 0xFFFF else @intCast(count), .little);
+    std.mem.writeInt(u16, eocd[10..12], if (need64) 0xFFFF else @intCast(count), .little);
+    std.mem.writeInt(u32, eocd[12..16], if (need64) @as(u32, big) else @intCast(cd_len), .little);
+    std.mem.writeInt(u32, eocd[16..20], if (need64) @as(u32, big) else @intCast(cd_start), .little);
     std.mem.writeInt(u16, eocd[20..22], 0, .little);
 
     platform.sys.writeAll(dest_fd, &eocd) catch return error.ERR_IO;
 
     report.finish();
-    return current_offset + 22;
+    return total + 22;
 }
 
-/// Writes (or rewrites in place) the local header, name and AE-2 extra of an entry at `off`.
-fn writeHeader(fd: platform.sys.fd_t, off: u32, name: []const u8, encrypt: bool, method: u16, crc: u32, comp_size: u32, uncomp_size: u32) platform.CoreError!void {
-    const write_method: u16 = if (encrypt) 99 else method;
+/// 0xFFFFFFFF in a classic ZIP field means the real value is in a ZIP64 record.
+const big: u64 = 0xFFFFFFFF;
+
+/// Sizes and offsets from this value up are written as ZIP64. Only tests lower it, to reach
+/// the ZIP64 records without creating files of 4 GB.
+pub var zip64_at: u64 = big;
+
+fn extraLen(encrypt: bool, zip64: bool) u64 {
+    return (if (zip64) @as(u64, 20) else 0) + (if (encrypt) @as(u64, 11) else 0);
+}
+
+fn entryVersion(encrypt: bool, zip64: bool) u16 {
+    return if (encrypt) 51 else if (zip64) 45 else 20;
+}
+
+/// Writes (or rewrites in place) the local header, name and extra fields of an entry at `off`.
+fn writeHeader(fd: platform.sys.fd_t, off: u64, name: []const u8, encrypt: bool, zip64: bool, method: u16, crc: u32, comp_size: u64, uncomp_size: u64) platform.CoreError!void {
     var lfh: [30]u8 = undefined;
     @memcpy(lfh[0..4], &std.zip.local_file_header_sig);
-    std.mem.writeInt(u16, lfh[4..6], if (encrypt) 51 else 20, .little);
+    std.mem.writeInt(u16, lfh[4..6], entryVersion(encrypt, zip64), .little);
     std.mem.writeInt(u16, lfh[6..8], if (encrypt) 1 else 0, .little);
-    std.mem.writeInt(u16, lfh[8..10], write_method, .little);
+    std.mem.writeInt(u16, lfh[8..10], if (encrypt) 99 else method, .little);
     std.mem.writeInt(u16, lfh[10..12], 0, .little);
     std.mem.writeInt(u16, lfh[12..14], 0, .little);
     std.mem.writeInt(u32, lfh[14..18], crc, .little);
-    std.mem.writeInt(u32, lfh[18..22], comp_size, .little);
-    std.mem.writeInt(u32, lfh[22..26], uncomp_size, .little);
+    std.mem.writeInt(u32, lfh[18..22], if (zip64) @as(u32, big) else @intCast(comp_size), .little);
+    std.mem.writeInt(u32, lfh[22..26], if (zip64) @as(u32, big) else @intCast(uncomp_size), .little);
     std.mem.writeInt(u16, lfh[26..28], @intCast(name.len), .little);
-    std.mem.writeInt(u16, lfh[28..30], if (encrypt) 11 else 0, .little);
+    std.mem.writeInt(u16, lfh[28..30], @intCast(extraLen(encrypt, zip64)), .little);
     platform.sys.seekTo(fd, off) catch return error.ERR_IO;
     platform.sys.writeAll(fd, &lfh) catch return error.ERR_IO;
     platform.sys.writeAll(fd, name) catch return error.ERR_IO;
+    if (zip64) {
+        var z: [20]u8 = undefined;
+        std.mem.writeInt(u16, z[0..2], 1, .little);
+        std.mem.writeInt(u16, z[2..4], 16, .little);
+        std.mem.writeInt(u64, z[4..12], uncomp_size, .little);
+        std.mem.writeInt(u64, z[12..20], comp_size, .little);
+        platform.sys.writeAll(fd, &z) catch return error.ERR_IO;
+    }
     if (encrypt) platform.sys.writeAll(fd, &enc_io.buildAe2Extra(method)) catch return error.ERR_IO;
 }
 
@@ -200,7 +259,7 @@ fn copyFile(
     out: *std.Io.Writer,
     buf: []u8,
     crc: *std.hash.Crc32,
-    expect: u32,
+    expect: u64,
     cancel_flag: ?*const std.atomic.Value(bool),
     report: ?*progress.Reporter,
 ) platform.CoreError!void {
@@ -228,10 +287,11 @@ fn copyFile(
 
 const ZipCdEntry = struct {
     name: []const u8,
-    offset: u32,
+    offset: u64,
     crc: u32,
-    comp_size: u32,
-    uncomp_size: u32,
+    comp_size: u64,
+    uncomp_size: u64,
+    zip64: bool,
     method: u16,
     flags: u16,
     ver: u16,

@@ -96,11 +96,19 @@ test "AC-AMORE-04 zip streams files larger than one chunk, plain and encrypted" 
     try tmp.dir.writeFile(io, .{ .sub_path = "d/noise", .data = noise });
     const items = [_][]const u8{try pathIn(&a, base, "d")};
 
-    for ([_]?[]const u8{ null, "secret" }) |pw| {
+    // Run again with ZIP64 forced on for every entry and offset past the first few bytes.
+    const zip_write = @import("zip_write.zig");
+    defer zip_write.zip64_at = 0xFFFFFFFF;
+    for ([_]u64{ 0xFFFFFFFF, 1000 }) |at| for ([_]?[]const u8{ null, "secret" }) |pw| {
+        zip_write.zip64_at = at;
         const zip_path = try pathIn(&b, base, "big.zip");
         const n = try zip.createZipWithPassword(&items, zip_path, 6, pw, null, null);
         // Compressible data shrinks; the file is not stored whole.
         try std.testing.expect(n < size + 8192);
+        // Control: the ZIP64 end record is there when forced, and absent otherwise.
+        const raw = try tmp.dir.readFileAlloc(io, "big.zip", std.testing.allocator, .limited(1 << 20));
+        defer std.testing.allocator.free(raw);
+        try std.testing.expectEqual(at == 1000, std.mem.indexOf(u8, raw, &std.zip.end_record64_sig) != null);
         const f = try tmp.dir.openFile(io, "big.zip", .{});
         defer f.close(io);
         _ = try zip.extractZipWithPassword(f.handle, try pathIn(&c, base, "out"), pw, null, null);
@@ -109,5 +117,5 @@ test "AC-AMORE-04 zip streams files larger than one chunk, plain and encrypted" 
         try std.testing.expectEqualSlices(u8, squash, try tmp.dir.readFile(io, "out/d/squash", got));
         try std.testing.expectEqualSlices(u8, noise, try tmp.dir.readFile(io, "out/d/noise", got));
         try tmp.dir.deleteTree(io, "out");
-    }
+    };
 }
