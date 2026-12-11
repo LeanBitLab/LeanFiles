@@ -39,7 +39,7 @@ class SettingsDialogTest {
     }
 
     @Test
-    fun settingsDialog_rendersAndSwitchesTabs() {
+    fun settingsDialog_opensSectionsFromTheList() {
         var chosenTheme: ThemeChoice? = null
         var chosenView: ViewMode? = null
         var chosenSort: Int? = null
@@ -65,14 +65,18 @@ class SettingsDialogTest {
         }
 
         composeTestRule.onNodeWithText("SETTINGS").assertExists()
+        // The home of settings is a list: each section is a row with its current value underneath.
+        composeTestRule.onNodeWithText("SYSTEM DEFAULT").assertExists()
+        composeTestRule.onNodeWithText("THEME").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("Follow Android system dark mode").assertDoesNotExist()
         composeTestRule.onNodeWithText("Monochrome ink on deep black").assertDoesNotExist()
         composeTestRule.onNodeWithText("Monochrome ink on clean white").assertDoesNotExist()
         composeTestRule.onNodeWithText("DARK MODE").performClick()
         assertEquals(ThemeChoice.DARK, chosenTheme)
 
-        // Switch to GENERAL tab
-        composeTestRule.onNodeWithContentDescription("GENERAL").performClick()
+        // Open GENERAL
+        composeTestRule.onNodeWithContentDescription("Back to settings").performClick()
+        composeTestRule.onNodeWithText("GENERAL").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("GRID").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("SIZE").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("Show hidden files").performSemanticsAction(SemanticsActions.OnClick)
@@ -85,16 +89,19 @@ class SettingsDialogTest {
         assertTrue(toggledDirs)
         assertTrue(clearedCache)
 
-        // Switch to ABOUT tab
-        composeTestRule.onNodeWithContentDescription("ABOUT").performClick()
+        // Open ABOUT
+        composeTestRule.onNodeWithContentDescription("Back to settings").performClick()
+        composeTestRule.onNodeWithText("ABOUT").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("by LeanBitLab").assertExists()
 
-        // Switch to WHAT'S NEW tab
-        composeTestRule.onNodeWithContentDescription("WHAT'S NEW").performClick()
+        // Open WHAT'S NEW
+        composeTestRule.onNodeWithContentDescription("Back to settings").performClick()
+        composeTestRule.onNodeWithText("WHAT'S NEW").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("RECENT UPDATES").assertExists()
 
-        // Switch to SUPPORT tab
-        composeTestRule.onNodeWithContentDescription("SUPPORT").performClick()
+        // Open SUPPORT
+        composeTestRule.onNodeWithContentDescription("Back to settings").performClick()
+        composeTestRule.onNodeWithText("SUPPORT").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("SUPPORT & PRIVACY").assertExists()
         composeTestRule.onNodeWithText("Open source under the GNU General Public License v3.0 (GPL-3.0).").assertExists()
 
