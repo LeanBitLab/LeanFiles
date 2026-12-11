@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Any readable path (internal storage, SD cards, app files) can be shared read-only on tap. -->
-    <root-path name="root" path="." />
+    <external-path name="external" path="." />
+    <external-files-path name="external_files" path="." />
+    <external-cache-path name="external_cache" path="." />
+    <files-path name="app_files" path="." />
+    <cache-path name="archive_preview" path="archive_preview" />
+    <!-- Removable SD cards and USB storage under /storage and /mnt, excluding /data. -->
+    <root-path name="storage_volumes" path="storage" />
+    <root-path name="mnt_volumes" path="mnt" />
 </paths>

@@ -135,19 +135,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleViewerIntent(intent: Intent?, fresh: Boolean) {
-        if (intent == null) return
-        val fromHistory = (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
-        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) {
-            // Rotation or a relaunch from recents redelivers the same intent: import only once.
-            if (fresh && !fromHistory) importShared(intent)
+        if (!shouldHandleIntent(intent, fresh)) return
+        val activeIntent = intent ?: return
+        if (activeIntent.action == Intent.ACTION_SEND || activeIntent.action == Intent.ACTION_SEND_MULTIPLE) {
+            importShared(activeIntent)
             return
         }
-        val explicitImage = intent.getStringExtra("open_image")
+        val explicitImage = activeIntent.getStringExtra("open_image")
         if (explicitImage != null) {
-            screenModel.dialogCoordinator.showImageViewerDialog(explicitImage)
-        } else if (fresh && !fromHistory && intent.action == Intent.ACTION_VIEW && intent.data != null) {
-            val target = ExternalUriResolver.resolveViewTarget(intent, contentResolver)
-            if (target != null) {
+            if (org.leanbitlab.files2.host.ExternalOpener.isAllowedPath(this, explicitImage)) {
+                screenModel.dialogCoordinator.showImageViewerDialog(explicitImage)
+            }
+        } else if (activeIntent.action == Intent.ACTION_VIEW && activeIntent.data != null) {
+            val target = ExternalUriResolver.resolveViewTarget(activeIntent, contentResolver)
+            if (target != null && org.leanbitlab.files2.host.ExternalOpener.isAllowedPath(this, target.path)) {
                 val dc = screenModel.dialogCoordinator
                 when (target.kind) {
                     ExternalViewKind.IMAGE -> dc.showImageViewerDialog(target.path, target.displayName)
@@ -161,22 +162,34 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        intent.getStringExtra("open_text")?.let { screenModel.dialogCoordinator.showTextViewerDialog(it) }
-        intent.getStringExtra("open_external")?.let { org.leanbitlab.files2.host.ExternalOpener.open(this, it) }
-        intent.getStringExtra(AppShortcuts.EXTRA_PATH)?.let { target ->
-            when (intent.getStringExtra(AppShortcuts.EXTRA_TOOL)) {
-                AppShortcuts.TOOL_ANALYZE -> screenModel.dialogCoordinator.showAnalyzer(target)
-                AppShortcuts.TOOL_GREP -> screenModel.dialogCoordinator.showGrep(target)
-                else -> {
-                    screenModel.dialogCoordinator.dismissDialog()
-                    screenModel.navigateToPath(target)
+        activeIntent.getStringExtra("open_text")
+            ?.takeIf { org.leanbitlab.files2.host.ExternalOpener.isAllowedPath(this, it) }
+            ?.let { screenModel.dialogCoordinator.showTextViewerDialog(it) }
+        activeIntent.getStringExtra("open_external")
+            ?.let { org.leanbitlab.files2.host.ExternalOpener.open(this, it) }
+        activeIntent.getStringExtra(AppShortcuts.EXTRA_PATH)
+            ?.takeIf { org.leanbitlab.files2.host.ExternalOpener.isAllowedPath(this, it) }
+            ?.let { target ->
+                when (activeIntent.getStringExtra(AppShortcuts.EXTRA_TOOL)) {
+                    AppShortcuts.TOOL_ANALYZE -> screenModel.dialogCoordinator.showAnalyzer(target)
+                    AppShortcuts.TOOL_GREP -> screenModel.dialogCoordinator.showGrep(target)
+                    else -> {
+                        screenModel.dialogCoordinator.dismissDialog()
+                        screenModel.navigateToPath(target)
+                    }
                 }
             }
-        }
-        when (intent.getStringExtra("viewer_action")) {
+        when (activeIntent.getStringExtra("viewer_action")) {
             "next" -> screenModel.imageViewerController?.next()
             "prev" -> screenModel.imageViewerController?.previous()
             "close" -> screenModel.dialogCoordinator.dismissDialog()
+        }
+    }
+
+    internal companion object {
+        fun shouldHandleIntent(intent: Intent?, fresh: Boolean): Boolean {
+            if (intent == null || !fresh) return false
+            return (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
         }
     }
 

@@ -25,9 +25,14 @@ object ExternalOpener {
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: FALLBACK_MIME
     }
 
-    /** Returns false when no app can open the file. */
+    /** Returns false when the path is blocked, unresolvable, or no app can open the file. */
     fun open(context: Context, path: String): Boolean {
-        val (uri, mime) = resolve(context, path)
+        val (uri, mime) = try {
+            resolve(context, path)
+        } catch (e: Exception) {
+            Log.w(TAG, "cannot open $path", e)
+            return false
+        }
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -92,7 +97,32 @@ object ExternalOpener {
         }
     }
 
+    internal fun isAllowedPath(context: Context, path: String): Boolean {
+        if (path.startsWith("saf:") || path.startsWith("content://")) {
+            val uri = Uri.parse(path.removePrefix("saf:"))
+            val auth = uri.authority ?: return false
+            val pkg = context.packageName
+            return auth != "$pkg.files" && auth != "$pkg.documents"
+        }
+        return runCatching {
+            val canon = File(path).canonicalFile
+            // filesDir.parentFile works back to API 23 (Context.getDataDir requires API 24).
+            val dataRoot = context.filesDir.parentFile?.canonicalFile
+            if (dataRoot != null && isInside(canon, dataRoot)) {
+                val filesRoot = context.filesDir.canonicalFile
+                val previewRoot = File(context.cacheDir, "archive_preview").canonicalFile
+                isInside(canon, filesRoot) || isInside(canon, previewRoot)
+            } else {
+                true
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun isInside(child: File, parent: File): Boolean =
+        child.path == parent.path || child.path.startsWith(parent.path + File.separator)
+
     private fun resolve(context: Context, path: String): Pair<Uri, String> {
+        if (!isAllowedPath(context, path)) throw SecurityException("blocked path: $path")
         if (path.startsWith("saf:")) {
             val uri = Uri.parse(path.removePrefix("saf:"))
             val type = runCatching { context.contentResolver.getType(uri) }
