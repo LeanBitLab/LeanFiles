@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.state
 
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -13,24 +14,28 @@ class SearchController(
     private val onReloadCurrentPath: () -> Unit,
     private val onClearRowCache: () -> Unit,
 ) {
+    private var searchJob: Job? = null
+
     fun openSearch() {
         stateFlow.value = stateFlow.value.copy(isSearchActive = true, searchQuery = "")
     }
 
     fun closeSearch() {
+        searchJob?.cancel()
         stateFlow.value = stateFlow.value.copy(isSearchActive = false, searchQuery = "")
         onReloadCurrentPath()
     }
 
     fun updateSearchQuery(currentPathBytes: ByteArray, query: String) {
         stateFlow.value = stateFlow.value.copy(searchQuery = query)
+        searchJob?.cancel()
         if (query.isBlank()) {
             onReloadCurrentPath()
             return
         }
-        scope.launch {
+        searchJob = scope.launch {
             val (status, snap) = bridge.search(currentPathBytes, query)
-            if (status == Errors.OK && snap != null) {
+            if (status == Errors.OK && snap != null && stateFlow.value.isSearchActive) {
                 onClearRowCache()
                 stateFlow.value = stateFlow.value.copy(
                     snapshot = snap,

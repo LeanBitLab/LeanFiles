@@ -1,6 +1,13 @@
 package org.leanbitlab.files2.host
 
 import android.database.MatrixCursor
+import org.robolectric.Robolectric
+import androidx.test.core.app.ApplicationProvider
+import android.net.Uri
+import android.database.Cursor
+import android.content.Context
+import android.content.ContentValues
+import android.content.ContentProvider
 import android.provider.DocumentsContract
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -94,5 +101,42 @@ class SafHostTest {
         val mtime1 = buf.getLong(offset)
         offset += 8
         assertEquals(1609459200000L, mtime1)
+    }
+
+    private fun row(id: String, name: String, mime: String, flags: Int) = arrayOf<Any>(id, name, mime, 1L, 0L, flags)
+
+    @Test
+    fun thumbnailFlagDoesNotMarkAFileAsFolder() {
+        val cursor = MatrixCursor(SafHost.PROJECTION)
+        cursor.addRow(row("a", "a.jpg", "image/jpeg", DocumentsContract.Document.FLAG_SUPPORTS_THUMBNAIL))
+        val packed = SafHost.packCursor(cursor)
+        val flagsAt = SafHost.HEADER_BYTES + 2 + 1 + 2 + "a.jpg".length + 2 + "image/jpeg".length
+        assertEquals(0, ByteBuffer.wrap(packed).order(ByteOrder.LITTLE_ENDIAN).getInt(flagsAt) and 1)
+    }
+
+    class TreeProvider : ContentProvider() {
+        private val children = mapOf("root" to ("Sub" to "id-sub"), "id-sub" to ("a b.txt" to "id-file"))
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor {
+            val cursor = MatrixCursor(SafHost.PROJECTION)
+            val parent = uri.pathSegments[uri.pathSegments.size - 2]
+            children[parent]?.let { (name, id) -> cursor.addRow(arrayOf<Any>(id, name, "x", 0L, 0L, 0)) }
+            return cursor
+        }
+        override fun onCreate() = true
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+    }
+
+    @Test
+    fun treePathResolvesNamesToDocumentIds() {
+        Robolectric.setupContentProvider(TreeProvider::class.java, "test.docs")
+        val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
+        val tree = "saf:content://test.docs/tree/root"
+        assertEquals("root", SafHost.resolve(resolver, tree)?.second)
+        assertEquals("id-sub", SafHost.resolve(resolver, "$tree/Sub")?.second)
+        assertEquals("id-file", DocumentsContract.getDocumentId(SafHost.documentUri("$tree/Sub/a b.txt")))
+        assertEquals(null, SafHost.resolve(resolver, "$tree/Missing"))
     }
 }

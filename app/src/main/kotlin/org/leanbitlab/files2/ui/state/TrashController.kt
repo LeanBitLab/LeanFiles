@@ -47,7 +47,9 @@ class TrashController(
     /** Every trash folder the app writes to. Empty means only the folder passed to each call is known. */
     var knownTrashDirs: List<File> = emptyList()
 
-    private fun foldersFor(trashDir: File): List<File> = (knownTrashDirs + trashDir).distinct()
+    var volumeTrashDirs: Lazy<List<File>> = lazyOf(emptyList())
+    val allTrashDirs: List<File> get() = (knownTrashDirs + volumeTrashDirs.value).distinct()
+    private fun foldersFor(trashDir: File): List<File> = (allTrashDirs + trashDir).distinct()
 
     /** A property, not a parameter: the R8 keep rule pins the restoreItem signature. */
     var onRestoreFailed: () -> Unit = {}

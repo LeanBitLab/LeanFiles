@@ -1,5 +1,7 @@
 package org.leanbitlab.files2.data.repo
 
+import org.leanbitlab.files2.host.ExternalOpener
+import org.leanbitlab.files2.host.SafHost
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
@@ -184,23 +186,26 @@ class ArchiveRepository(
 
     private fun stageSafInput(safPath: String, stagingDir: File): File? {
         val resolver = contentResolver ?: return null
-        val uriStr = if (safPath.startsWith("saf:")) safPath.removePrefix("saf:") else safPath
-        val uri = Uri.parse(uriStr)
+        val uri = SafHost.documentUri(safPath)
 
         val statFs = StatFs(context.cacheDir.path)
         val available = statFs.availableBlocksLong * statFs.blockSizeLong
 
         var size = 0L
-        val ext = safPath.substringAfterLast('.', "tmp")
+        var name = "archive.tmp"
+        val columns = arrayOf(DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
         try {
-            resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { c ->
-                if (c.moveToFirst()) size = c.getLong(0)
+            resolver.query(uri, columns, null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    size = c.getLong(0)
+                    c.getString(1)?.let { name = it.replace('/', '_') }
+                }
             }
         } catch (e: Exception) { android.util.Log.w("LF_ARCHIVE", "saf size query failed: $uri", e) }
 
         if (size > 0 && available < 2 * size) return null
 
-        val destFile = File(stagingDir, "input_" + System.currentTimeMillis() + "." + ext)
+        val destFile = File(stagingDir, "input_" + System.currentTimeMillis() + "_" + name.takeLast(120))
         val input = resolver.openInputStream(uri) ?: return null
         input.use { inStream ->
             FileOutputStream(destFile).use { outStream ->
@@ -212,8 +217,6 @@ class ArchiveRepository(
 
     private fun copyStagedOutToSaf(stagedDir: File, safDestTree: String) {
         val resolver = contentResolver ?: return
-        val uriStr = if (safDestTree.startsWith("saf:")) safDestTree.removePrefix("saf:") else safDestTree
-        val treeUri = Uri.parse(uriStr)
 
         fun copyRecursive(dir: File, parentUri: Uri) {
             val children = dir.listFiles() ?: return
@@ -227,9 +230,7 @@ class ArchiveRepository(
                     )
                     if (dirUri != null) copyRecursive(child, dirUri)
                 } else {
-                    val mime = child.extension.let { ext ->
-                        ArchiveFormat.fromPath(child.name)?.mimeType ?: "application/octet-stream"
-                    }
+                    val mime = ExternalOpener.mimeFor(child.name)
                     val fileUri = DocumentsContract.createDocument(
                         resolver,
                         parentUri,
@@ -245,13 +246,12 @@ class ArchiveRepository(
             }
         }
 
-        copyRecursive(stagedDir, treeUri)
+        copyRecursive(stagedDir, SafHost.documentUri(safDestTree))
     }
 
     private fun copyStagedFileToSaf(stagedFile: File, safDestDoc: String) {
         val resolver = contentResolver ?: return
-        val uriStr = if (safDestDoc.startsWith("saf:")) safDestDoc.removePrefix("saf:") else safDestDoc
-        val uri = Uri.parse(uriStr)
+        val uri = SafHost.documentUri(safDestDoc)
         resolver.openOutputStream(uri)?.use { out ->
             stagedFile.inputStream().use { it.copyTo(out) }
         }

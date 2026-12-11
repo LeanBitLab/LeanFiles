@@ -39,8 +39,7 @@ class PropertiesRepository(
 
     private fun getSafProperties(path: String): Result<FileProperties> {
         val resolver = contentResolver ?: return Result.failure(Exception("ContentResolver required for SAF"))
-        val uriStr = if (path.startsWith("saf:")) path.removePrefix("saf:") else path
-        val uri = Uri.parse(uriStr)
+        val uri = SafHost.documentUri(path)
         val cursor = try {
             resolver.query(uri, SafHost.PROJECTION, null, null, null)
         } catch (e: Exception) {

@@ -232,7 +232,7 @@ class DialogCoordinator(
     fun resolveCurrentTrashDir(): File? = fileMutationsController.resolveCurrentTrashDir(stateFlow.value.currentPathDisplay)
 
     fun openTrashInspector() {
-        trashController.knownTrashDirs.forEach(trashController::reconcileWithDisk)
+        trashController.allTrashDirs.forEach(trashController::reconcileWithDisk)
         trashController.loadTrashProjection()
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.TrashInspector)
     }
@@ -285,13 +285,5 @@ class DialogCoordinator(
         stageExtract(archiveFilePath)
     }
 
-    fun close() {
-        propertiesController?.dismiss()
-        archiveController?.dismiss()
-        imageViewerController?.close()
-        textViewerController.close()
-        analyzerController.close()
-        grepController.close()
-        clearPreviewTempFile()
-    }
+    fun close() = dismissDialog()
 }

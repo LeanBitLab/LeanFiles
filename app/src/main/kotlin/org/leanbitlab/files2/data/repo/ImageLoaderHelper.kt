@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.data.repo
 
+import org.leanbitlab.files2.host.SafHost
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -82,7 +83,7 @@ object ImageLoaderHelper {
     }
 
     private fun parseContentUri(path: String): Uri? = when {
-        path.startsWith("saf:") -> Uri.parse(path.removePrefix("saf:"))
+        path.startsWith("saf:") -> SafHost.documentUri(path)
         path.startsWith("content://") -> Uri.parse(path)
         else -> null
     }

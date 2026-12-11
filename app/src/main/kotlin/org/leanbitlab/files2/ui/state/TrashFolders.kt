@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.state
 
+import android.content.Context
 import java.io.File
 
 /** Lookups across every trash folder. An entry is located by its files, not by the current path. */
@@ -8,6 +9,10 @@ internal object TrashFolders {
 
     fun known(appFilesDir: File, externalRootDir: File?): List<File> =
         listOfNotNull(externalRootDir?.let { File(it, DIR_NAME) }, File(appFilesDir, DIR_NAME))
+
+    /** Trash folder of every mounted volume, found through the app's own folder on each. Slow: not for startup. */
+    fun volumeDirs(context: Context?): List<File> =
+        context?.getExternalFilesDirs(null).orEmpty().mapNotNull { dir -> dir?.path?.substringBefore("/Android/")?.let { File(it, DIR_NAME) } }
 
     fun hex(id: Long): String = "%016x".format(id)
 

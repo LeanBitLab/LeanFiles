@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.state
 
+import org.leanbitlab.files2.host.SafHost
 import android.content.ContentResolver
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -213,7 +214,7 @@ class TextViewerController(
     }
 
     private fun contentUriOrNull(path: String): Uri? = when {
-        path.startsWith("saf:") -> Uri.parse(path.removePrefix("saf:"))
+        path.startsWith("saf:") -> SafHost.documentUri(path)
         path.startsWith("content://") -> Uri.parse(path)
         else -> null
     }

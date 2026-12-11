@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.state
 
+import org.leanbitlab.files2.host.SafHost
 import android.content.ContentResolver
 import android.net.Uri
 import kotlinx.coroutines.CoroutineDispatcher
@@ -87,7 +88,7 @@ class HtmlViewerController(
     private suspend fun loadViaCore(path: String, isDocx: Boolean): Result<org.leanbitlab.files2.data.model.HtmlDocument> = runCatching {
         val isSaf = path.startsWith("saf:") || path.startsWith("content://")
         val (status, payload) = if (isSaf) {
-            val uri = Uri.parse(path.removePrefix("saf:"))
+            val uri = SafHost.documentUri(path)
             val raw = readSafBounded(uri) ?: error("Unable to open document stream")
             bridge.parseHtml(raw, isRawBytes = true, isDocx = isDocx)
         } else {

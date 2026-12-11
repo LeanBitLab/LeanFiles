@@ -56,14 +56,11 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit) {
     val isDual = LocalConfiguration.current.screenWidthDp >= DUAL_PANE_MIN_WIDTH_DP
     LaunchedEffect(isDual) { model.setDualPane(isDual) }
 
-    if (transferProgress.isRunning || transferProgress.isPaused) {
-        val view = LocalView.current
-        val announcer = remember { TransferAccessibilityAnnouncer() }
-        LaunchedEffect(transferProgress) {
-            announcer.evaluateAnnouncement(transferProgress)?.let { message ->
-                view.announceForAccessibility(message)
-            }
-        }
+    // Composed always: the "complete" state arrives after the transfer stops running.
+    val view = LocalView.current
+    val announcer = remember { TransferAccessibilityAnnouncer() }
+    LaunchedEffect(transferProgress) {
+        announcer.evaluateAnnouncement(transferProgress)?.let { view.announceForAccessibility(it) }
     }
 
     BackHandler(enabled = isDrawerOpen || isSelecting || state.isSearchActive || model.canNavigateBack()) {

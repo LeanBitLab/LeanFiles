@@ -124,7 +124,7 @@ object ExternalOpener {
     private fun resolve(context: Context, path: String): Pair<Uri, String> {
         if (!isAllowedPath(context, path)) throw SecurityException("blocked path: $path")
         if (path.startsWith("saf:")) {
-            val uri = Uri.parse(path.removePrefix("saf:"))
+            val uri = SafHost.documentUri(path)
             val type = runCatching { context.contentResolver.getType(uri) }
                 .onFailure { Log.w(TAG, "getType failed", it) }
                 .getOrNull()

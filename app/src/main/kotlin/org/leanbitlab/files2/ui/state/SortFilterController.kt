@@ -75,8 +75,11 @@ class SortFilterController(
     fun applyInPlaceSort(snap: DirSnapshot) {
         val sortMode = currentSortMode()
         val filterFlags = currentFilterFlags()
+        val path = stateFlow.value.currentPathDisplay
         scope.launch {
             val (status, updated) = bridge.sortDir(snap, sortMode, filterFlags)
+            // The user may have moved on, or picked another order, while this one was running.
+            if (stateFlow.value.currentPathDisplay != path || currentSortMode() != sortMode) return@launch
             if (status == Errors.OK) {
                 rowCache.evictAll()
                 stateFlow.value = stateFlow.value.copy(snapshot = updated, errorCode = null, errorMessage = null)

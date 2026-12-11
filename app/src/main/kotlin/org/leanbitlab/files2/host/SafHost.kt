@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.host
 
+import java.util.concurrent.ConcurrentHashMap
 import android.content.ContentResolver
 import android.database.Cursor
 import android.net.Uri
@@ -22,6 +23,44 @@ object SafHost {
         DocumentsContract.Document.COLUMN_LAST_MODIFIED,
         DocumentsContract.Document.COLUMN_FLAGS,
     )
+
+    // Paths read "saf:<treeUri>/name/name"; providers address folders by document id, not by name.
+    private val docIds = ConcurrentHashMap<String, String>()
+    @Volatile private var resolver: ContentResolver? = null
+
+    /** Tree URI and document id of a "saf:" tree path, or null for anything else. */
+    fun resolve(contentResolver: ContentResolver, path: String): Pair<Uri, String>? {
+        resolver = contentResolver
+        val raw = path.removePrefix("saf:")
+        val marker = raw.indexOf("/tree/")
+        if (marker < 0) return null
+        val end = raw.indexOf('/', marker + "/tree/".length).let { if (it < 0) raw.length else it }
+        val tree = Uri.parse(raw.substring(0, end))
+        var docId = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: return null
+        var key = raw.substring(0, end)
+        for (name in raw.substring(end).split('/').filter { it.isNotEmpty() }) {
+            key = "$key/$name"
+            docId = docIds[key] ?: childId(contentResolver, tree, docId, name)?.also { docIds[key] = it } ?: return null
+        }
+        return tree to docId
+    }
+
+    /** The URI to open for [path]; a path that is not a tree path is parsed as it is. */
+    fun documentUri(path: String): Uri {
+        val found = if (path.startsWith("saf:")) resolver?.let { resolve(it, path) } else null
+        return found?.let { DocumentsContract.buildDocumentUriUsingTree(it.first, it.second) }
+            ?: Uri.parse(path.removePrefix("saf:"))
+    }
+
+    private fun childId(contentResolver: ContentResolver, tree: Uri, parentId: String, name: String): String? = runCatching {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+        contentResolver.query(children, PROJECTION, null, null, null)?.use { c ->
+            val id = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val display = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            generateSequence { if (c.moveToNext()) c.getString(display) to c.getString(id) else null }
+                .firstOrNull { it.first == name }?.second
+        }
+    }.getOrNull()
 
     fun createErrorBuffer(): ByteArray {
         val buf = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
@@ -81,9 +120,8 @@ object SafHost {
             var flags = if (flagsCol >= 0 && !cursor.isNull(flagsCol)) cursor.getInt(flagsCol) else 0
 
             val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR || (flags and DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE) != 0
-            if (isDir) {
-                flags = flags or 1
-            }
+            // Bit 0 means "folder" on the wire; the provider uses it for FLAG_SUPPORTS_THUMBNAIL.
+            flags = if (isDir) flags or 1 else flags and 1.inv()
 
             val docIdBytes = docId.encodeToByteArray()
             val nameBytes = name.encodeToByteArray()

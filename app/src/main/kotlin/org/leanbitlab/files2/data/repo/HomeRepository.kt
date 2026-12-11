@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.data.repo
 
+import java.util.PriorityQueue
 import android.content.SharedPreferences
 import android.os.StatFs
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +52,7 @@ data class HomeOverview(
 
 class HomeRepository(
     private val prefs: SharedPreferences? = null,
+    private val linkProbe: (File) -> Boolean? = StorageScanner::lstatIsLink,
 ) {
     private val _overview = MutableStateFlow(loadCachedOverview(prefs))
     val overview: StateFlow<HomeOverview> = _overview.asStateFlow()
@@ -120,14 +122,14 @@ class HomeRepository(
         val primary = roots.firstOrNull() ?: rootDirs.firstOrNull()
         val (total, free) = if (primary != null) readStatFs(primary) else (0L to 0L)
         val buckets = HomeCategory.entries.associateWith { ArrayList<File>() }
-        val allFiles = ArrayList<File>(512)
+        // Oldest first, capped: only the newest files are kept while walking.
+        val newest = PriorityQueue<Pair<Long, File>>(compareBy { it.first })
 
         for (root in roots) {
-            walkDir(root, root, buckets, allFiles)
+            walkDir(root, root, buckets, newest)
         }
 
-        allFiles.sortByDescending { it.lastModified() }
-        val recent = allFiles.take(100)
+        val recent = newest.sortedByDescending { it.first }.map { it.second }
         buckets[HomeCategory.RECENT]?.addAll(recent)
 
         HomeCategory.entries.forEach { cat ->
@@ -154,18 +156,21 @@ class HomeRepository(
         rootDir: File,
         dir: File,
         buckets: Map<HomeCategory, ArrayList<File>>,
-        allFiles: ArrayList<File>,
+        newest: PriorityQueue<Pair<Long, File>>,
     ) {
         val children = dir.listFiles() ?: return
         for (child in children) {
             val name = child.name
             if (name.startsWith(".")) continue
             if (child.isDirectory) {
+                // Only folders can form a loop; skipping the lstat on files keeps the scan cheap.
+                if (linkProbe(child) == true) continue
                 val rel = child.absolutePath.removePrefix(rootDir.absolutePath).trimStart('/')
                 if (rel == "Android/data" || rel == "Android/obb") continue
-                walkDir(rootDir, child, buckets, allFiles)
+                walkDir(rootDir, child, buckets, newest)
             } else if (child.isFile) {
-                allFiles.add(child)
+                newest.add(child.lastModified() to child)
+                if (newest.size > RECENT_LIMIT) newest.poll()
                 val cat = mapCategory(name)
                 if (cat != null) buckets[cat]?.add(child)
             }
@@ -175,6 +180,7 @@ class HomeRepository(
     companion object {
         private const val KEY_HOME_CACHE = "home_overview_v1"
         private const val CACHE_TTL_MS = 60_000L
+        private const val RECENT_LIMIT = 100
 
         fun saveCachedOverview(prefs: SharedPreferences?, overview: HomeOverview) {
             if (prefs == null) return

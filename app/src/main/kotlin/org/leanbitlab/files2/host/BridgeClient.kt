@@ -239,7 +239,8 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
                 val uriBytes = ByteArray(uriLen)
                 respRegion.duplicate().apply { position(offset + 12); get(uriBytes, 0, uriLen) }
                 val uriStr = uriBytes.decodeToString().removePrefix("saf:")
-                val cursor = SafHost.queryChildren(contentResolver, android.net.Uri.parse(uriStr))
+                val folder = SafHost.resolve(contentResolver, uriStr)
+                val cursor = folder?.let { SafHost.queryChildren(contentResolver, it.first, it.second) } ?: SafHost.createErrorBuffer()
                 if (cursor.size > maxLen) {
                     bridge.nativeHostComplete(callId, Errors.ERR_NOSPC, 0)
                 } else {

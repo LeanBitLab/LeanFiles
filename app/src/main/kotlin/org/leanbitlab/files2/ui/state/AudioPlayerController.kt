@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.state
 
+import org.leanbitlab.files2.host.SafHost
 import android.content.Context
 import android.media.MediaPlayer
 import android.net.Uri
@@ -86,7 +87,7 @@ class AudioPlayerController(
         try {
             val mp = MediaPlayer().apply {
                 when {
-                    path.startsWith("saf:") -> setDataSource(context, Uri.parse(path.removePrefix("saf:")))
+                    path.startsWith("saf:") -> setDataSource(context, SafHost.documentUri(path))
                     path.startsWith("content://") -> setDataSource(context, Uri.parse(path))
                     else -> setDataSource(path)
                 }

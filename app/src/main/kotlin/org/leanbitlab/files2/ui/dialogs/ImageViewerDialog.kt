@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.dialogs
 
+import androidx.compose.runtime.key
 import android.widget.ImageView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
@@ -142,22 +143,24 @@ fun ImageViewerDialog(
                         }
                     }
                     is ImageLoadResult.Success.Animated -> {
-                        AndroidView(
-                            factory = { ctx ->
-                                ImageView(ctx).apply {
-                                    scaleType = ImageView.ScaleType.FIT_CENTER
-                                    setImageDrawable(res.drawable)
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = state.zoomPan.scale
-                                    scaleY = state.zoomPan.scale
-                                    translationX = state.zoomPan.offsetX
-                                    translationY = state.zoomPan.offsetY
+                        key(res.drawable) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    ImageView(ctx).apply {
+                                        scaleType = ImageView.ScaleType.FIT_CENTER
+                                        setImageDrawable(res.drawable)
+                                    }
                                 },
-                        )
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = state.zoomPan.scale
+                                        scaleY = state.zoomPan.scale
+                                        translationX = state.zoomPan.offsetX
+                                        translationY = state.zoomPan.offsetY
+                                    },
+                            )
+                        }
                     }
                     is ImageLoadResult.Loading -> {
                         BasicText(

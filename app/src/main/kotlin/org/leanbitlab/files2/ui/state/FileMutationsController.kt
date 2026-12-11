@@ -110,7 +110,9 @@ class FileMutationsController(
         if (currentPathDisplay.startsWith("trash:") && externalRootDir != null && externalRootDir.exists()) {
             return File(externalRootDir, ".leanfiles_trash")
         }
-        return File(appFilesDir, ".leanfiles_trash")
+        // SD cards and USB: trash stays on the same volume, a rename cannot cross volumes.
+        val volume = Regex("^/storage/(?!emulated/|self/)[^/]+").find(currentPathDisplay)?.value
+        return File(volume?.let(::File) ?: appFilesDir, ".leanfiles_trash")
     }
 
     fun deleteSelected(childPathBytes: (ByteArray) -> ByteArray) {
@@ -136,7 +138,8 @@ class FileMutationsController(
                         else -> { failed++; lastError = status }
                     }
                 } else {
-                    bridge.deleteEntry(path, if (isDir) 1 else 0)
+                    val (status, _) = bridge.deleteEntry(path, if (isDir) 1 else 0)
+                    if (status != Errors.OK) { failed++; lastError = status }
                 }
             }
             if (needsConfirm.isEmpty()) {

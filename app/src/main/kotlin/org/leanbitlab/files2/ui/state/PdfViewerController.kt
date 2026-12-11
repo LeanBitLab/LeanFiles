@@ -1,5 +1,8 @@
 package org.leanbitlab.files2.ui.state
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.CoroutineStart
+import org.leanbitlab.files2.host.SafHost
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -148,7 +151,8 @@ class PdfViewerController(
         loadJob?.cancel()
         val prev = _state.value
         _state.value = PdfViewerState()
-        scope.launch(Dispatchers.IO) {
+        // Queued before a later open(), and still runs when the screen's scope is cancelled right after.
+        scope.launch(NonCancellable + Dispatchers.IO, start = CoroutineStart.UNDISPATCHED) {
             mutex.withLock {
                 closeLocked()
                 prev.bitmap?.recycle()
@@ -164,7 +168,7 @@ class PdfViewerController(
         val pwBytes = password.toByteArray(Charsets.UTF_8)
         try {
             val srcPath = if (cur.path.startsWith("saf:") || cur.path.startsWith("content://")) {
-                val uri = Uri.parse(cur.path.removePrefix("saf:"))
+                val uri = SafHost.documentUri(cur.path)
                 val tmp = File(dir, "in_${UUID.randomUUID()}.pdf")
                 val input = context.contentResolver.openInputStream(uri)
                     ?: return cur.copy(unlocking = false, passwordError = "Cannot open file")
@@ -194,7 +198,7 @@ class PdfViewerController(
     private fun openAndRenderLocked(path: String, pageIndex: Int, name: String, password: String?): PdfViewerState {
         return try {
             val fd = when {
-                path.startsWith("saf:") -> context.contentResolver.openFileDescriptor(Uri.parse(path.removePrefix("saf:")), "r")
+                path.startsWith("saf:") -> context.contentResolver.openFileDescriptor(SafHost.documentUri(path), "r")
                 path.startsWith("content://") -> context.contentResolver.openFileDescriptor(Uri.parse(path), "r")
                 else -> ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
             } ?: return PdfViewerState(path = path, name = name, error = "Cannot open file")
@@ -203,7 +207,10 @@ class PdfViewerController(
             val r = if (password != null && sdkInt >= 35) createRendererWithPassword(fd, password) else PdfRenderer(fd)
             renderer = r
             val count = r.pageCount
-            if (count <= 0) return PdfViewerState(path = path, name = name, error = "Empty PDF document")
+            if (count <= 0) {
+                closeLocked()
+                return PdfViewerState(path = path, name = name, error = "Empty PDF document")
+            }
             val bmp = renderPageLocked(pageIndex)
             PdfViewerState(path = path, name = name, pageIndex = pageIndex, pageCount = count, bitmap = bmp, loading = false)
         } catch (_: SecurityException) {

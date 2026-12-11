@@ -41,7 +41,7 @@ class DirScreenModel(
     val dirPrefsStore get() = sortFilterController.dirPrefsStore
 
     val tabsController = TabsController(metaRepo, "home:")
-    val trashController = TrashController(bridge, metaRepo, scope).also { it.knownTrashDirs = TrashFolders.known(appFilesDir, externalRootDir) }
+    val trashController = TrashController(bridge, metaRepo, scope).also { it.knownTrashDirs = TrashFolders.known(appFilesDir, externalRootDir); it.volumeTrashDirs = lazy { TrashFolders.volumeDirs(context) } }
     val transferController = metaRepo?.let { TransferController(bridge, it.transfers, scope) }
     val transferProgress: StateFlow<ActiveTransferProgress> = transferController?.progress ?: MutableStateFlow(ActiveTransferProgress())
     val transferConflictPrompt: StateFlow<ConflictPrompt?> = transferController?.conflictPrompt ?: MutableStateFlow(null)

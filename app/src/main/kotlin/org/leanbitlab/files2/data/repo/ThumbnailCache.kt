@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.data.repo
 
+import org.leanbitlab.files2.host.SafHost
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
@@ -167,7 +168,7 @@ object ThumbnailCache {
 
     private fun decodeImageThumbnail(context: Context, path: String, targetPx: Int): Bitmap? {
         val isSaf = path.startsWith("saf:")
-        val uri = if (isSaf) Uri.parse(path.removePrefix("saf:")) else null
+        val uri = if (isSaf) SafHost.documentUri(path) else null
         if (uri == null && !File(path).exists()) return null
 
         // Pass 1: Decode bounds
@@ -204,7 +205,7 @@ object ThumbnailCache {
 
     private fun decodeVideoThumbnail(context: Context, path: String, targetPx: Int): Bitmap? {
         val isSaf = path.startsWith("saf:")
-        val uri = if (isSaf) Uri.parse(path.removePrefix("saf:")) else null
+        val uri = if (isSaf) SafHost.documentUri(path) else null
         if (uri == null && !File(path).exists()) return null
         val retriever = MediaMetadataRetriever()
         return try {

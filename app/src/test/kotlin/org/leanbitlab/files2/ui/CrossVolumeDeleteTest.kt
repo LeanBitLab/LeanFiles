@@ -108,4 +108,14 @@ class CrossVolumeDeleteTest {
         run()
         assertEquals(listOf("DELETE FAILED · 2 OF 2 · ${Errors.nameOf(Errors.ERR_IO)}"), notices)
     }
+
+    @Test
+    fun trashStaysOnTheVolumeOfTheDeletedFile() {
+        val controller = FileMutationsController(
+            bridge, scope, MutableStateFlow(DirUiState()), File("app"), TrashController(bridge, null, scope, dispatcher, dispatcher), {},
+        )
+        assertEquals(File("/storage/1A2B-3C4D/.leanfiles_trash"), controller.resolveCurrentTrashDir("/storage/1A2B-3C4D/DCIM"))
+        assertEquals(File("/storage/emulated/0/.leanfiles_trash"), controller.resolveCurrentTrashDir("/storage/emulated/0/DCIM"))
+        assertEquals(File("app/.leanfiles_trash"), controller.resolveCurrentTrashDir("/data/local"))
+    }
 }

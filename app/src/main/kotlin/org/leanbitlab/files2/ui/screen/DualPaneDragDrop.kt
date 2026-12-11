@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.screen
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -138,12 +139,13 @@ fun Modifier.dualPaneDraggable(
 ): Modifier {
     if (dragState == null) return this
     var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val currentItems by rememberUpdatedState(resolveItems)
     return this
         .onGloballyPositioned { coords = it }
         .pointerInput(dragState, fromActivePane, key) {
             detectHorizontalDragGestures(
                 onDragStart = { offset ->
-                    val (items, sizes) = resolveItems()
+                    val (items, sizes) = currentItems()
                     val rootPt = coords?.localToRoot(offset) ?: offset
                     dragState.startDrag(fromActivePane, items, sizes, rootPt)
                 },
