@@ -46,6 +46,8 @@ suspend fun PointerInputScope.detectVideoPlayerGestures(
                 if (!isDrag) {
                     if (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop) {
                         isDrag = true
+                        // Count the distance already covered by the touch slop, so a short swipe still moves.
+                        prevPos = startPos
                         pendingTapJob?.cancel()
                         if (abs(totalDx) > abs(totalDy)) {
                             isHorizontal = true

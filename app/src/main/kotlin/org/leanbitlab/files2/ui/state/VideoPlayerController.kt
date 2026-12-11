@@ -165,6 +165,13 @@ class VideoPlayerController(
         showFeedback(VideoGestureFeedback.Seek(target, deltaSeconds))
     }
 
+    /** One step of a horizontal swipe: moves by [stepSeconds], and the overlay shows the swipe total. */
+    fun scrubRelative(stepSeconds: Int, totalSeconds: Int) {
+        val target = (_state.value.positionMs + stepSeconds * 1000).coerceIn(0, _state.value.durationMs)
+        seekTo(target)
+        showFeedback(VideoGestureFeedback.Seek(target, totalSeconds))
+    }
+
     fun bindActivity(activity: Activity?) {
         boundActivity = activity
         brightnessHelper.bindActivity(activity)

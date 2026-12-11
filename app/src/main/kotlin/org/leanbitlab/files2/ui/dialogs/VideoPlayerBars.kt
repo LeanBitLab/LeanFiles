@@ -2,6 +2,7 @@ package org.leanbitlab.files2.ui.dialogs
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -84,33 +85,22 @@ fun VideoBottomBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         )
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            VideoCenterControls(
-                isPlaying = state.isPlaying,
-                hasPrev = state.hasPrev,
-                hasNext = state.hasNext,
-                onPrev = onPrev,
-                onTogglePlay = onTogglePlay,
-                onNext = onNext,
-            )
-        }
-        // One thin row: close, elapsed, scrubber, duration, then the utility controls
+        VideoControlRow(
+            state = state,
+            onPrev = onPrev,
+            onTogglePlay = onTogglePlay,
+            onNext = onNext,
+            onToggleOrientationLock = onToggleOrientationLock,
+            onToggleAspect = onToggleAspect,
+            onDismiss = onDismiss,
+        )
+        // One thin row: elapsed, scrubber, duration
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(30.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconAction(
-                label = "Close",
-                modifier = Modifier.size(30.dp),
-                bordered = false,
-                contentColor = FileCategoryColors.closeStroke(colors.isDark),
-                onClick = onDismiss,
-            ) { tint ->
-                CloseIcon(tint = tint, size = 16.dp)
-            }
-            Spacer(modifier = Modifier.width(4.dp))
             BasicText(formatVideoTime(state.positionMs), style = PaperInkType.meta.copy(color = colors.inkMuted))
             Spacer(modifier = Modifier.width(8.dp))
             VideoScrubber(
@@ -121,26 +111,60 @@ fun VideoBottomBar(
             )
             Spacer(modifier = Modifier.width(8.dp))
             BasicText(formatVideoTime(state.durationMs), style = PaperInkType.meta.copy(color = colors.inkMuted))
-            Spacer(modifier = Modifier.width(4.dp))
-            IconAction(
+        }
+    }
+}
+
+/** Close and rotation lock sit left of the step buttons, fit or fill on the right; the cluster stays centred. */
+@Composable
+private fun VideoControlRow(
+    state: VideoPlayerState,
+    onPrev: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onToggleOrientationLock: () -> Unit,
+    onToggleAspect: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalPaperInkColors.current
+    val side = 40.dp
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CenterStepButton(label = "Close", enabled = true, onClick = onDismiss, size = side) {
+                CloseIcon(tint = FileCategoryColors.closeStroke(colors.isDark), size = 18.dp)
+            }
+            CenterStepButton(
                 label = if (state.isOrientationLocked) "Unlock rotation" else "Lock rotation",
-                modifier = Modifier.size(30.dp),
-                bordered = false,
+                enabled = true,
                 onClick = onToggleOrientationLock,
-            ) { tint ->
-                OrientationLockIcon(tint = tint, isLocked = state.isOrientationLocked, size = 16.dp)
-            }
-
-            Spacer(modifier = Modifier.width(2.dp))
-
-            IconAction(
+                size = side,
+            ) { OrientationLockIcon(tint = it, isLocked = state.isOrientationLocked, size = 20.dp) }
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        VideoCenterControls(
+            isPlaying = state.isPlaying,
+            hasPrev = state.hasPrev,
+            hasNext = state.hasNext,
+            onPrev = onPrev,
+            onTogglePlay = onTogglePlay,
+            onNext = onNext,
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.Start),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CenterStepButton(
                 label = if (state.aspectRatio == AspectRatioMode.FIT) "Fit to screen" else "Fill screen",
-                modifier = Modifier.size(30.dp),
-                bordered = false,
+                enabled = true,
                 onClick = onToggleAspect,
-            ) { tint ->
-                AspectRatioIcon(tint = tint, isFit = state.aspectRatio == AspectRatioMode.FIT, size = 16.dp)
-            }
+                size = side,
+            ) { AspectRatioIcon(tint = it, isFit = state.aspectRatio == AspectRatioMode.FIT, size = 20.dp) }
         }
     }
 }

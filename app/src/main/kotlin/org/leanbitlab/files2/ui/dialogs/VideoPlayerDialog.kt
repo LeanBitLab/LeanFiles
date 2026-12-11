@@ -22,7 +22,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -35,6 +39,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.leanbitlab.files2.data.model.AspectRatioMode
@@ -77,6 +82,8 @@ fun VideoPlayerDialog(
         }
     }
 
+    var dragRemainderMs by remember { mutableFloatStateOf(0f) }
+    var dragTotalSec by remember { mutableIntStateOf(0) }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -94,10 +101,21 @@ fun VideoPlayerDialog(
                         onVerticalDragLeft = { delta -> controller.adjustBrightness(delta) },
                         onVerticalDragRight = { delta -> controller.adjustVolume(delta) },
                         onHorizontalDrag = { delta ->
-                            val seekStep = (delta * 60).toInt().coerceIn(-120, 120)
-                            controller.skipRelative(seekStep)
+                            // A drag event moves a few pixels: keep the fraction of a second left over so
+                            // short swipes still seek. A full-width swipe is two minutes.
+                            dragRemainderMs += delta * 120_000f
+                            val whole = (dragRemainderMs / 1000f).toInt()
+                            if (whole != 0) {
+                                dragRemainderMs -= whole * 1000f
+                                dragTotalSec += whole
+                                controller.scrubRelative(whole, dragTotalSec)
+                            }
                         },
-                        onDragEnd = { controller.pingControls() },
+                        onDragEnd = {
+                            dragRemainderMs = 0f
+                            dragTotalSec = 0
+                            controller.pingControls()
+                        },
                     )
                 },
             contentAlignment = Alignment.Center,
@@ -237,16 +255,17 @@ fun VideoCenterControls(
 }
 
 @Composable
-private fun CenterStepButton(
+internal fun CenterStepButton(
     label: String,
     enabled: Boolean,
     onClick: () -> Unit,
+    size: Dp = 36.dp,
     icon: @Composable (Color) -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(size)
             .alpha(if (enabled) 1f else 0.35f)
             .shadow(4.dp, CircleShape, clip = false)
             .clip(CircleShape)

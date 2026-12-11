@@ -65,8 +65,16 @@ class VideoPlayerControlsUiTest {
         composeTestRule.onNodeWithContentDescription("Previous video").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Next video").assertIsDisplayed()
 
-        val barBounds = composeTestRule.onNodeWithContentDescription("Close").getUnclippedBoundsInRoot()
-        assertTrue("Bottom bar button height should be compact (<= 34dp), was ${barBounds.bottom - barBounds.top}", (barBounds.bottom - barBounds.top) <= 34.dp)
+        // Close and rotation lock sit left of the step buttons, fit or fill right of them.
+        val close = composeTestRule.onNodeWithContentDescription("Close").getUnclippedBoundsInRoot()
+        val lock = composeTestRule.onNodeWithContentDescription("Lock rotation").getUnclippedBoundsInRoot()
+        val prev = composeTestRule.onNodeWithContentDescription("Previous video").getUnclippedBoundsInRoot()
+        val next = composeTestRule.onNodeWithContentDescription("Next video").getUnclippedBoundsInRoot()
+        val fit = composeTestRule.onNodeWithContentDescription("Fit to screen").getUnclippedBoundsInRoot()
+        assertTrue("Close left of rotation lock", close.right <= lock.left)
+        assertTrue("Rotation lock left of previous", lock.right <= prev.left)
+        assertTrue("Fit right of next", next.right <= fit.left)
+        assertTrue("Side buttons are at least 40dp", (close.bottom - close.top) >= 40.dp && (fit.bottom - fit.top) >= 40.dp)
 
         composeTestRule.onNodeWithContentDescription("Lock rotation").performClick()
         composeTestRule.onNodeWithContentDescription("Fit to screen").performClick()
