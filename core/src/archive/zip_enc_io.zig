@@ -241,6 +241,39 @@ pub fn buildAe2Extra(actual_method: u16) [11]u8 {
     return ex;
 }
 
+/// Encrypts a stored entry body in place, in chunks. The file holds 18 free bytes at `start`
+/// followed by `data_len` bytes of body; this fills the 18 (salt and check value), encrypts
+/// the body and appends the 10-byte tag. `fd` is write-only, so `read_fd` reads the same file.
+/// `buf` size must be a multiple of 16.
+pub fn encryptFdRegion(fd: platform.sys.fd_t, read_fd: platform.sys.fd_t, start: u64, data_len: u64, password: []const u8, buf: []u8) platform.CoreError!void {
+    var head: [18]u8 = undefined;
+    try zc.randomBytes(head[0..16]);
+    var dk: [66]u8 = undefined;
+    defer std.crypto.secureZero(u8, &dk);
+    zc.pbkdf2HmacSha1(password, head[0..16], 1000, &dk);
+    @memcpy(head[16..18], dk[64..66]);
+    var mac = zc.HmacSha1.init(dk[32..64]);
+
+    var done: u64 = 0;
+    while (done < data_len) {
+        const want: usize = @intCast(@min(buf.len, data_len - done));
+        const at = start + 18 + done;
+        const got = platform.sys.pread(read_fd, buf[0..want], at) catch return error.ERR_IO;
+        if (got != want) return error.ERR_IO;
+        zc.aesCtrXorAt(dk[0..32], done / 16 + 1, buf[0..want], buf[0..want]);
+        mac.update(buf[0..want]);
+        platform.sys.seekTo(fd, at) catch return error.ERR_IO;
+        platform.sys.writeAll(fd, buf[0..want]) catch return error.ERR_IO;
+        done += want;
+    }
+    var tag: [20]u8 = undefined;
+    mac.final(&tag);
+    platform.sys.seekTo(fd, start) catch return error.ERR_IO;
+    platform.sys.writeAll(fd, &head) catch return error.ERR_IO;
+    platform.sys.seekTo(fd, start + 18 + data_len) catch return error.ERR_IO;
+    platform.sys.writeAll(fd, tag[0..10]) catch return error.ERR_IO;
+}
+
 /// Encrypts `plain_compressed` using WinZip AE-2 (AES-256-CTR + HMAC-SHA1).
 pub fn encryptWinZipAe2(alloc: std.mem.Allocator, password: []const u8, plain_compressed: []const u8) platform.CoreError![]u8 {
     const out = alloc.alloc(u8, 16 + 2 + plain_compressed.len + 10) catch return error.ERR_NOSPC;

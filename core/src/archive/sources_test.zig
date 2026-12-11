@@ -74,3 +74,40 @@ test "AC-AMORE-03 a failed create leaves no half-written archive" {
     try std.testing.expectError(error.ERR_NOENT, tar.createTar(&items, try pathIn(&b, base, "out.tar"), false, 0, null, null));
     try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, "out.tar", .{}));
 }
+
+test "AC-AMORE-04 zip streams files larger than one chunk, plain and encrypted" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var base_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const base = base_buf[0..try tmp.dir.realPathFile(io, ".", &base_buf)];
+    var a: [std.fs.max_path_bytes]u8 = undefined;
+    var b: [std.fs.max_path_bytes]u8 = undefined;
+    var c: [std.fs.max_path_bytes]u8 = undefined;
+    const size = 300_000 + 7;
+    const squash = try std.testing.allocator.alloc(u8, size);
+    defer std.testing.allocator.free(squash);
+    const noise = try std.testing.allocator.alloc(u8, size);
+    defer std.testing.allocator.free(noise);
+    @memset(squash, 'a');
+    var prng = std.Random.DefaultPrng.init(7);
+    prng.random().bytes(noise);
+    try tmp.dir.createDirPath(io, "d");
+    try tmp.dir.writeFile(io, .{ .sub_path = "d/squash", .data = squash });
+    try tmp.dir.writeFile(io, .{ .sub_path = "d/noise", .data = noise });
+    const items = [_][]const u8{try pathIn(&a, base, "d")};
+
+    for ([_]?[]const u8{ null, "secret" }) |pw| {
+        const zip_path = try pathIn(&b, base, "big.zip");
+        const n = try zip.createZipWithPassword(&items, zip_path, 6, pw, null, null);
+        // Compressible data shrinks; the file is not stored whole.
+        try std.testing.expect(n < size + 8192);
+        const f = try tmp.dir.openFile(io, "big.zip", .{});
+        defer f.close(io);
+        _ = try zip.extractZipWithPassword(f.handle, try pathIn(&c, base, "out"), pw, null, null);
+        const got = try std.testing.allocator.alloc(u8, size);
+        defer std.testing.allocator.free(got);
+        try std.testing.expectEqualSlices(u8, squash, try tmp.dir.readFile(io, "out/d/squash", got));
+        try std.testing.expectEqualSlices(u8, noise, try tmp.dir.readFile(io, "out/d/noise", got));
+        try tmp.dir.deleteTree(io, "out");
+    }
+}
