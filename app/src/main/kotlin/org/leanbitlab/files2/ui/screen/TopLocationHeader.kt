@@ -72,7 +72,6 @@ fun TopLocationHeader(
                 }
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
     }
 }
 
@@ -134,7 +133,7 @@ private fun TabStrip(
 }
 
 private fun tabPalette(path: String, isDark: Boolean): CategoryPalette = when {
-    path == "home:" -> FileCategoryColors.uiAccentPalette(isDark)
+    path == "home:" -> FileCategoryColors.paletteFor(FileCategory.CODE, isDark)
     path == "trash:" || path.startsWith("trash:/") -> FileCategoryColors.paletteFor(FileCategory.VIDEO, isDark)
     path.startsWith("zip:") || path.startsWith("archive:") -> FileCategoryColors.paletteFor(FileCategory.ARCHIVES, isDark)
     path.startsWith("home:cat/") -> {

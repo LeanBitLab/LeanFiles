@@ -216,7 +216,7 @@ private fun StorageSummaryCard(
                 .clip(PaperInkShapes.pill)
                 .background(colors.surfaceRaised),
         ) {
-            val barFill = FileCategoryColors.uiAccentPalette(colors.isDark).border
+            val barFill = FileCategoryColors.paletteFor(FileCategory.CODE, colors.isDark).border
             Box(
                 modifier = Modifier
                     .fillMaxWidth(usedFraction)

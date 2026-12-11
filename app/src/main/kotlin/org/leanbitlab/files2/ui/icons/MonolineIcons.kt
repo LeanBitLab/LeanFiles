@@ -276,16 +276,29 @@ fun PlayIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
 fun RetryIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
     Canvas(modifier = modifier.size(size)) {
         val sw = strokeWidthPx()
+        // A clockwise arc with a 60 degree gap; the arrowhead sits on the arc end and follows its tangent.
         val arc = Path().apply {
             arcTo(
                 androidx.compose.ui.geometry.Rect(sx(4f), sy(4f), sx(20f), sy(20f)),
-                startAngleDegrees = 45f,
-                sweepAngleDegrees = 270f,
+                startAngleDegrees = 20f,
+                sweepAngleDegrees = 300f,
                 forceMoveTo = false,
             )
         }
-        drawPath(arc, color = tint, style = Stroke(width = sw, cap = StrokeCap.Square))
-        drawLine(tint, Offset(sx(16f), sy(4f)), Offset(sx(20f), sy(8f)), strokeWidth = sw, cap = StrokeCap.Square)
-        drawLine(tint, Offset(sx(20f), sy(8f)), Offset(sx(16f), sy(12f)), strokeWidth = sw, cap = StrokeCap.Square)
+        drawPath(arc, color = tint, style = Stroke(width = sw, cap = StrokeCap.Round))
+        val end = Math.toRadians(320.0)
+        val ex = 12f + 8f * kotlin.math.cos(end).toFloat()
+        val ey = 12f + 8f * kotlin.math.sin(end).toFloat()
+        val back = end + Math.PI / 2 + Math.PI // direction from the tip back along the arc
+        for (turn in listOf(-0.7, 0.7)) {
+            val a = back + turn
+            drawLine(
+                tint,
+                Offset(sx(ex), sy(ey)),
+                Offset(sx(ex + 4.5f * kotlin.math.cos(a).toFloat()), sy(ey + 4.5f * kotlin.math.sin(a).toFloat())),
+                strokeWidth = sw,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 }

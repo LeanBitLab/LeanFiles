@@ -23,12 +23,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.leanbitlab.files2.data.model.CategoryTotal
 import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.data.model.ScanResult
@@ -115,9 +121,15 @@ private fun AnalyzerBottomDock(
     val colors = LocalPaperInkColors.current
     val result = state.result
     val hasOwnHeader = state.tab == AnalyzerTab.STORAGE || state.tab == AnalyzerTab.MAP
+    // The skipped count is a brief notice: it goes away 2 seconds after each scan result.
+    var showSkipped by remember(result) { mutableStateOf(true) }
+    LaunchedEffect(result) {
+        delay(2000)
+        showSkipped = false
+    }
     val meta = listOfNotNull(
         "${state.filesSeen} FILES · ${TransferFormatters.formatBytes(state.bytesSeen)}".takeUnless { hasOwnHeader },
-        "SKIPPED ${result?.skipped}".takeIf { (result?.skipped ?: 0) > 0 },
+        "SKIPPED ${result?.skipped}".takeIf { showSkipped && (result?.skipped ?: 0) > 0 },
         "SCANNING".takeIf { state.scanning },
     ).joinToString(" · ")
     Column(modifier = Modifier.fillMaxWidth()) {
