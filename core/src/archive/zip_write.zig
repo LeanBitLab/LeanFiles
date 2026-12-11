@@ -4,6 +4,7 @@ const platform = @import("../platform/probe.zig");
 const deflate = @import("deflate.zig");
 const progress = @import("../bridge/progress.zig");
 const enc_io = @import("zip_enc_io.zig");
+const sources = @import("sources.zig");
 
 pub fn createZip(
     items: []const []const u8,
@@ -26,6 +27,7 @@ pub fn createZipWithPassword(
     const use_enc = if (password) |pw| pw.len > 0 else false;
     const dest_fd = try platform.createTruncate(dest_path);
     defer platform.sys.close(dest_fd);
+    errdefer if (cancel_flag == null or !cancel_flag.?.load(.acquire)) platform.removeFile(dest_path);
 
     const gpa = std.heap.page_allocator;
     var entries: std.ArrayList(ZipCdEntry) = .empty;
@@ -33,30 +35,40 @@ pub fn createZipWithPassword(
 
     var current_offset: u32 = 0;
     var processed_count: u32 = 0;
-    var report = progress.Reporter.start(slab, sourceBytes(items));
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const list = try sources.collect(arena.allocator(), items, try platform.fstatFd(dest_fd));
+    // The classic ZIP records written here hold 16-bit counts and 32-bit sizes.
+    // 0xFFFF in the end record means ZIP64.
+    if (list.len >= std.math.maxInt(u16)) return error.ERR_UNSUPPORTED;
+    var report = progress.Reporter.start(slab, sources.totalBytes(list));
 
-    for (items) |item_path| {
+    for (list) |source| {
         if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
 
-        const base_name = std.fs.path.basename(item_path);
-        const src_fd = try platform.openRead(item_path);
-        defer platform.sys.close(src_fd);
-
-        const st = try platform.fstatFd(src_fd);
-        if (st.is_dir) return error.ERR_INVALID_ARG;
-        const uncomp_size: u32 = @intCast(st.size);
+        // A folder is an empty entry whose name ends in a slash.
+        const base_name = if (source.is_dir)
+            std.mem.concat(arena.allocator(), u8, &.{ source.name, "/" }) catch return error.ERR_NOSPC
+        else
+            source.name;
+        const uncomp_size = std.math.cast(u32, source.size) orelse return error.ERR_UNSUPPORTED;
+        const encrypt = use_enc and !source.is_dir;
 
         // Read file contents
         const content = std.heap.page_allocator.alloc(u8, uncomp_size) catch return error.ERR_NOSPC;
         defer std.heap.page_allocator.free(content);
-        const got = platform.sys.readAll(src_fd, content) catch return error.ERR_IO;
-        if (got != content.len) return error.ERR_IO;
+        if (!source.is_dir) {
+            const src_fd = try platform.openRead(source.path);
+            defer platform.sys.close(src_fd);
+            const got = platform.sys.readAll(src_fd, content) catch return error.ERR_IO;
+            if (got != content.len) return error.ERR_IO;
+        }
 
         var crc = std.hash.Crc32.init();
         crc.update(content);
         const crc_val = crc.final();
 
-        const method: u16 = if (level == 0) 0 else 8; // 0=store, 8=deflate
+        const method: u16 = if (level == 0 or source.is_dir) 0 else 8; // 0=store, 8=deflate
         var comp_buf: std.Io.Writer.Allocating = .init(gpa);
         defer comp_buf.deinit();
 
@@ -76,17 +88,17 @@ pub fn createZipWithPassword(
         var enc_owned: ?[]u8 = null;
         defer if (enc_owned) |eb| gpa.free(eb);
         var extra_buf: [11]u8 = undefined;
-        const extra: []const u8 = if (use_enc) blk: {
+        const extra: []const u8 = if (encrypt) blk: {
             enc_owned = try enc_io.encryptWinZipAe2(gpa, password.?, actual_payload);
             extra_buf = enc_io.buildAe2Extra(actual_method);
             break :blk &extra_buf;
         } else &.{};
         const write_payload = enc_owned orelse actual_payload;
         const final_comp_size: u32 = @intCast(write_payload.len);
-        const write_method: u16 = if (use_enc) 99 else actual_method;
-        const write_flags: u16 = if (use_enc) 1 else 0;
-        const write_ver: u16 = if (use_enc) 51 else 20;
-        const write_crc: u32 = if (use_enc) 0 else crc_val;
+        const write_method: u16 = if (encrypt) 99 else actual_method;
+        const write_flags: u16 = if (encrypt) 1 else 0;
+        const write_ver: u16 = if (encrypt) 51 else 20;
+        const write_crc: u32 = if (encrypt) 0 else crc_val;
 
         // Write Local File Header (30 bytes)
         var lfh: [30]u8 = undefined;
@@ -115,7 +127,7 @@ pub fn createZipWithPassword(
         }
 
         const entry = ZipCdEntry{
-            .name = std.heap.page_allocator.dupe(u8, base_name) catch return error.ERR_NOSPC,
+            .name = base_name,
             .offset = current_offset,
             .crc = write_crc,
             .comp_size = final_comp_size,
@@ -127,7 +139,8 @@ pub fn createZipWithPassword(
         };
         entries.append(gpa, entry) catch return error.ERR_NOSPC;
 
-        current_offset += 30 + @as(u32, @intCast(base_name.len)) + @as(u32, @intCast(extra.len)) + final_comp_size;
+        const written = 30 + base_name.len + extra.len + @as(u64, final_comp_size);
+        current_offset = std.math.cast(u32, current_offset + written) orelse return error.ERR_UNSUPPORTED;
         processed_count += 1;
         report.fileDone();
     }
@@ -135,7 +148,6 @@ pub fn createZipWithPassword(
     // Write Central Directory
     const cd_start = current_offset;
     for (entries.items) |e| {
-        defer std.heap.page_allocator.free(e.name);
         var cd_extra_buf: [11]u8 = undefined;
         const cd_extra: []const u8 = if (e.flags != 0) blk: {
             cd_extra_buf = enc_io.buildAe2Extra(e.actual_method);
@@ -182,18 +194,6 @@ pub fn createZipWithPassword(
 
     report.finish();
     return current_offset + 22;
-}
-
-/// Total size of the regular files that will be added.
-pub fn sourceBytes(items: []const []const u8) u64 {
-    var total: u64 = 0;
-    for (items) |path| {
-        const fd = platform.openRead(path) catch continue;
-        defer platform.sys.close(fd);
-        const st = platform.fstatFd(fd) catch continue;
-        if (!st.is_dir and st.size > 0) total +|= @intCast(st.size);
-    }
-    return total;
 }
 
 const ZipCdEntry = struct {

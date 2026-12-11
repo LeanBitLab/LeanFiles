@@ -5,6 +5,7 @@ const proto = @import("../generated/proto.zig");
 const platform = @import("../platform/probe.zig");
 const posix = @import("../vfs/posix.zig");
 const vfs_ops = @import("../vfs/ops.zig");
+const archive = @import("../archive/engine.zig");
 const search = @import("../index/search.zig");
 const host = @import("host.zig"); const html_op = @import("html_op.zig");
 
@@ -91,6 +92,7 @@ pub const BridgeState = struct {
             @intFromEnum(proto.OpCode.list_dir) => return self.handleListDir(slot, req_id, payload),
             @intFromEnum(proto.OpCode.sort_dir) => return self.handleSortDir(slot, req_id, payload),
             @intFromEnum(proto.OpCode.search) => return self.handleSearch(slot, req_id, payload),
+            @intFromEnum(proto.OpCode.archive_list) => return self.handleArchiveList(slot, req_id, payload),
             @intFromEnum(proto.OpCode.parse_html) => return html_op.handle(self, slot, req_id, payload),
             @intFromEnum(proto.OpCode.cancel) => {
                 const found = payload.len >= 8 and self.gate.request(std.mem.readInt(u64, payload[0..8], .little), &self.cancel_flags);
@@ -103,7 +105,7 @@ pub const BridgeState = struct {
                 std.mem.writeInt(u64, self.resp_region[s_off + 16 ..][0..8], platform.probeCapabilities(), .little);
                 return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.OK), @intCast(s_off), 24);
             },
-            @intFromEnum(proto.OpCode.mkdir), @intFromEnum(proto.OpCode.rename), @intFromEnum(proto.OpCode.delete_entry), @intFromEnum(proto.OpCode.trash_entry), @intFromEnum(proto.OpCode.transfer), @intFromEnum(proto.OpCode.stat), @intFromEnum(proto.OpCode.hash), @intFromEnum(proto.OpCode.dir_size), @intFromEnum(proto.OpCode.archive_list), @intFromEnum(proto.OpCode.archive_extract), @intFromEnum(proto.OpCode.archive_extract_entry), @intFromEnum(proto.OpCode.archive_create), @intFromEnum(proto.OpCode.decrypt_pdf) => {
+            @intFromEnum(proto.OpCode.mkdir), @intFromEnum(proto.OpCode.rename), @intFromEnum(proto.OpCode.delete_entry), @intFromEnum(proto.OpCode.trash_entry), @intFromEnum(proto.OpCode.transfer), @intFromEnum(proto.OpCode.stat), @intFromEnum(proto.OpCode.hash), @intFromEnum(proto.OpCode.dir_size), @intFromEnum(proto.OpCode.archive_extract), @intFromEnum(proto.OpCode.archive_extract_entry), @intFromEnum(proto.OpCode.archive_create), @intFromEnum(proto.OpCode.decrypt_pdf) => {
                 const slab_off = HEADER_RESERVE_BYTES + @as(usize, slot) * SMALL_SLOT_BYTES;
                 const res = vfs_ops.dispatchOp(op_raw, payload, self.resp_region[slab_off .. slab_off + SMALL_SLOT_BYTES], &self.cancel_flags[slot], req_id);
                 return self.finishOp(slot, req_id, res.status, @intCast(slab_off), res.len);
@@ -218,6 +220,18 @@ pub const BridgeState = struct {
             self.freeSnapGap(slot);
             return self.finishOp(slot, req_id, @intFromEnum(platform.toErrorCode(e)), 0, 0);
         };
+        self.commitSnapGap(slot, gap.start, wr);
+        return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.OK), gap.start, wr);
+    }
+
+    fn handleArchiveList(self: *BridgeState, slot: u6, req_id: u64, payload: []const u8) i64 {
+        const gap = self.reserveSnapGap(slot);
+        if (gap.end <= gap.start) return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.ERR_NOSPC), 0, 0);
+        const len = archive.dispatchArchiveList(payload, self.resp_region[gap.start..gap.end]) catch |e| {
+            self.freeSnapGap(slot);
+            return self.finishOp(slot, req_id, @intFromEnum(platform.toErrorCode(e)), 0, 0);
+        };
+        const wr: u32 = @intCast(len);
         self.commitSnapGap(slot, gap.start, wr);
         return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.OK), gap.start, wr);
     }

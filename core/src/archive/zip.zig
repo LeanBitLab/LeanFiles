@@ -19,7 +19,6 @@ pub fn listZip(fd: platform.sys.fd_t, out_buf: []u8) platform.CoreError!usize {
     var off: usize = 24;
 
     while (iter.next() catch return error.ERR_INVALID_ARG) |entry| {
-        if (count >= 1000) break; // Small-archive ceiling per Amendment A4
         if (entry.filename_len > name_buf.len) continue;
 
         const name = name_buf[0..entry.filename_len];
@@ -111,7 +110,7 @@ pub fn extractZipWithPassword(
             const out_fd = try platform.createBeneath(dest_root.len, full_path);
             defer platform.sys.close(out_fd);
             _ = writeZipEntryToFd(&file, entry, out_fd, password, cancel_flag, &report) catch |e| {
-                unlinkQuiet(full_path);
+                platform.removeFile(full_path);
                 return e;
             };
             extracted_count += 1;
@@ -166,17 +165,11 @@ pub fn extractZipEntryWithPassword(
         const out_fd = try platform.createTruncate(dest_file);
         defer platform.sys.close(out_fd);
         return writeZipEntryToFd(&file, entry, out_fd, password, cancel_flag, null) catch |e| {
-            unlinkQuiet(dest_file);
+            platform.removeFile(dest_file);
             return e;
         };
     }
     return error.ERR_NOENT;
-}
-
-fn unlinkQuiet(path: []const u8) void {
-    var p = platform.resolveParentOat(path) catch return;
-    defer p.parent.close(platform.io);
-    platform.unlinkAtRaw(p.parent.handle, p.basename, false) catch {};
 }
 
 fn writeZipEntryToFd(

@@ -26,6 +26,11 @@ pub noinline fn createTruncate(path_bytes: []const u8) CoreError!std.posix.fd_t 
     return sys.openZ(z, .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true, .NOFOLLOW = true, .CLOEXEC = true }, 0o666) catch |e| return platform.mapOpenError(e);
 }
 
+/// Best effort removal of a half-written output file.
+pub noinline fn removeFile(path: []const u8) void {
+    platform.unlinkAtRaw(std.posix.AT.FDCWD, path, false) catch {};
+}
+
 /// Create `path` and any missing parents. Failures (typically: already
 /// exists) are ignored; the following file open reports real problems.
 pub noinline fn ensureDir(path: []const u8) void {

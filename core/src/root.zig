@@ -18,6 +18,7 @@ pub const cancel_test = if (builtin.is_test) @import("vfs/cancel_test.zig") else
 pub const progress_test = if (builtin.is_test) @import("archive/progress_test.zig") else struct {};
 pub const transfer_test = if (builtin.is_test) @import("vfs/transfer_test.zig") else struct {};
 pub const pdf_parser_test = if (builtin.is_test) @import("algo/pdf_parser_test.zig") else struct {};
+pub const sources_test = if (builtin.is_test) @import("archive/sources_test.zig") else struct {};
 pub const tracker = @import("vfs/tracker.zig");
 pub const stat_mod = @import("vfs/stat.zig");
 pub const archive_sec = @import("archive/security.zig");
@@ -35,7 +36,7 @@ comptime {
 }
 
 test {
-    _ = algo; _ = platform; _ = vfs; _ = posix_test; _ = vfs_ops; _ = engine; _ = progress; _ = cancel_test; _ = progress_test; _ = transfer_test; _ = pdf_parser_test;
+    _ = algo; _ = platform; _ = vfs; _ = posix_test; _ = vfs_ops; _ = engine; _ = progress; _ = cancel_test; _ = progress_test; _ = transfer_test; _ = pdf_parser_test; _ = sources_test;
     _ = trigram; _ = search; _ = trash; _ = trash_test; _ = tracker; _ = stat_mod; _ = archive_sec; _ = archive_engine;
     _ = saf; _ = saf_test; _ = host;
     _ = @import("algo/civil.zig"); _ = @import("algo/myers.zig");

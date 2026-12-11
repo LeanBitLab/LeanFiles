@@ -4,7 +4,7 @@ const security = @import("security.zig");
 const deflate = @import("deflate.zig");
 const progress = @import("../bridge/progress.zig");
 const CountingReader = @import("counting_reader.zig").CountingReader;
-const sourceBytes = @import("zip_write.zig").sourceBytes;
+const sources = @import("sources.zig");
 const ensureDir = platform.ensureDir;
 
 pub const TAR_MAGIC: u32 = 0x4152434C; // "ARCL"
@@ -53,8 +53,6 @@ fn listTarGeneric(reader: *std.Io.Reader, format_id: u32, out_buf: []u8) platfor
     var off: usize = 24;
 
     while (iter.next() catch return error.ERR_INVALID_ARG) |entry| {
-        if (count >= 1000) break; // Small archive ceiling per Amendment A4
-
         var flags: u32 = 0;
         if (entry.kind == .directory) flags |= 1;
         if (entry.kind == .sym_link) flags |= 2;
@@ -236,6 +234,7 @@ pub fn createTar(
 ) platform.CoreError!u64 {
     const dest_fd = try platform.createTruncate(dest_path);
     defer platform.sys.close(dest_fd);
+    errdefer if (cancel_flag == null or !cancel_flag.?.load(.acquire)) platform.removeFile(dest_path);
     const dest: std.Io.File = .{ .handle = dest_fd, .flags = .{ .nonblocking = false } };
     var out_buf: [4096]u8 = undefined;
     var out = dest.writerStreaming(platform.io, &out_buf);
@@ -244,10 +243,10 @@ pub fn createTar(
         const flate = std.compress.flate;
         var window: [flate.max_window_len]u8 = undefined;
         var gz = flate.Compress.init(&out.interface, &window, .gzip, deflate.options(level)) catch return error.ERR_IO;
-        _ = try createTarGeneric(items, &gz.writer, cancel_flag, slab);
+        _ = try createTarGeneric(items, try platform.fstatFd(dest_fd), &gz.writer, cancel_flag, slab);
         gz.finish() catch return error.ERR_IO;
     } else {
-        _ = try createTarGeneric(items, &out.interface, cancel_flag, slab);
+        _ = try createTarGeneric(items, try platform.fstatFd(dest_fd), &out.interface, cancel_flag, slab);
     }
     out.interface.flush() catch return error.ERR_IO;
 
@@ -257,26 +256,33 @@ pub fn createTar(
 
 fn createTarGeneric(
     items: []const []const u8,
+    dest: platform.PosixStat,
     writer: *std.Io.Writer,
     cancel_flag: ?*const std.atomic.Value(bool),
     slab: ?[]u8,
 ) platform.CoreError!u64 {
     var tar_w: std.tar.Writer = .{ .underlying_writer = writer };
     var processed: u32 = 0;
-    var report = progress.Reporter.start(slab, sourceBytes(items));
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    const list = try sources.collect(arena.allocator(), items, dest);
+    var report = progress.Reporter.start(slab, sources.totalBytes(list));
 
-    for (items) |item_path| {
+    for (list) |source| {
         if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
 
-        const base_name = std.fs.path.basename(item_path);
-        const src_fd = try platform.openRead(item_path);
+        if (source.is_dir) {
+            tar_w.writeDir(source.name, .{}) catch return error.ERR_IO;
+            continue;
+        }
+        const src_fd = try platform.openRead(source.path);
         defer platform.sys.close(src_fd);
 
         var read_buf: [4096]u8 = undefined;
         var src = try platform.fileReader(src_fd, &read_buf);
         const size = src.size orelse return error.ERR_IO;
         var counted = CountingReader.init(&src.interface, &report);
-        tar_w.writeFileStream(base_name, size, &counted.reader, .{}) catch return error.ERR_IO;
+        tar_w.writeFileStream(source.name, size, &counted.reader, .{}) catch return error.ERR_IO;
 
         processed += 1;
         report.fileDone();

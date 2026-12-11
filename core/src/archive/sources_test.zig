@@ -1,0 +1,76 @@
+const std = @import("std");
+const zip = @import("zip.zig");
+const tar = @import("tar.zig");
+
+const io = std.testing.io;
+
+fn pathIn(buf: []u8, base: []const u8, name: []const u8) ![]const u8 {
+    return std.fmt.bufPrint(buf, "{s}/{s}", .{ base, name });
+}
+
+test "AC-AMORE-01 zip and tar keep folders and their contents" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var base_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const base = base_buf[0..try tmp.dir.realPathFile(io, ".", &base_buf)];
+    var a: [std.fs.max_path_bytes]u8 = undefined;
+    var b: [std.fs.max_path_bytes]u8 = undefined;
+    var c: [std.fs.max_path_bytes]u8 = undefined;
+    try tmp.dir.createDirPath(io, "folder/sub");
+    try tmp.dir.createDirPath(io, "folder/empty");
+    try tmp.dir.writeFile(io, .{ .sub_path = "folder/sub/file", .data = "payload" });
+    const items = [_][]const u8{try pathIn(&a, base, "folder")};
+    var content: [16]u8 = undefined;
+
+    _ = try zip.createZip(&items, try pathIn(&b, base, "out.zip"), 6, null, null);
+    const zip_file = try tmp.dir.openFile(io, "out.zip", .{});
+    defer zip_file.close(io);
+    _ = try zip.extractZip(zip_file.handle, try pathIn(&c, base, "from_zip"), null, null);
+    try std.testing.expectEqualStrings("payload", try tmp.dir.readFile(io, "from_zip/folder/sub/file", &content));
+    try tmp.dir.access(io, "from_zip/folder/empty", .{});
+
+    _ = try tar.createTar(&items, try pathIn(&b, base, "out.tar"), false, 0, null, null);
+    const tar_file = try tmp.dir.openFile(io, "out.tar", .{});
+    defer tar_file.close(io);
+    _ = try tar.extractTar(tar_file.handle, try pathIn(&c, base, "from_tar"), false, false, null, null);
+    try std.testing.expectEqualStrings("payload", try tmp.dir.readFile(io, "from_tar/folder/sub/file", &content));
+    try tmp.dir.access(io, "from_tar/folder/empty", .{});
+
+    // A folder holding the archive being written does not include it.
+    const inside = try pathIn(&b, base, "folder/self.zip");
+    try std.testing.expect(try zip.createZip(&items, inside, 0, null, null) < 4096);
+}
+
+test "AC-AMORE-02 a listing is not cut at 1000 entries" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var base_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const base = base_buf[0..try tmp.dir.realPathFile(io, ".", &base_buf)];
+    var a: [std.fs.max_path_bytes]u8 = undefined;
+    var b: [std.fs.max_path_bytes]u8 = undefined;
+    try tmp.dir.createDirPath(io, "many");
+    var name: [32]u8 = undefined;
+    for (0..1200) |i| try tmp.dir.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name, "many/{d}", .{i}), .data = "" });
+    const items = [_][]const u8{try pathIn(&a, base, "many")};
+    _ = try zip.createZip(&items, try pathIn(&b, base, "many.zip"), 0, null, null);
+    const file = try tmp.dir.openFile(io, "many.zip", .{});
+    defer file.close(io);
+    const out = try std.testing.allocator.alloc(u8, 256 * 1024);
+    defer std.testing.allocator.free(out);
+    _ = try zip.listZip(file.handle, out);
+    try std.testing.expectEqual(@as(u32, 1201), std.mem.readInt(u32, out[8..12], .little));
+}
+
+test "AC-AMORE-03 a failed create leaves no half-written archive" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var base_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const base = base_buf[0..try tmp.dir.realPathFile(io, ".", &base_buf)];
+    var a: [std.fs.max_path_bytes]u8 = undefined;
+    var b: [std.fs.max_path_bytes]u8 = undefined;
+    const items = [_][]const u8{try pathIn(&a, base, "missing")};
+    try std.testing.expectError(error.ERR_NOENT, zip.createZip(&items, try pathIn(&b, base, "out.zip"), 0, null, null));
+    try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, "out.zip", .{}));
+    try std.testing.expectError(error.ERR_NOENT, tar.createTar(&items, try pathIn(&b, base, "out.tar"), false, 0, null, null));
+    try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, "out.tar", .{}));
+}

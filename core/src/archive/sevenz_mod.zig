@@ -44,7 +44,6 @@ pub fn list7z(alloc: std.mem.Allocator, fd: i32, password: ?[]const u8, out_buf:
     var total_uncomp: u64 = 0;
     var off: usize = 24;
     for (parsed.files) |f| {
-        if (count >= 1000) break;
         const flags: u32 = @as(u32, @intFromBool(f.is_dir)) | (@as(u32, @intFromBool(f.encrypted)) << 2);
         if (off + 30 + f.name.len > out_buf.len or f.name.len > std.math.maxInt(u16)) break;
         total_uncomp +|= f.size;

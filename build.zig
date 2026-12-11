@@ -80,6 +80,11 @@ pub fn build(b: *std.Build) void {
             }),
         });
         lib.root_module.addImport("ndk_c", jniModule(b, target, optimize, inc_dir, arch_inc_dir));
+        lib.link_function_sections = true;
+        lib.link_data_sections = true;
+        lib.link_gc_sections = true;
+        // APK size: 32-bit ARM ships without unwind tables, so its native crash traces are shorter.
+        if (target.result.cpu.arch == .arm) lib.root_module.unwind_tables = .none;
         lib.root_module.addImport("sevenz", sevenzModule(b, target, optimize));
 
         // Mandatory 16 KB ELF alignment and reproducible build ID removal (UQ-003).

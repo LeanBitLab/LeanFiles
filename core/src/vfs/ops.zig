@@ -140,16 +140,15 @@ pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const 
             const len = res catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
             return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = @intCast(len) };
         },
-        @intFromEnum(proto.OpCode.archive_list), @intFromEnum(proto.OpCode.archive_extract), @intFromEnum(proto.OpCode.archive_extract_entry), @intFromEnum(proto.OpCode.archive_create) => {
+        @intFromEnum(proto.OpCode.archive_extract), @intFromEnum(proto.OpCode.archive_extract_entry), @intFromEnum(proto.OpCode.archive_create) => {
             const res = switch (op) {
-                @intFromEnum(proto.OpCode.archive_list) => archive.dispatchArchiveList(payload, slab),
                 @intFromEnum(proto.OpCode.archive_extract) => archive.dispatchArchiveExtract(payload, cancel_flag, slab),
                 @intFromEnum(proto.OpCode.archive_extract_entry) => archive.dispatchArchiveExtractEntry(payload, cancel_flag),
                 else => archive.dispatchArchiveCreate(payload, cancel_flag, slab),
             };
             const val = res catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
-            if (op != @intFromEnum(proto.OpCode.archive_list) and slab.len >= 8) std.mem.writeInt(u64, slab[0..8], val, .little);
-            return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = if (op == @intFromEnum(proto.OpCode.archive_list)) @intCast(val) else 8 };
+            if (slab.len >= 8) std.mem.writeInt(u64, slab[0..8], val, .little);
+            return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = 8 };
         },
         @intFromEnum(proto.OpCode.decrypt_pdf) => {
             const bytes = pdf_decrypt.dispatchDecryptPdf(payload) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
