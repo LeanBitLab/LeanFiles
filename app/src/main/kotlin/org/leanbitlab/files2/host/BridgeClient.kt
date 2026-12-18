@@ -207,10 +207,11 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
 
     suspend fun submit(opCode: Int, flags: Int, ticket: NativeCancel.Ticket? = null, writePayload: (ByteBuffer) -> Unit): BridgeReply =
         suspendCoroutine { cont ->
-            submitExec.execute {
+            // A queued UI callback can still submit after close() shut the executor down: answer as cancelled.
+            val accepted = submitExec.tryExecute {
                 if (closed.get()) {
                     cont.resume(BridgeReply(Errors.ERR_CANCELLED, ByteArray(0), 0L))
-                    return@execute
+                    return@tryExecute
                 }
                 reqArena.clear()
                 reqArena.putInt(0, opCode)
@@ -221,19 +222,19 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
                 val totalLen = reqArena.position()
 
                 val reqId = cancels.submit(ticket) { NativeBridge.nativeSubmit(totalLen) }
-                if (reqId <= 0L) { cont.resume(BridgeReply(reqId.toInt(), ByteArray(0), 0L)); return@execute }
+                if (reqId <= 0L) { cont.resume(BridgeReply(reqId.toInt(), ByteArray(0), 0L)); return@tryExecute }
                 if (opCode == OpCode.TRANSFER || opCode == OpCode.ARCHIVE_EXTRACT || opCode == OpCode.ARCHIVE_CREATE) activeOpReqId = reqId
                 val early = synchronized(handoffLock) { earlyReplies.remove(reqId) ?: run { pending[reqId] = cont; null } }
                 early?.let { cont.resume(it) }
             }
+            if (!accepted) cont.resume(BridgeReply(Errors.ERR_CANCELLED, ByteArray(0), 0L))
         }
 
     override fun onHostCall(callId: Long, kind: Int, offset: Int, len: Int): Int {
         if (kind != SafHost.KIND_SAF_LIST || contentResolver == null) {
-            hostExec.execute { bridge.nativeHostComplete(callId, Errors.ERR_UNSUPPORTED, 0) }
-            return Errors.OK
+            return if (hostExec.tryExecute { bridge.nativeHostComplete(callId, Errors.ERR_UNSUPPORTED, 0) }) Errors.OK else Errors.ERR_CANCELLED
         }
-        hostExec.execute {
+        val accepted = hostExec.tryExecute {
             try {
                 val uriLen = respRegion.getInt(offset); val outOff = respRegion.getInt(offset + 4); val maxLen = respRegion.getInt(offset + 8)
                 val uriBytes = ByteArray(uriLen)
@@ -251,7 +252,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
                 bridge.nativeHostComplete(callId, Errors.ERR_IO, 0)
             }
         }
-        return Errors.OK
+        return if (accepted) Errors.OK else Errors.ERR_CANCELLED
     }
 
     private fun drainLoop() {

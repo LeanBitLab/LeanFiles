@@ -25,7 +25,6 @@ import kotlinx.coroutines.launch
 import org.leanbitlab.files2.generated.Capabilities
 import org.leanbitlab.files2.generated.StorageMode
 import org.leanbitlab.files2.host.AppShortcuts
-import org.leanbitlab.files2.host.BridgeClient
 import org.leanbitlab.files2.host.ExternalUriResolver
 import org.leanbitlab.files2.host.ExternalViewKind
 import org.leanbitlab.files2.ui.screen.DirectoryScreen
@@ -34,22 +33,13 @@ import org.leanbitlab.files2.ui.theme.PaperInkTheme
 import java.io.File
 
 class MainActivity : ComponentActivity() {
-    private val bridgeClient by lazy { BridgeClient(applicationContext.contentResolver) }
-    private val dbHelper by lazy { org.leanbitlab.files2.data.db.LeanDatabaseHelper(applicationContext) }
-    private val metadataRepo by lazy { org.leanbitlab.files2.data.repo.MetadataRepository(dbHelper) }
-    private val archiveRepo by lazy { org.leanbitlab.files2.data.repo.ArchiveRepository(bridgeClient, applicationContext, applicationContext.contentResolver) }
-    private val shareImporter by lazy { org.leanbitlab.files2.data.repo.ShareImporter(applicationContext.contentResolver, packageName) }
-    private val screenModel by lazy {
-        DirScreenModel(
-            bridge = bridgeClient,
-            appFilesDir = filesDir,
-            externalRootDir = Environment.getExternalStorageDirectory(),
-            metaRepo = metadataRepo,
-            volumeProvider = { org.leanbitlab.files2.ui.state.VolumeDetector.detectVolumes(applicationContext) },
-            archiveRepo = archiveRepo,
-            context = applicationContext,
-        )
+    private val bridgeClient by lazy { org.leanbitlab.files2.host.BridgeHolder.get(applicationContext) }
+    private val holder by lazy {
+        androidx.lifecycle.ViewModelProvider(this, org.leanbitlab.files2.ui.state.ScreenHolder.Factory)[org.leanbitlab.files2.ui.state.ScreenHolder::class.java]
     }
+    private val metadataRepo get() = holder.metadataRepo
+    private val screenModel get() = holder.model
+    private val shareImporter by lazy { org.leanbitlab.files2.data.repo.ShareImporter(applicationContext.contentResolver, packageName) }
 
     private val legacyPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -79,7 +69,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        screenModel.refreshAccessAndLoad(hasStorageAccess())
+        if (!holder.started) {
+            holder.started = true
+            screenModel.refreshAccessAndLoad(hasStorageAccess())
+        }
         AppShortcuts.publish(this, Environment.getExternalStorageDirectory().path)
         lifecycleScope.launch {
             val echoReply = bridgeClient.echo(byteArrayOf(1, 2, 3, 4))
@@ -254,13 +247,6 @@ class MainActivity : ComponentActivity() {
         if ((!st.isHome && st.snapshot == null) || st.hasAllFilesAccess != hasStorageAccess()) {
             screenModel.refreshAccessAndLoad(hasStorageAccess())
         }
-    }
-
-    override fun onDestroy() {
-        screenModel.close()
-        bridgeClient.close()
-        dbHelper.close()
-        super.onDestroy()
     }
 
     private fun hasStorageAccess(): Boolean =
