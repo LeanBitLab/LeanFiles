@@ -47,6 +47,13 @@ private val SORT_FIELDS = listOf(
     SortSpec.FIELD_NAME to "NAME", SortSpec.FIELD_SIZE to "SIZE",
     SortSpec.FIELD_MTIME to "DATE", SortSpec.FIELD_EXT to "TYPE",
 )
+/** Row count of the view-mode glyph: 3 list, 4 compact, 5 dense. */
+internal fun ViewMode.glyphLines(): Int = when (this) {
+    ViewMode.GRID, ViewMode.LIST -> 3
+    ViewMode.COMPACT -> 4
+    ViewMode.DENSE -> 5
+}
+
 private val MenuShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
 
 @Composable
@@ -70,11 +77,7 @@ internal fun ViewModeMenu(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
         VIEW_MODES.forEach { (mode, name) ->
-            val lines = when (mode) {
-                ViewMode.GRID, ViewMode.LIST -> 3
-                ViewMode.COMPACT -> 4
-                else -> 5
-            }
+            val lines = mode.glyphLines()
             MenuRow(
                 label = name,
                 checked = mode == current,

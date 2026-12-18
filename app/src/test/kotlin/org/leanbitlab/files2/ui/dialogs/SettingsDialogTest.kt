@@ -65,23 +65,28 @@ class SettingsDialogTest {
         }
 
         composeTestRule.onNodeWithText("SETTINGS").assertExists()
+        val headerVersion = appVersionName(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        composeTestRule.onNodeWithText("LeanFiles · v$headerVersion").assertExists()
         // The home of settings is a list: each section is a row with its current value underneath.
-        composeTestRule.onNodeWithText("SYSTEM DEFAULT").assertExists()
+        composeTestRule.onNodeWithText("SYSTEM").assertExists()
         composeTestRule.onNodeWithText("THEME").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("Follow Android system dark mode").assertDoesNotExist()
         composeTestRule.onNodeWithText("Monochrome ink on deep black").assertDoesNotExist()
         composeTestRule.onNodeWithText("Monochrome ink on clean white").assertDoesNotExist()
-        composeTestRule.onNodeWithText("DARK MODE").performClick()
+        // Icon chips: only the selected one shows its caption; every chip keeps its label for accessibility.
+        composeTestRule.onNodeWithText("SYSTEM").assertExists()
+        composeTestRule.onNodeWithText("DARK").assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("DARK").performClick()
         assertEquals(ThemeChoice.DARK, chosenTheme)
 
         // Open GENERAL
         composeTestRule.onNodeWithContentDescription("Back to settings").performClick()
         composeTestRule.onNodeWithText("GENERAL").performSemanticsAction(SemanticsActions.OnClick)
-        composeTestRule.onNodeWithText("GRID").performSemanticsAction(SemanticsActions.OnClick)
-        composeTestRule.onNodeWithText("SIZE").performSemanticsAction(SemanticsActions.OnClick)
-        composeTestRule.onNodeWithText("Show hidden files").performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.onNodeWithContentDescription("GRID").performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.onNodeWithContentDescription("SIZE").performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.onNodeWithText("Hidden files").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("Folders first").performSemanticsAction(SemanticsActions.OnClick)
-        composeTestRule.onNodeWithText("Clear thumbnail cache").performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.onNodeWithText("Thumbnail cache").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.waitForIdle()
         assertEquals(ViewMode.GRID, chosenView)
         assertEquals(SortSpec.FIELD_SIZE, chosenSort)

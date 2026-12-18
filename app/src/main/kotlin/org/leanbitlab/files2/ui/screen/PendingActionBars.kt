@@ -67,6 +67,6 @@ fun ExtractActionBar(canExtractHere: Boolean, onExtract: () -> Unit, onCancel: (
             style = PaperInkType.label.copy(color = colors.ink),
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
-        if (canExtractHere) PillButton(label = "EXTRACT HERE", filled = true, icon = { ArchiveIcon(tint = it) }, onClick = onExtract)
+        if (canExtractHere) IconAction(label = "EXTRACT HERE", filled = true, onClick = onExtract) { ArchiveIcon(tint = it) }
     }
 }

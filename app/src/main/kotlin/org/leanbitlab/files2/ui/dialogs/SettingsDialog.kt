@@ -51,9 +51,9 @@ fun SettingsDialog(
     BackHandler { if (section != null) section = null else onDismiss() }
     val summaries = mapOf(
         SettingsTab.THEME to when (themeChoice) {
-            ThemeChoice.SYSTEM -> "SYSTEM DEFAULT"
-            ThemeChoice.DARK -> "DARK MODE"
-            ThemeChoice.LIGHT -> "LIGHT MODE"
+            ThemeChoice.SYSTEM -> "SYSTEM"
+            ThemeChoice.DARK -> "DARK"
+            ThemeChoice.LIGHT -> "LIGHT"
         },
         SettingsTab.GENERAL to generalSettings.viewMode.name,
         SettingsTab.ABOUT to "Version ${appVersionName(LocalContext.current)}",
@@ -79,7 +79,7 @@ fun SettingsDialog(
                 Column(Modifier.padding(start = 8.dp, top = 28.dp, bottom = 22.dp)) {
                     BasicText(section?.label ?: "SETTINGS", style = PaperInkType.display.copy(color = colors.ink))
                     if (section == null) {
-                        BasicText("LeanFiles · v1.0.0", style = PaperInkType.meta.copy(color = colors.inkMuted))
+                        BasicText("LeanFiles · v${appVersionName(LocalContext.current)}", style = PaperInkType.meta.copy(color = colors.inkMuted))
                     }
                 }
                 when (section) {

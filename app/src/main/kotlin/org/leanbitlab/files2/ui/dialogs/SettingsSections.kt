@@ -1,5 +1,17 @@
 package org.leanbitlab.files2.ui.dialogs
 
+import androidx.compose.ui.graphics.Color
+import org.leanbitlab.files2.ui.icons.DeleteIcon
+import org.leanbitlab.files2.ui.screen.glyphLines
+import org.leanbitlab.files2.ui.icons.EyeIcon
+import org.leanbitlab.files2.ui.icons.FileSheetIcon
+import org.leanbitlab.files2.ui.icons.FolderIcon
+import org.leanbitlab.files2.ui.icons.MoonIcon
+import org.leanbitlab.files2.ui.icons.SortIcon
+import org.leanbitlab.files2.ui.icons.StorageIcon
+import org.leanbitlab.files2.ui.icons.SunIcon
+import org.leanbitlab.files2.ui.icons.SystemThemeIcon
+import org.leanbitlab.files2.ui.icons.ViewModeIcon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,35 +53,15 @@ data class GeneralSettingsState(
 
 @Composable
 internal fun ThemeSettingsContent(current: ThemeChoice, onSelect: (ThemeChoice) -> Unit) {
-    val colors = LocalPaperInkColors.current
-    val selPal = FileCategoryColors.uiAccentPalette(colors.isDark)
-    val selBg = lerp(selPal.bg, selPal.border, if (colors.isDark) 0.36f else 0.20f)
-    val options = listOf(
-        ThemeChoice.SYSTEM to "SYSTEM DEFAULT",
-        ThemeChoice.DARK to "DARK MODE",
-        ThemeChoice.LIGHT to "LIGHT MODE",
+    IconChipGroup(
+        items = listOf(
+            IconChip(ThemeChoice.SYSTEM, "SYSTEM") { SystemThemeIcon(tint = it) },
+            IconChip(ThemeChoice.DARK, "DARK") { MoonIcon(tint = it) },
+            IconChip(ThemeChoice.LIGHT, "LIGHT") { SunIcon(tint = it) },
+        ),
+        selected = current,
+        onSelect = onSelect,
     )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BasicText("APPEARANCE", style = PaperInkType.label.copy(color = colors.inkMuted))
-        options.forEach { (choice, label) ->
-            val isSelected = choice == current
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp)
-                    .clip(SettingsCardShape)
-                    .background(if (isSelected) selBg else colors.surface)
-                    .clickable(role = Role.RadioButton) { onSelect(choice) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(
-                    label,
-                    style = PaperInkType.bodyStrong.copy(color = if (isSelected) selPal.text else colors.ink),
-                )
-            }
-        }
-    }
 }
 
 @Composable
@@ -84,61 +76,37 @@ internal fun GeneralSettingsContent(
     val colors = LocalPaperInkColors.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         BasicText("VIEW MODE", style = PaperInkType.label.copy(color = colors.inkMuted))
-        CompactChipGroup(
-            items = ViewMode.entries.map { it to it.name },
+        IconChipGroup(
+            items = ViewMode.entries.map { mode ->
+                IconChip(mode, mode.name) { ViewModeIcon(tint = it, grid = mode == ViewMode.GRID, lines = mode.glyphLines()) }
+            },
             selected = state.viewMode,
             onSelect = onSelectViewMode,
         )
         BasicText("DEFAULT SORT", style = PaperInkType.label.copy(color = colors.inkMuted))
-        CompactChipGroup(
+        IconChipGroup(
             items = listOf(
-                SortSpec.FIELD_NAME to "NAME",
-                SortSpec.FIELD_SIZE to "SIZE",
-                SortSpec.FIELD_MTIME to "DATE",
-                SortSpec.FIELD_EXT to "TYPE",
+                IconChip(SortSpec.FIELD_NAME, "NAME") { SortIcon(tint = it) },
+                IconChip(SortSpec.FIELD_SIZE, "SIZE") { StorageIcon(tint = it) },
+                IconChip(SortSpec.FIELD_MTIME, "DATE") { ViewModeIcon(tint = it, grid = false, lines = 3) },
+                IconChip(SortSpec.FIELD_EXT, "TYPE") { FileSheetIcon(tint = it, extTag = "") },
             ),
             selected = state.sortField,
             onSelect = onSelectSortField,
         )
-        BasicText("BROWSING", style = PaperInkType.label.copy(color = colors.inkMuted))
         Column(
             modifier = Modifier.fillMaxWidth().clip(SettingsCardShape).background(colors.surface),
         ) {
-            CompactToggleRow("Show hidden files", state.showHidden, onToggleShowHidden)
+            CompactToggleRow("Hidden files", { EyeIcon(tint = it, visible = state.showHidden) }, state.showHidden, onToggleShowHidden)
             Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(colors.hairline))
-            CompactToggleRow("Folders first", state.dirsFirst, onToggleDirsFirst)
+            CompactToggleRow("Folders first", { FolderIcon(tint = it) }, state.dirsFirst, onToggleDirsFirst)
         }
-        BasicText("STORAGE & CACHE", style = PaperInkType.label.copy(color = colors.inkMuted))
-        CompactActionRow("Clear thumbnail cache", "CLEAR", onClearThumbnailCache)
+        CompactActionRow("Thumbnail cache", "CLEAR", icon = { DeleteIcon(tint = it) }, onClick = onClearThumbnailCache)
     }
 }
 
 @Composable
-private fun <T> CompactChipGroup(items: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
-    val colors = LocalPaperInkColors.current
-    val selPal = FileCategoryColors.uiAccentPalette(colors.isDark)
-    val selBg = lerp(selPal.bg, selPal.border, if (colors.isDark) 0.36f else 0.20f)
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        items.forEach { (value, label) ->
-            val active = value == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 36.dp)
-                    .clip(PaperInkShapes.chip)
-                    .background(if (active) selBg else colors.surface)
-                    .clickable(role = Role.Button) { onSelect(value) }
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BasicText(label, style = PaperInkType.label.copy(color = if (active) selPal.text else colors.ink), maxLines = 1)
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactToggleRow(label: String, checked: Boolean, onToggle: () -> Unit) {
+private fun CompactToggleRow(label: String, icon: @Composable (Color) -> Unit, checked: Boolean, onToggle: () -> Unit) {
     val colors = LocalPaperInkColors.current
     val selPal = FileCategoryColors.uiAccentPalette(colors.isDark)
     val onBg = lerp(selPal.bg, selPal.border, if (colors.isDark) 0.36f else 0.20f)
@@ -151,7 +119,10 @@ private fun CompactToggleRow(label: String, checked: Boolean, onToggle: () -> Un
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BasicText(label, style = PaperInkType.body.copy(color = colors.ink))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            icon(colors.ink)
+            BasicText(label, style = PaperInkType.body.copy(color = colors.ink))
+        }
         Box(
             modifier = Modifier
                 .clip(PaperInkShapes.chip)
@@ -167,7 +138,7 @@ private fun CompactToggleRow(label: String, checked: Boolean, onToggle: () -> Un
 }
 
 @Composable
-internal fun CompactActionRow(label: String, actionLabel: String, onClick: () -> Unit) {
+internal fun CompactActionRow(label: String, actionLabel: String, icon: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
     val colors = LocalPaperInkColors.current
     Row(
         modifier = Modifier
@@ -180,7 +151,10 @@ internal fun CompactActionRow(label: String, actionLabel: String, onClick: () ->
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BasicText(label, style = PaperInkType.body.copy(color = colors.ink))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            icon?.invoke(colors.ink)
+            BasicText(label, style = PaperInkType.body.copy(color = colors.ink))
+        }
         Box(
             modifier = Modifier
                 .clip(PaperInkShapes.chip)
