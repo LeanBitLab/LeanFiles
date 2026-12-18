@@ -30,12 +30,12 @@ private fun DrawScope.poly(tint: Color, closed: Boolean, vararg pts: Float) {
         i += 2
     }
     if (closed) path.close()
-    val sw = (size.minDimension / 24f) * 1.5f
+    val sw = (this.size.minDimension / 24f) * 1.5f
     drawPath(path, tint, style = Stroke(width = sw, cap = StrokeCap.Square, join = StrokeJoin.Miter))
 }
 
 private fun DrawScope.line(tint: Color, x1: Float, y1: Float, x2: Float, y2: Float) {
-    val sw = (size.minDimension / 24f) * 1.5f
+    val sw = (this.size.minDimension / 24f) * 1.5f
     drawLine(tint, Offset(sx(x1), sy(y1)), Offset(sx(x2), sy(y2)), strokeWidth = sw, cap = StrokeCap.Square)
 }
 
@@ -261,5 +261,36 @@ fun LauncherFolderGlyph(modifier: Modifier = Modifier, size: Dp = 36.dp) {
         drawPath(backPath, color = outlineColor, style = outline)
         drawPath(frontPath, color = Color(0xFF7CA185))
         drawPath(frontPath, color = outlineColor, style = outline)
+    }
+}
+
+@Composable
+fun RetryIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    Canvas(modifier = modifier.size(size)) {
+        val sw = (this.size.minDimension / 24f) * 1.5f
+        // A clockwise arc with a 60 degree gap; the arrowhead sits on the arc end and follows its tangent.
+        val arc = Path().apply {
+            arcTo(
+                androidx.compose.ui.geometry.Rect(sx(4f), sy(4f), sx(20f), sy(20f)),
+                startAngleDegrees = 20f,
+                sweepAngleDegrees = 300f,
+                forceMoveTo = false,
+            )
+        }
+        drawPath(arc, color = tint, style = Stroke(width = sw, cap = StrokeCap.Round))
+        val end = Math.toRadians(320.0)
+        val ex = 12f + 8f * kotlin.math.cos(end).toFloat()
+        val ey = 12f + 8f * kotlin.math.sin(end).toFloat()
+        val back = end + Math.PI / 2 + Math.PI // direction from the tip back along the arc
+        for (turn in listOf(-0.7, 0.7)) {
+            val a = back + turn
+            drawLine(
+                tint,
+                Offset(sx(ex), sy(ey)),
+                Offset(sx(ex + 4.5f * kotlin.math.cos(a).toFloat()), sy(ey + 4.5f * kotlin.math.sin(a).toFloat())),
+                strokeWidth = sw,
+                cap = StrokeCap.Round,
+            )
+        }
     }
 }
