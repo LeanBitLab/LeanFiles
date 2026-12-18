@@ -42,6 +42,7 @@ import org.leanbitlab.files2.ui.icons.SearchIcon
 import org.leanbitlab.files2.ui.icons.SettingsIcon
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.state.ViewMode
+import org.leanbitlab.files2.ui.theme.barDp
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
@@ -183,7 +184,7 @@ fun SearchStrip(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = barDp(40.dp, 32.dp))
                         .clip(PaperInkShapes.pill)
                         .background(colors.surfaceRaised)
                         .padding(horizontal = 12.dp),

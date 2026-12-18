@@ -33,6 +33,7 @@ import org.leanbitlab.files2.data.repo.HomeCategory
 import org.leanbitlab.files2.ui.icons.CheckIcon
 import org.leanbitlab.files2.ui.icons.PlusIcon
 import org.leanbitlab.files2.ui.state.DirUiState
+import org.leanbitlab.files2.ui.theme.barDp
 import org.leanbitlab.files2.ui.theme.CategoryPalette
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
@@ -105,7 +106,7 @@ private fun TabStrip(
                     .clip(PaperInkShapes.chip)
                     .background(if (isActive) activeBg else colors.surfaceRaised, PaperInkShapes.chip)
                     .clickable { onSelectTab(idx) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = barDp(6.dp, 3.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(
@@ -122,7 +123,7 @@ private fun TabStrip(
                     .clip(PaperInkShapes.chip)
                     .background(colors.surfaceRaised)
                     .clickable(role = Role.Button, onClick = onNewTab)
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .padding(horizontal = 10.dp, vertical = barDp(6.dp, 3.dp))
                     .semantics { contentDescription = "New tab" },
                 contentAlignment = Alignment.Center,
             ) {
@@ -168,7 +169,7 @@ fun InkButton(
     }
     Box(
         modifier = Modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = barDp(48.dp, 36.dp))
             .clip(PaperInkShapes.button)
             .then(mod)
             .clickable(onClick = onClick)

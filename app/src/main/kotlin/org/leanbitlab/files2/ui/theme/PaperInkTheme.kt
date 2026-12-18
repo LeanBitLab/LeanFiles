@@ -10,6 +10,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -162,6 +164,12 @@ private class PaperInkIndicationNode(
 
 val LocalPaperInkColors = staticCompositionLocalOf { LightPalette }
 
+/** True when the window is under 480 dp tall (phone landscape, split screen): bars and buttons shrink to leave room for the list. */
+val LocalCompactHeight = staticCompositionLocalOf { false }
+
+@Composable
+fun barDp(regular: Dp, compact: Dp): Dp = if (LocalCompactHeight.current) compact else regular
+
 @Composable
 fun PaperInkTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -170,7 +178,10 @@ fun PaperInkTheme(
     val colors = if (darkTheme) DarkPalette else LightPalette
     CompositionLocalProvider(
         LocalPaperInkColors provides colors,
+        LocalCompactHeight provides (LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP),
         LocalIndication provides PaperInkIndication(colors.ink.copy(alpha = 0.06f)),
         content = content,
     )
 }
+
+private const val COMPACT_HEIGHT_DP = 480

@@ -30,6 +30,7 @@ import org.leanbitlab.files2.ui.icons.RenameIcon
 import org.leanbitlab.files2.ui.icons.RetryIcon
 import org.leanbitlab.files2.ui.icons.SelectAllIcon
 import org.leanbitlab.files2.ui.icons.ShareIcon
+import org.leanbitlab.files2.ui.theme.barDp
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkElevation
@@ -59,7 +60,7 @@ fun SelectionActionBar(
     val colors = LocalPaperInkColors.current
     val extraIcons = (if (selectedCount == 1) 1 else 0) + (if (canShare) 1 else 0)
     val actionCount = 6 + extraIcons
-    val btnSize = if (!isTrash && !isArchive && actionCount >= 7) 36.dp else 40.dp
+    val btnSize = if (!isTrash && !isArchive && actionCount >= 7) 36.dp else barDp(40.dp, 36.dp)
     val minWidth = if (isTrash || isArchive) 260.dp else 320.dp
     FloatingBar(horizontalArrangement = Arrangement.SpaceBetween, minFullWidth = minWidth) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -80,11 +81,11 @@ fun SelectionActionBar(
         IconAction(label = "Select all", buttonSize = btnSize, onClick = onSelectAll) { SelectAllIcon(tint = it) }
         when {
             isTrash -> {
-                PillButton(label = "RESTORE", filled = true, icon = { RetryIcon(tint = it) }, onClick = onRestoreSelected)
+                IconAction(label = "RESTORE", buttonSize = btnSize, filled = true, onClick = onRestoreSelected) { RetryIcon(tint = it) }
                 PillButton(label = "PURGE", destructive = true, icon = { DeleteIcon(tint = it) }, onClick = onPurgeSelected)
             }
             isArchive -> {
-                PillButton(label = "EXTRACT", filled = true, icon = { ArchiveIcon(tint = it) }, onClick = onExtractSelected)
+                IconAction(label = "EXTRACT", buttonSize = btnSize, filled = true, onClick = onExtractSelected) { ArchiveIcon(tint = it) }
             }
             else -> {
                 val infoTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, colors.isDark), colors.isDark)
@@ -138,7 +139,7 @@ fun ClipboardActionBar(
             .shadow(PaperInkElevation.bar, ClipboardStripShape)
             .clip(ClipboardStripShape)
             .background(colors.surfaceRaised)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = barDp(6.dp, 3.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconAction(
@@ -151,7 +152,7 @@ fun ClipboardActionBar(
             style = PaperInkType.label.copy(color = colors.ink),
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
-        PillButton(label = "PASTE HERE", filled = true, icon = { DownIcon(tint = it) }, onClick = onPaste)
+        IconAction(label = "PASTE HERE", filled = true, onClick = onPaste) { DownIcon(tint = it) }
     }
 }
 
@@ -177,7 +178,7 @@ fun PillButton(
     }
     Box(
         modifier = Modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = barDp(40.dp, 32.dp))
             .clip(PaperInkShapes.pill)
             .then(mod)
             .clickable(onClick = onClick)

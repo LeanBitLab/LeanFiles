@@ -28,6 +28,7 @@ import org.leanbitlab.files2.generated.StorageMode
 import org.leanbitlab.files2.ui.icons.ChevronLeftIcon
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.state.PathCrumb
+import org.leanbitlab.files2.ui.theme.barDp
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -49,7 +50,7 @@ fun BreadcrumbBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .heightIn(min = 40.dp)
+            .heightIn(min = barDp(40.dp, 32.dp))
             .clip(PaperInkShapes.button)
             .background(colors.surface)
             .padding(horizontal = 8.dp, vertical = 5.dp),

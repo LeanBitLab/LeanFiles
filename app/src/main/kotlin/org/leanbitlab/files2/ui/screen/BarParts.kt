@@ -41,6 +41,7 @@ import androidx.compose.ui.window.PopupProperties
 import org.leanbitlab.files2.ui.icons.SortIcon
 import org.leanbitlab.files2.ui.icons.ViewModeIcon
 import org.leanbitlab.files2.ui.state.ViewMode
+import org.leanbitlab.files2.ui.theme.barDp
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkDisabledAlpha
 import org.leanbitlab.files2.ui.theme.PaperInkElevation
@@ -56,7 +57,7 @@ fun IconAction(
     bordered: Boolean = false,
     containerColor: Color? = null,
     contentColor: Color? = null,
-    buttonSize: Dp = 40.dp,
+    buttonSize: Dp = barDp(40.dp, 36.dp),
     icon: @Composable (Color) -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
@@ -98,6 +99,7 @@ fun FloatingBar(
 ) {
     val colors = LocalPaperInkColors.current
     val isImeVisible = WindowInsets.isImeVisible
+    val vPad = barDp(6.dp, 2.dp)
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
@@ -107,9 +109,9 @@ fun FloatingBar(
     ) {
         val narrow = maxWidth < minFullWidth
         val rowMod = if (narrow) {
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp)
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = vPad)
         } else {
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = vPad)
         }
         Row(
             modifier = rowMod,
