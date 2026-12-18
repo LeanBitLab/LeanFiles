@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.ui.icons.ChevronLeftIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
@@ -55,7 +56,7 @@ fun SettingsDialog(
             ThemeChoice.LIGHT -> "LIGHT MODE"
         },
         SettingsTab.GENERAL to generalSettings.viewMode.name,
-        SettingsTab.ABOUT to "Version 1.0.0",
+        SettingsTab.ABOUT to "Version ${appVersionName(LocalContext.current)}",
         SettingsTab.WHATS_NEW to "RECENT UPDATES",
         SettingsTab.SUPPORT to "SUPPORT & PRIVACY",
     )

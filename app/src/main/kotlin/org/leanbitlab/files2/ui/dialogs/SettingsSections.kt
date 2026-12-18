@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,7 +30,7 @@ import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 import org.leanbitlab.files2.ui.theme.ThemeChoice
 
-internal val SettingsCardShape = RoundedCornerShape(12.dp)
+internal val SettingsCardShape = PaperInkShapes.button
 
 data class GeneralSettingsState(
     val viewMode: ViewMode = ViewMode.LIST,
@@ -168,7 +167,7 @@ private fun CompactToggleRow(label: String, checked: Boolean, onToggle: () -> Un
 }
 
 @Composable
-private fun CompactActionRow(label: String, actionLabel: String, onClick: () -> Unit) {
+internal fun CompactActionRow(label: String, actionLabel: String, onClick: () -> Unit) {
     val colors = LocalPaperInkColors.current
     Row(
         modifier = Modifier
@@ -189,30 +188,6 @@ private fun CompactActionRow(label: String, actionLabel: String, onClick: () -> 
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             BasicText(actionLabel, style = PaperInkType.label.copy(color = colors.ink))
-        }
-    }
-}
-
-@Composable
-internal fun AboutSettingsContent() {
-    val colors = LocalPaperInkColors.current
-    val pal = FileCategoryColors.paletteFor(FileCategory.CODE, colors.isDark)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(modifier = Modifier.fillMaxWidth().clip(SettingsCardShape).background(pal.bg).padding(14.dp)) {
-            BasicText("LeanFiles", style = PaperInkType.title.copy(color = pal.text))
-            BasicText("by LeanBitLab", style = PaperInkType.body.copy(color = pal.text.copy(alpha = 0.8f)))
-            Spacer(modifier = Modifier.height(4.dp))
-            BasicText("Version 1.0.0", style = PaperInkType.meta.copy(color = pal.text.copy(alpha = 0.72f)))
-        }
-        Column(
-            modifier = Modifier.fillMaxWidth().clip(SettingsCardShape).background(colors.surface).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            BasicText("ARCHITECTURE", style = PaperInkType.label.copy(color = colors.inkMuted))
-            BasicText(
-                "Offline-first Android file manager with Zig core (v0.17.1), 16 KB ELF alignment, SQLite WAL metadata, and trigram search.",
-                style = PaperInkType.meta.copy(color = colors.inkMuted),
-            )
         }
     }
 }
@@ -254,13 +229,8 @@ internal fun SupportSettingsContent() {
             BasicText("SUPPORT & PRIVACY", style = PaperInkType.label.copy(color = pal.text))
             BasicText("100% offline. Zero network permissions, zero analytics, zero trackers.", style = PaperInkType.body.copy(color = pal.text))
         }
-        Column(
-            modifier = Modifier.fillMaxWidth().clip(SettingsCardShape).background(colors.surface).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            BasicText("LICENSE & SOURCE", style = PaperInkType.label.copy(color = colors.inkMuted))
-            BasicText("Open source under the GNU General Public License v3.0 (GPL-3.0).", style = PaperInkType.body.copy(color = colors.ink))
-            BasicText("github.com/leanbitlab/leanfiles", style = PaperInkType.meta.copy(color = colors.inkMuted))
-        }
+        BasicText("SPONSOR", style = PaperInkType.label.copy(color = colors.inkMuted))
+        LinkRow("GitHub Sponsors", SPONSORS_URL)
+        LinkRow("Open Collective", OPEN_COLLECTIVE_URL)
     }
 }

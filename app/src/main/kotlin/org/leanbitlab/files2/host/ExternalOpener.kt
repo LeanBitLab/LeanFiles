@@ -25,6 +25,15 @@ object ExternalOpener {
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: FALLBACK_MIME
     }
 
+    /** Opens a web link in the browser; false when no app can handle it. */
+    fun openUrl(context: Context, url: String): Boolean = try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        true
+    } catch (e: ActivityNotFoundException) {
+        Log.w(TAG, "no browser for $url", e)
+        false
+    }
+
     /** Returns false when the path is blocked, unresolvable, or no app can open the file. */
     fun open(context: Context, path: String): Boolean {
         val (uri, mime) = try {

@@ -103,10 +103,28 @@ class SettingsDialogTest {
         composeTestRule.onNodeWithContentDescription("Back to settings").performClick()
         composeTestRule.onNodeWithText("SUPPORT").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.onNodeWithText("SUPPORT & PRIVACY").assertExists()
-        composeTestRule.onNodeWithText("Open source under the GNU General Public License v3.0 (GPL-3.0).").assertExists()
+        composeTestRule.onNodeWithText("SPONSOR").assertExists()
+        composeTestRule.onNodeWithText("GitHub Sponsors").assertExists()
+        composeTestRule.onNodeWithText("Open Collective").assertExists()
 
         // Close button
         composeTestRule.onNodeWithContentDescription("Close settings").performClick()
         assertTrue(dismissed)
+    }
+
+    @Test
+    fun aboutShowsRealVersionAndLinkRowsOpenTheBrowser() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val version = appVersionName(context)
+        assertTrue("version comes from the build, not a literal", version.isNotBlank() && version != "1.0.0")
+        composeTestRule.setContent { PaperInkTheme(darkTheme = false) { AboutSettingsContent() } }
+        composeTestRule.onNodeWithText("Version $version").assertExists()
+        composeTestRule.onNodeWithText("A small, fast, offline file manager.").assertExists()
+        composeTestRule.onNodeWithText("GNU General Public License v3.0").performClick()
+        val started = org.robolectric.Shadows.shadowOf(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>(),
+        ).nextStartedActivity
+        assertEquals(android.content.Intent.ACTION_VIEW, started.action)
+        assertEquals(LICENSE_URL, started.dataString)
     }
 }
