@@ -13,6 +13,9 @@
         tools:ignore="ScopedStorage" />
     <!-- Lets tapping an .apk hand it to the system installer (VIEWER-001c). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Keeps a running copy, move, extract or archive alive after the user leaves the app (TRANSFER-FGS-01). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:allowBackup="false"
@@ -76,6 +79,10 @@
         <activity
             android:name="androidx.activity.ComponentActivity"
             android:exported="false" />
+        <service
+            android:name=".host.TransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

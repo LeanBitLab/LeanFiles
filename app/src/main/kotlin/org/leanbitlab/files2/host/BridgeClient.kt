@@ -20,7 +20,10 @@ import kotlin.coroutines.suspendCoroutine
 
 data class BridgeReply(val status: Int, val payload: ByteArray, val flags: Long)
 
-class BridgeClient(private val contentResolver: android.content.ContentResolver? = null) : FileBridge, HostBridge {
+class BridgeClient(
+    private val contentResolver: android.content.ContentResolver? = null,
+    onLongOpBusy: (Boolean) -> Unit = {},
+) : FileBridge, HostBridge {
     private val reqArena: ByteBuffer = ByteBuffer.allocateDirect(BridgeConstants.REQ_ARENA_BYTES).order(ByteOrder.LITTLE_ENDIAN)
     private val respRegion: ByteBuffer = ByteBuffer.allocateDirect(BridgeConstants.RESP_REGION_BYTES).order(ByteOrder.LITTLE_ENDIAN)
     private val pipeFds: Array<FileDescriptor> = Os.pipe()
@@ -162,6 +165,8 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
         buf.putLenBytes(destPathBytes); buf.putInt(items.size); items.forEach { buf.putLenBytes(it) }; buf.putOptPw(pw)
     }, onProgress)
 
+    private val longOps = ActiveOps(onLongOpBusy)
+
     private suspend fun submitWithProgress(
         opCode: Int,
         writePayload: (ByteBuffer) -> Unit,
@@ -173,6 +178,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
                 if (p != null && (p[1] > 0 || p[0] > 0)) cb(p[0], p[1], p[2], OperationProgress.eta(p[3]), p[5].toInt())
             }, 50, 50, TimeUnit.MILLISECONDS)
         }
+        longOps.begin()
         try {
             val rep = cancels.run { submit(opCode, 0, it, writePayload) }
             val b = if (rep.status == Errors.OK && rep.payload.size >= 8) ByteBuffer.wrap(rep.payload).order(ByteOrder.LITTLE_ENDIAN).getLong(0) else 0L
@@ -180,6 +186,7 @@ class BridgeClient(private val contentResolver: android.content.ContentResolver?
         } finally {
             poll?.cancel(false)
             activeOpReqId = 0L
+            longOps.end()
         }
     }
 

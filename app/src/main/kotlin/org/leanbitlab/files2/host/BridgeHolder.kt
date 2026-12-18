@@ -12,6 +12,7 @@ object BridgeHolder {
 
     fun get(context: Context): BridgeClient =
         client ?: synchronized(this) {
-            client ?: BridgeClient(context.applicationContext.contentResolver).also { client = it }
+            client ?: BridgeClient(context.applicationContext.contentResolver) { busy -> TransferService.setBusy(context.applicationContext, busy) }
+                .also { client = it }
         }
 }
