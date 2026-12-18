@@ -23,6 +23,7 @@ import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkDisabledAlpha
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -50,7 +51,7 @@ internal fun DialogIconButton(
         modifier = Modifier
             .heightIn(min = 44.dp)
             .widthIn(min = 56.dp)
-            .alpha(if (enabled) 1f else 0.45f)
+            .alpha(if (enabled) 1f else PaperInkDisabledAlpha)
             .background(bg, PaperInkShapes.button)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp)

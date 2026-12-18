@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -37,7 +36,7 @@ import org.leanbitlab.files2.ui.theme.PaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
-private val CodeBlockShape = RoundedCornerShape(12.dp)
+private val CodeBlockShape = PaperInkShapes.button
 
 @Composable
 internal fun HtmlBlockItem(

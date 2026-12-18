@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.ui.icons.FolderIcon
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkElevation
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 import java.io.File
@@ -46,7 +47,7 @@ fun DestinationFolderMenu(
     Column(
         modifier = Modifier
             .width(240.dp)
-            .shadow(12.dp, PaperInkShapes.dialog)
+            .shadow(PaperInkElevation.overlay, PaperInkShapes.dialog)
             .background(colors.surfaceRaised, PaperInkShapes.dialog)
             .padding(vertical = 6.dp),
     ) {

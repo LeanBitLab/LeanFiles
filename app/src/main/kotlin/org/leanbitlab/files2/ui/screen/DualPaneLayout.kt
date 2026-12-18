@@ -48,6 +48,7 @@ import org.leanbitlab.files2.ui.state.ViewMode
 import org.leanbitlab.files2.ui.state.joinPath
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkDisabledAlpha
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -233,7 +234,7 @@ private fun PaneHeader(crumbs: List<PathCrumb>, active: Boolean, onUp: () -> Uni
                 .clickable(enabled = crumbs.size > 1, role = Role.Button, onClickLabel = "Up one folder", onClick = onUp),
             contentAlignment = Alignment.Center,
         ) {
-            ChevronLeftIcon(tint = if (crumbs.size > 1) ink else ink.copy(alpha = 0.3f), iconSize = 16.dp)
+            ChevronLeftIcon(tint = if (crumbs.size > 1) ink else ink.copy(alpha = PaperInkDisabledAlpha), iconSize = 16.dp)
         }
         BasicText(
             text = headerLabel,

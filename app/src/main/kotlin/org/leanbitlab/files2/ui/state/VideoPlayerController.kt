@@ -78,9 +78,13 @@ class VideoPlayerController(
             title = title,
             trackIndex = index,
             trackCount = playlist.size.coerceAtLeast(1),
-            isBuffering = true,
+            // Only the first open shows "Loading..."; stepping keeps the old size so the surface does not jump.
+            isBuffering = prevState.path.isEmpty(),
+            videoWidth = prevState.videoWidth,
+            videoHeight = prevState.videoHeight,
             aspectRatio = prevState.aspectRatio,
             isOrientationLocked = prevState.isOrientationLocked,
+            isMuted = prevState.isMuted,
         )
 
         try {
@@ -96,6 +100,7 @@ class VideoPlayerController(
                         .setUsage(AudioAttributes.USAGE_MEDIA)
                         .build()
                 )
+                if (prevState.isMuted) setVolume(0f, 0f)
                 attachedSurface?.let { setSurface(it) }
                 setOnPreparedListener { mp ->
                     _state.update {
@@ -207,7 +212,16 @@ class VideoPlayerController(
         showFeedback(VideoGestureFeedback.Brightness(pct))
     }
 
+    /** Silences this player only (not the system stream); stays on across videos until toggled off. */
+    fun toggleMute() = setMuted(!_state.value.isMuted)
+
+    private fun setMuted(muted: Boolean) {
+        player?.setVolume(if (muted) 0f else 1f, if (muted) 0f else 1f)
+        _state.update { it.copy(isMuted = muted) }
+    }
+
     fun adjustVolume(deltaFraction: Float) {
+        if (_state.value.isMuted) setMuted(false)
         val pct = audioHelper.adjust(deltaFraction)
         showFeedback(VideoGestureFeedback.Volume(pct))
     }

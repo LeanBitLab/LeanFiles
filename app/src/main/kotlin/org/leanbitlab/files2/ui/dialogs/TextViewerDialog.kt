@@ -82,7 +82,7 @@ fun TextViewerDialog(
                 val error = state.error
                 when {
                     error != null -> CenteredNote("Cannot open file: $error")
-                    state.loading && state.lines.isEmpty() && state.hexBytes == null -> CenteredNote("Loading")
+                    state.loading && state.lines.isEmpty() && state.hexBytes == null -> CenteredNote("LOADING...")
                     state.isEditing -> EditorContent(state.editorText, controller::updateEditorText)
                     state.hexMode -> HexContent(state, listState)
                     else -> TextContent(state, listState)

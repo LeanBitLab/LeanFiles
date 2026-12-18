@@ -35,6 +35,7 @@ import org.leanbitlab.files2.host.ExternalOpener
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.TransferAccessibilityAnnouncer
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkMotion
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
 @Composable
@@ -249,8 +250,8 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit, o
 
         AnimatedVisibility(
             visible = isDrawerOpen,
-            enter = fadeIn(tween(160)),
-            exit = fadeOut(tween(140)),
+            enter = fadeIn(tween(PaperInkMotion.EnterMs)),
+            exit = fadeOut(tween(PaperInkMotion.ExitMs)),
         ) {
             NavigationDrawer(
                 volumes = volumes,
@@ -278,8 +279,8 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit, o
 internal fun BarSlideVisibility(visible: Boolean, content: @Composable () -> Unit) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(140)) + expandVertically(tween(140)),
-        exit = fadeOut(tween(120)) + shrinkVertically(tween(120)),
+        enter = fadeIn(tween(PaperInkMotion.EnterMs)) + expandVertically(tween(PaperInkMotion.EnterMs)),
+        exit = fadeOut(tween(PaperInkMotion.ExitMs)) + shrinkVertically(tween(PaperInkMotion.ExitMs)),
         content = { content() },
     )
 }

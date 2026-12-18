@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,6 +32,7 @@ import org.leanbitlab.files2.ui.icons.SelectAllIcon
 import org.leanbitlab.files2.ui.icons.ShareIcon
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkElevation
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -120,7 +120,7 @@ fun SelectionActionBar(
     }
 }
 
-internal val ClipboardStripShape = RoundedCornerShape(12.dp)
+internal val ClipboardStripShape = PaperInkShapes.button
 
 @Composable
 fun ClipboardActionBar(
@@ -135,7 +135,7 @@ fun ClipboardActionBar(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .shadow(4.dp, ClipboardStripShape)
+            .shadow(PaperInkElevation.bar, ClipboardStripShape)
             .clip(ClipboardStripShape)
             .background(colors.surfaceRaised)
             .padding(horizontal = 8.dp, vertical = 6.dp),

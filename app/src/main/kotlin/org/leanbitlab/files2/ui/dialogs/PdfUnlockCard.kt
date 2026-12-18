@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.PdfViewerState
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkDisabledAlpha
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -144,7 +145,7 @@ fun PdfUnlockCard(
                 modifier = Modifier
                     .heightIn(min = 40.dp)
                     .clip(PaperInkShapes.button)
-                    .alpha(if (canSubmit) 1f else 0.45f)
+                    .alpha(if (canSubmit) 1f else PaperInkDisabledAlpha)
                     .background(btnPal.bg)
                     .clickable(enabled = canSubmit, role = Role.Button) { onUnlock(password) }
                     .padding(horizontal = 16.dp),

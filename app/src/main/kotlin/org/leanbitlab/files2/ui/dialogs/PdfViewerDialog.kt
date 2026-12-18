@@ -51,6 +51,7 @@ import org.leanbitlab.files2.ui.state.ImageViewerGeometry
 import org.leanbitlab.files2.ui.state.PdfViewerController
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkDisabledAlpha
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -127,7 +128,7 @@ fun PdfViewerDialog(
                     }
                 }
                 bmp == null -> {
-                    BasicText("LOADING", style = PaperInkType.label.copy(color = colors.inkMuted))
+                    BasicText("LOADING...", style = PaperInkType.label.copy(color = colors.inkMuted))
                 }
                 else -> {
                     val contentW = bmp.width.toFloat()
@@ -235,7 +236,7 @@ private fun PdfViewerBottomBar(
                 modifier = Modifier
                     .heightIn(min = 38.dp)
                     .clip(PaperInkShapes.button)
-                    .alpha(if (zoomed) 1f else 0.4f)
+                    .alpha(if (zoomed) 1f else PaperInkDisabledAlpha)
                     .background(zoomBg, PaperInkShapes.button)
                     .clickable(enabled = zoomed, role = Role.Button, onClick = onResetZoom)
                     .padding(horizontal = 12.dp),
@@ -273,8 +274,8 @@ private fun PdfViewerBottomBar(
 private fun PdfPageButton(enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
-            .size(40.dp)
-            .alpha(if (enabled) 1f else 0.3f)
+            .size(44.dp)
+            .alpha(if (enabled) 1f else PaperInkDisabledAlpha)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

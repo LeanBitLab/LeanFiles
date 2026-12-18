@@ -16,9 +16,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -44,6 +46,7 @@ class VideoPlayerControlsUiTest {
         var closed = false
         var aspectToggled = false
         var lockToggled = false
+        var muteToggled = false
         composeTestRule.setContent {
             PaperInkTheme(darkTheme = true) {
                 VideoBottomBar(
@@ -54,6 +57,7 @@ class VideoPlayerControlsUiTest {
                     onNext = {},
                     onToggleOrientationLock = { lockToggled = true },
                     onToggleAspect = { aspectToggled = true },
+                    onToggleMute = { muteToggled = true },
                     onDismiss = { closed = true },
                 )
             }
@@ -65,20 +69,24 @@ class VideoPlayerControlsUiTest {
         composeTestRule.onNodeWithContentDescription("Previous video").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Next video").assertIsDisplayed()
 
-        // Close and rotation lock sit left of the step buttons, fit or fill right of them.
-        val close = composeTestRule.onNodeWithContentDescription("Close").getUnclippedBoundsInRoot()
-        val lock = composeTestRule.onNodeWithContentDescription("Lock rotation").getUnclippedBoundsInRoot()
-        val prev = composeTestRule.onNodeWithContentDescription("Previous video").getUnclippedBoundsInRoot()
-        val next = composeTestRule.onNodeWithContentDescription("Next video").getUnclippedBoundsInRoot()
-        val fit = composeTestRule.onNodeWithContentDescription("Fit to screen").getUnclippedBoundsInRoot()
-        assertTrue("Close left of rotation lock", close.right <= lock.left)
-        assertTrue("Rotation lock left of previous", lock.right <= prev.left)
-        assertTrue("Fit right of next", next.right <= fit.left)
-        assertTrue("Side buttons are at least 40dp", (close.bottom - close.top) >= 40.dp && (fit.bottom - fit.top) >= 40.dp)
+        // Seven controls: Close, lock, Previous | Play | Next, fit, mute; Play in the exact middle with equal gaps.
+        fun box(d: String) = composeTestRule.onNodeWithContentDescription(d).getUnclippedBoundsInRoot()
+        val close = box("Close"); val lock = box("Lock rotation"); val prev = box("Previous video")
+        val play = box("Play"); val next = box("Next video"); val fit = box("Fit to screen"); val mute = box("Mute")
+        assertTrue("Order", close.right <= lock.left && lock.right <= prev.left && prev.right <= play.left &&
+            play.right <= next.left && next.right <= fit.left && fit.right <= mute.left)
+        val bar = composeTestRule.onNodeWithText("clip.mp4").getUnclippedBoundsInRoot()
+        assertTrue("Play centred", abs(((play.left + play.right) / 2 - (bar.left + bar.right) / 2).value) <= 1f)
+        val gaps = listOf(lock.left - close.right, prev.left - lock.right, play.left - prev.right,
+            next.left - play.right, fit.left - next.right, mute.left - fit.right)
+        assertTrue("Equal gaps", gaps.all { abs((it - gaps[0]).value) <= 1f })
+        assertTrue("Buttons are at least 36dp", (close.bottom - close.top) >= 36.dp && (mute.bottom - mute.top) >= 36.dp)
 
         composeTestRule.onNodeWithContentDescription("Lock rotation").performClick()
         composeTestRule.onNodeWithContentDescription("Fit to screen").performClick()
+        composeTestRule.onNodeWithContentDescription("Mute").performClick()
         composeTestRule.onNodeWithContentDescription("Close").performClick()
+        assertTrue(muteToggled)
         assertTrue(lockToggled)
         assertTrue(aspectToggled)
         assertTrue(closed)
@@ -144,5 +152,72 @@ class VideoPlayerControlsUiTest {
         controller.nextVideo()
         assertEquals("/nonexistent/c.webm", controller.state.value.path)
         controller.release()
+    }
+
+    @Test
+    fun videoPlayerController_muteStaysAcrossVideosUntilToggledOffAndResetsOnClose() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val controller = VideoPlayerController(context, CoroutineScope(Dispatchers.Unconfined))
+        val items = listOf(VideoPlaylistItem("/nonexistent/a.mp4", "a.mp4"), VideoPlaylistItem("/nonexistent/b.mp4", "b.mp4"))
+        controller.open("/nonexistent/a.mp4", "a.mp4", items)
+        assertFalse(controller.state.value.isMuted)
+
+        controller.toggleMute()
+        controller.nextVideo()
+        assertTrue("mute carries to the next video", controller.state.value.isMuted)
+        controller.previousVideo()
+        assertTrue(controller.state.value.isMuted)
+
+        controller.adjustVolume(0.1f)
+        assertFalse("a volume swipe unmutes", controller.state.value.isMuted)
+        controller.nextVideo()
+        assertFalse(controller.state.value.isMuted)
+
+        controller.toggleMute()
+        controller.release()
+        assertFalse("closing the player clears mute", controller.state.value.isMuted)
+    }
+
+    @Test
+    fun videoPlayerController_nextShowsNoLoadingChipButFirstOpenDoes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val controller = VideoPlayerController(context, scope)
+        val seen = mutableListOf<Boolean>()
+        val job = scope.launch { controller.state.collect { seen += it.isBuffering } }
+        val items = listOf(VideoPlaylistItem("/nonexistent/a.mp4", "a.mp4"), VideoPlaylistItem("/nonexistent/b.mp4", "b.mp4"))
+        controller.open("/nonexistent/a.mp4", "a.mp4", items)
+        assertTrue("first open shows Loading", seen.contains(true))
+        seen.clear()
+        controller.nextVideo()
+        assertFalse("next must not show Loading", seen.contains(true))
+        job.cancel()
+        controller.release()
+    }
+
+    @Test
+    fun viewerSystemBars_keepsIconsLightWhileOpenAndRestoresOnLeave() {
+        var window: android.view.Window? = null
+        var present by mutableStateOf(true)
+        var hide by mutableStateOf(false)
+        composeTestRule.setContent {
+            val w = org.leanbitlab.files2.ui.state.findActivity(androidx.compose.ui.platform.LocalContext.current)!!.window
+            window = w
+            androidx.compose.runtime.remember {
+                androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightStatusBars = true
+            }
+            if (present) ViewerSystemBars(hideStatusBar = hide)
+        }
+        val w = window!!
+        val controller = androidx.core.view.WindowCompat.getInsetsController(w, w.decorView)
+
+        composeTestRule.waitForIdle()
+        assertFalse("icons light while a viewer is open", controller.isAppearanceLightStatusBars)
+        hide = true
+        composeTestRule.waitForIdle()
+        assertFalse("icons stay light while the bar is hidden", controller.isAppearanceLightStatusBars)
+        present = false
+        composeTestRule.waitForIdle()
+        assertTrue("leaving the viewer restores the icon colour", controller.isAppearanceLightStatusBars)
     }
 }

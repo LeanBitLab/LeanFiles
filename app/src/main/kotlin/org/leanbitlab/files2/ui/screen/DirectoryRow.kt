@@ -51,6 +51,7 @@ import org.leanbitlab.files2.ui.state.DecodedRow
 import org.leanbitlab.files2.ui.state.ViewMode
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkMotion
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -151,7 +152,7 @@ fun DirectoryTile(
     var thumbnail by remember(thumbKey) { mutableStateOf(cachedThumb) }
     val thumbAlpha by animateFloatAsState(
         targetValue = if (thumbnail != null) 1f else 0f,
-        animationSpec = tween(durationMillis = if (cachedThumb != null) 0 else 180),
+        animationSpec = tween(durationMillis = if (cachedThumb != null) 0 else PaperInkMotion.EnterMs),
         label = "thumbFade",
     )
     val context = LocalContext.current

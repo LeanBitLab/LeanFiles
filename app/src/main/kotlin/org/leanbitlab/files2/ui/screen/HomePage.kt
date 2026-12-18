@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -47,8 +46,8 @@ import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 import java.io.File
 
-private val HomeCardShape = RoundedCornerShape(16.dp)
-private val TileShape = RoundedCornerShape(14.dp)
+private val HomeCardShape = PaperInkShapes.bar
+private val TileShape = PaperInkShapes.button
 
 @Composable
 fun HomePage(

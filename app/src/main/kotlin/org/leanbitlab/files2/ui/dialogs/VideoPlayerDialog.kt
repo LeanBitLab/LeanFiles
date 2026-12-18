@@ -4,9 +4,11 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +53,9 @@ import org.leanbitlab.files2.ui.icons.PlayIcon
 import org.leanbitlab.files2.ui.state.VideoPlayerController
 import org.leanbitlab.files2.ui.state.findActivity
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkDisabledAlpha
+import org.leanbitlab.files2.ui.theme.PaperInkElevation
+import org.leanbitlab.files2.ui.theme.PaperInkMotion
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -70,6 +75,8 @@ fun VideoPlayerDialog(
             controller.unbindActivity()
         }
     }
+
+    ViewerSystemBars(hideStatusBar = !state.showControls)
 
     BackHandler {
         controller.release()
@@ -159,13 +166,13 @@ fun VideoPlayerDialog(
             if (state.isBuffering) {
                 Box(
                     modifier = Modifier
-                        .shadow(6.dp, PaperInkShapes.chip)
+                        .shadow(PaperInkElevation.bar, PaperInkShapes.chip)
                         .clip(PaperInkShapes.chip)
                         .background(colors.surfaceRaised.copy(alpha = 0.9f))
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    BasicText("Loading...", style = PaperInkType.label.copy(color = colors.ink))
+                    BasicText("LOADING...", style = PaperInkType.label.copy(color = colors.ink))
                 }
             }
 
@@ -173,14 +180,14 @@ fun VideoPlayerDialog(
             state.errorMessage?.let { msg ->
                 Box(
                     modifier = Modifier
-                        .shadow(8.dp, PaperInkShapes.dialog)
+                        .shadow(PaperInkElevation.overlay, PaperInkShapes.dialog)
                         .clip(PaperInkShapes.dialog)
                         .background(colors.surfaceRaised)
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        BasicText("Playback Error", style = PaperInkType.bodyStrong.copy(color = colors.ink))
+                        BasicText("PLAYBACK ERROR", style = PaperInkType.bodyStrong.copy(color = colors.ink))
                         Spacer(modifier = Modifier.height(4.dp))
                         BasicText(msg, style = PaperInkType.meta.copy(color = colors.inkMuted))
                     }
@@ -196,8 +203,8 @@ fun VideoPlayerDialog(
         // Bottom overlay bar
         AnimatedVisibility(
             visible = state.showControls,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(tween(PaperInkMotion.EnterMs)),
+            exit = fadeOut(tween(PaperInkMotion.ExitMs)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             VideoBottomBar(
@@ -208,6 +215,7 @@ fun VideoPlayerDialog(
                 onNext = { controller.nextVideo() },
                 onToggleOrientationLock = { controller.toggleOrientationLock() },
                 onToggleAspect = { controller.toggleAspectRatio() },
+                onToggleMute = { controller.toggleMute() },
                 onDismiss = {
                     controller.release()
                     onDismiss()
@@ -230,27 +238,33 @@ fun VideoCenterControls(
     val colors = LocalPaperInkColors.current
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CenterStepButton(label = "Previous video", enabled = hasPrev, onClick = onPrev) { tint ->
             ChevronLeftIcon(tint = tint, iconSize = 20.dp)
         }
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .shadow(6.dp, CircleShape, clip = false)
-                .clip(CircleShape)
-                .background(colors.surfaceRaised.copy(alpha = 0.90f))
-                .semantics { contentDescription = if (isPlaying) "Pause" else "Play" }
-                .clickable(role = Role.Button, onClick = onTogglePlay),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (isPlaying) PauseIcon(tint = colors.ink, size = 22.dp) else PlayIcon(tint = colors.ink, size = 22.dp)
-        }
+        PlayPauseButton(isPlaying = isPlaying, onClick = onTogglePlay)
         CenterStepButton(label = "Next video", enabled = hasNext, onClick = onNext) { tint ->
             ChevronRightIcon(tint = tint, iconSize = 20.dp)
         }
+    }
+}
+
+@Composable
+internal fun PlayPauseButton(isPlaying: Boolean, onClick: () -> Unit) {
+    val colors = LocalPaperInkColors.current
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(colors.surfaceRaised.copy(alpha = 0.90f))
+            .border(1.dp, colors.hairline, CircleShape)
+            .semantics { contentDescription = if (isPlaying) "Pause" else "Play" }
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isPlaying) PauseIcon(tint = colors.ink, size = 20.dp) else PlayIcon(tint = colors.ink, size = 20.dp)
     }
 }
 
@@ -266,10 +280,10 @@ internal fun CenterStepButton(
     Box(
         modifier = Modifier
             .size(size)
-            .alpha(if (enabled) 1f else 0.35f)
-            .shadow(4.dp, CircleShape, clip = false)
+            .alpha(if (enabled) 1f else PaperInkDisabledAlpha)
             .clip(CircleShape)
             .background(colors.surfaceRaised.copy(alpha = 0.85f))
+            .border(1.dp, colors.hairline, CircleShape)
             .semantics { contentDescription = label }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,

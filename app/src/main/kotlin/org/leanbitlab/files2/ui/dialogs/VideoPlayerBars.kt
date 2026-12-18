@@ -2,7 +2,6 @@ package org.leanbitlab.files2.ui.dialogs
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,18 +23,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.leanbitlab.files2.data.model.AspectRatioMode
 import org.leanbitlab.files2.data.model.VideoGestureFeedback
 import org.leanbitlab.files2.data.model.VideoPlayerState
-import org.leanbitlab.files2.ui.icons.AspectRatioIcon
 import org.leanbitlab.files2.ui.icons.BrightnessIcon
-import org.leanbitlab.files2.ui.icons.CloseIcon
-import org.leanbitlab.files2.ui.icons.OrientationLockIcon
 import org.leanbitlab.files2.ui.icons.VolumeIcon
 import org.leanbitlab.files2.ui.icons.VolumeMuteIcon
 import org.leanbitlab.files2.ui.screen.IconAction
-import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkElevation
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 import java.util.Locale
@@ -53,7 +47,7 @@ fun formatVideoTime(ms: Int): String {
     }
 }
 
-private val BarShape = RoundedCornerShape(14.dp)
+private val BarShape = PaperInkShapes.bar
 
 @Composable
 fun VideoBottomBar(
@@ -64,6 +58,7 @@ fun VideoBottomBar(
     onNext: () -> Unit,
     onToggleOrientationLock: () -> Unit,
     onToggleAspect: () -> Unit,
+    onToggleMute: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -73,7 +68,7 @@ fun VideoBottomBar(
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 8.dp, vertical = 3.dp)
-            .shadow(6.dp, BarShape, clip = false)
+            .shadow(PaperInkElevation.bar, BarShape, clip = false)
             .clip(BarShape)
             .background(colors.surfaceRaised.copy(alpha = 0.94f))
             .padding(horizontal = 8.dp, vertical = 2.dp),
@@ -92,6 +87,7 @@ fun VideoBottomBar(
             onNext = onNext,
             onToggleOrientationLock = onToggleOrientationLock,
             onToggleAspect = onToggleAspect,
+            onToggleMute = onToggleMute,
             onDismiss = onDismiss,
         )
         // One thin row: elapsed, scrubber, duration
@@ -111,60 +107,6 @@ fun VideoBottomBar(
             )
             Spacer(modifier = Modifier.width(8.dp))
             BasicText(formatVideoTime(state.durationMs), style = PaperInkType.meta.copy(color = colors.inkMuted))
-        }
-    }
-}
-
-/** Close and rotation lock sit left of the step buttons, fit or fill on the right; the cluster stays centred. */
-@Composable
-private fun VideoControlRow(
-    state: VideoPlayerState,
-    onPrev: () -> Unit,
-    onTogglePlay: () -> Unit,
-    onNext: () -> Unit,
-    onToggleOrientationLock: () -> Unit,
-    onToggleAspect: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = LocalPaperInkColors.current
-    val side = 40.dp
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CenterStepButton(label = "Close", enabled = true, onClick = onDismiss, size = side) {
-                CloseIcon(tint = FileCategoryColors.closeStroke(colors.isDark), size = 18.dp)
-            }
-            CenterStepButton(
-                label = if (state.isOrientationLocked) "Unlock rotation" else "Lock rotation",
-                enabled = true,
-                onClick = onToggleOrientationLock,
-                size = side,
-            ) { OrientationLockIcon(tint = it, isLocked = state.isOrientationLocked, size = 20.dp) }
-        }
-        Spacer(modifier = Modifier.width(14.dp))
-        VideoCenterControls(
-            isPlaying = state.isPlaying,
-            hasPrev = state.hasPrev,
-            hasNext = state.hasNext,
-            onPrev = onPrev,
-            onTogglePlay = onTogglePlay,
-            onNext = onNext,
-        )
-        Spacer(modifier = Modifier.width(14.dp))
-        Row(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.Start),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CenterStepButton(
-                label = if (state.aspectRatio == AspectRatioMode.FIT) "Fit to screen" else "Fill screen",
-                enabled = true,
-                onClick = onToggleAspect,
-                size = side,
-            ) { AspectRatioIcon(tint = it, isFit = state.aspectRatio == AspectRatioMode.FIT, size = 20.dp) }
         }
     }
 }
@@ -225,7 +167,7 @@ fun VideoGestureHUD(feedback: VideoGestureFeedback, modifier: Modifier = Modifie
     val colors = LocalPaperInkColors.current
     Box(
         modifier = modifier
-            .shadow(8.dp, PaperInkShapes.dialog)
+            .shadow(PaperInkElevation.overlay, PaperInkShapes.dialog)
             .clip(PaperInkShapes.dialog)
             .background(colors.surfaceRaised.copy(alpha = 0.94f))
             .padding(horizontal = 20.dp, vertical = 14.dp),

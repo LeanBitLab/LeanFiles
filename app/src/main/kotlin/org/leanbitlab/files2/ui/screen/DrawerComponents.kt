@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,10 +30,11 @@ import org.leanbitlab.files2.data.model.TabItem
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkDisabledAlpha
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
-private val DrawerCardShape = RoundedCornerShape(12.dp)
+private val DrawerCardShape = PaperInkShapes.button
 
 @Composable
 internal fun DrawerHairlineDivider() {
@@ -72,7 +72,7 @@ internal fun DrawerToolTile(
         modifier = modifier
             .heightIn(min = 44.dp)
             .clip(DrawerCardShape)
-            .alpha(if (enabled) 1f else 0.35f)
+            .alpha(if (enabled) 1f else PaperInkDisabledAlpha)
             .background(badgeColor ?: colors.surfaceRaised)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics {

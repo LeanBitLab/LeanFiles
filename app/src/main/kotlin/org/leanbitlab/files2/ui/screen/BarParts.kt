@@ -42,6 +42,8 @@ import org.leanbitlab.files2.ui.icons.SortIcon
 import org.leanbitlab.files2.ui.icons.ViewModeIcon
 import org.leanbitlab.files2.ui.state.ViewMode
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkDisabledAlpha
+import org.leanbitlab.files2.ui.theme.PaperInkElevation
 
 /** Tactile rounded icon button; [label] is the accessibility name. [icon] receives the tint to draw with. */
 @Composable
@@ -74,7 +76,7 @@ fun IconAction(
         modifier = modifier
             .size(buttonSize)
             .clip(shape)
-            .alpha(if (enabled) 1f else 0.35f)
+            .alpha(if (enabled) 1f else PaperInkDisabledAlpha)
             .then(containerMod)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label },
@@ -99,7 +101,7 @@ fun FloatingBar(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(8.dp, BottomBarShape, clip = false)
+            .shadow(PaperInkElevation.bar, BottomBarShape, clip = false)
             .background(colors.surface, BottomBarShape)
             .then(if (!isImeVisible) Modifier.navigationBarsPadding() else Modifier),
     ) {

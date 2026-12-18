@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -51,6 +50,7 @@ import org.leanbitlab.files2.ui.screen.IconAction
 import org.leanbitlab.files2.ui.state.AudioPlayerController
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkDisabledAlpha
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -86,7 +86,7 @@ fun AudioPlayerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(PaperInkShapes.dialog)
                     .background(colors.surface)
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -94,7 +94,7 @@ fun AudioPlayerDialog(
                 Box(
                     modifier = Modifier
                         .size(72.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(PaperInkShapes.bar)
                         .background(colors.surfaceRaised),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -186,8 +186,8 @@ fun AudioPlayerDialog(
 private fun TrackStepButton(enabled: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         modifier = Modifier
-            .size(40.dp)
-            .alpha(if (enabled) 1f else 0.3f)
+            .size(44.dp)
+            .alpha(if (enabled) 1f else PaperInkDisabledAlpha)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

@@ -94,6 +94,21 @@ object PaperInkShapes {
     val bar: Shape = RoundedCornerShape(18.dp)
 }
 
+/** One fade for every disabled control. */
+const val PaperInkDisabledAlpha = 0.4f
+
+/** Two shadow levels: floating bars, strips and chips; dialogs, menus and banners. */
+object PaperInkElevation {
+    val bar = 6.dp
+    val overlay = 10.dp
+}
+
+/** One enter and one exit duration for every transition. */
+object PaperInkMotion {
+    const val EnterMs = 160
+    const val ExitMs = 140
+}
+
 enum class ThemeChoice {
     SYSTEM,
     DARK,

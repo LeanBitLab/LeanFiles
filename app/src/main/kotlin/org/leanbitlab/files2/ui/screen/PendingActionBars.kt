@@ -18,6 +18,7 @@ import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.DirUiState
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkElevation
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
 /** The paste bar and the extract bar. Only one of the two can be staged at a time. */
@@ -50,7 +51,7 @@ fun ExtractActionBar(canExtractHere: Boolean, onExtract: () -> Unit, onCancel: (
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .shadow(4.dp, ClipboardStripShape)
+            .shadow(PaperInkElevation.bar, ClipboardStripShape)
             .clip(ClipboardStripShape)
             .background(colors.surfaceRaised)
             .padding(horizontal = 8.dp, vertical = 6.dp),

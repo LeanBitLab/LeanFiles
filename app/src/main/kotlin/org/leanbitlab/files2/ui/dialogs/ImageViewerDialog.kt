@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -35,7 +36,6 @@ import org.leanbitlab.files2.data.model.ImageLoadResult
 import org.leanbitlab.files2.data.model.ImageViewerState
 import org.leanbitlab.files2.ui.state.ImageViewerController
 import org.leanbitlab.files2.ui.state.ImageViewerGeometry
-import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
 @Composable
@@ -44,8 +44,9 @@ fun ImageViewerDialog(
     controller: ImageViewerController,
     onDismiss: () -> Unit,
 ) {
-    val colors = LocalPaperInkColors.current
     val latestState by rememberUpdatedState(state)
+
+    ViewerSystemBars(hideStatusBar = false)
 
     BackHandler {
         when {
@@ -58,7 +59,7 @@ fun ImageViewerDialog(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.bg),
+            .background(Color.Black),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val density = LocalDensity.current
@@ -164,8 +165,8 @@ fun ImageViewerDialog(
                     }
                     is ImageLoadResult.Loading -> {
                         BasicText(
-                            text = "LOADING IMAGE...",
-                            style = PaperInkType.label.copy(color = colors.inkMuted),
+                            text = "LOADING...",
+                            style = PaperInkType.label.copy(color = Color.White.copy(alpha = 0.7f)),
                         )
                     }
                     is ImageLoadResult.Error -> {
@@ -175,12 +176,12 @@ fun ImageViewerDialog(
                         ) {
                             BasicText(
                                 text = "FAILED TO LOAD IMAGE",
-                                style = PaperInkType.label.copy(color = colors.ink),
+                                style = PaperInkType.label.copy(color = Color.White),
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             BasicText(
                                 text = res.message,
-                                style = PaperInkType.meta.copy(color = colors.inkMuted),
+                                style = PaperInkType.meta.copy(color = Color.White.copy(alpha = 0.7f)),
                             )
                         }
                     }

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,11 +32,12 @@ import org.leanbitlab.files2.ui.screen.TransferFormatters
 import org.leanbitlab.files2.ui.state.AnalyzerState
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkDisabledAlpha
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
 private val STAGES = listOf("SAME SIZE", "SAME FIRST 4 KB", "SAME LAST 4 KB", "SAME SHA-256")
-private val DupeCardShape = RoundedCornerShape(16.dp)
+private val DupeCardShape = PaperInkShapes.bar
 
 @Composable
 fun AnalyzerDupes(state: AnalyzerState, onFind: () -> Unit, onReveal: (String) -> Unit) {
@@ -76,7 +76,7 @@ private fun StartPane(candidates: Int, onFind: () -> Unit) {
                 modifier = Modifier
                     .heightIn(min = 42.dp)
                     .clip(PaperInkShapes.button)
-                    .alpha(if (candidates > 1) 1f else 0.35f)
+                    .alpha(if (candidates > 1) 1f else PaperInkDisabledAlpha)
                     .background(btnPal.bg, PaperInkShapes.button)
                     .clickable(enabled = candidates > 1, role = Role.Button, onClick = onFind)
                     .padding(horizontal = 24.dp)

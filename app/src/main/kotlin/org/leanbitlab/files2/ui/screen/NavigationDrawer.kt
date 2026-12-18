@@ -50,6 +50,7 @@ import org.leanbitlab.files2.ui.icons.SettingsIcon
 import org.leanbitlab.files2.ui.icons.StorageIcon
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
+import org.leanbitlab.files2.ui.theme.PaperInkMotion
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -80,8 +81,8 @@ fun NavigationDrawer(
     val isSaf = currentPath.startsWith("saf:")
     val panelAnimMod = visibilityScope?.run {
         Modifier.animateEnterExit(
-            enter = slideInHorizontally(tween(180)) { -it / 4 } + fadeIn(tween(160)),
-            exit = slideOutHorizontally(tween(140)) { -it / 4 } + fadeOut(tween(140)),
+            enter = slideInHorizontally(tween(PaperInkMotion.EnterMs)) { -it / 4 } + fadeIn(tween(PaperInkMotion.EnterMs)),
+            exit = slideOutHorizontally(tween(PaperInkMotion.ExitMs)) { -it / 4 } + fadeOut(tween(PaperInkMotion.ExitMs)),
         )
     } ?: Modifier
 
