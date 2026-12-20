@@ -169,7 +169,7 @@ private fun PassivePane(model: DirScreenModel, pane: PaneState, dragState: DualP
     // Navigating in the second pane also moves focus to it, so Back, tabs and the toolbar act on what you just opened.
     fun focusAfter(action: () -> Unit) { action(); model.focusOtherPane() }
 
-    Column(Modifier.fillMaxSize().background(colors.surface)) {
+    Column(Modifier.fillMaxSize().background(colors.bg)) {
         PaneHeader(
             pane.crumbs, active = false, volumes,
             onNavigatePath = { path -> focusAfter { model.dualPane.load(path.encodeToByteArray()) } },
@@ -227,25 +227,26 @@ private fun PaneHeader(
     onFocus: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
-    val activePal = FileCategoryColors.uiAccentPalette(colors.isDark)
-    val bg = if (active) activePal.bg else colors.surface
-    val ink = if (active) activePal.text else colors.ink
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(36.dp)
-            .background(bg)
-            .clickable(enabled = !active, role = Role.Button, onClickLabel = "Focus this pane", onClick = onFocus),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PaneVolumeButton(ink, volumes, onNavigatePath)
-        BreadcrumbTrail(
-            crumbs = crumbs,
-            fallbackPath = crumbs.lastOrNull()?.pathBytes?.decodeToString().orEmpty(),
-            onNavigatePath = onNavigatePath,
-            onNavigateUp = onUp,
-            modifier = Modifier.weight(1f).padding(start = 6.dp, end = 10.dp),
-        )
+    // Focus is marked softly: a raised surface and a thin accent line, not a coloured fill.
+    val accent = FileCategoryColors.uiAccentPalette(colors.isDark).text
+    Column(Modifier.fillMaxWidth().background(if (active) colors.surfaceRaised else colors.surface)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp)
+                .clickable(enabled = !active, role = Role.Button, onClickLabel = "Focus this pane", onClick = onFocus),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PaneVolumeButton(colors.ink, volumes, onNavigatePath)
+            BreadcrumbTrail(
+                crumbs = crumbs,
+                fallbackPath = crumbs.lastOrNull()?.pathBytes?.decodeToString().orEmpty(),
+                onNavigatePath = onNavigatePath,
+                onNavigateUp = onUp,
+                modifier = Modifier.weight(1f).padding(start = 6.dp, end = 10.dp),
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(2.dp).background(if (active) accent else colors.surface))
     }
 }
 

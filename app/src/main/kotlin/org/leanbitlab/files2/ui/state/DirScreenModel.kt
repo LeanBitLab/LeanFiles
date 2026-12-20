@@ -156,7 +156,10 @@ class DirScreenModel(
         val wasOn = dualPane.enabled
         val pane = dualPane.pane.value.pathBytes
         if (!on && wasOn && pane.isNotEmpty()) tabsController.releaseSecondPane(pane.decodeToString())
-        if (on && !wasOn) dualPane.load(tabsController.bindSecondPane().encodeToByteArray())
+        if (on && !wasOn) {
+            val storageRoot = navigationController.volumes.value.firstOrNull { it.isAvailable }?.path ?: "/storage/emulated/0"
+            dualPane.load(tabsController.bindSecondPane(storageRoot).encodeToByteArray())
+        }
         dualPane.setEnabled(on, currentPathBytes)
     }
     fun focusOtherPane() { dualPane.swap(currentPathBytes)?.let(::loadPath) }

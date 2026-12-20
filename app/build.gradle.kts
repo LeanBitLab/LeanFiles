@@ -47,6 +47,7 @@ android {
         minSdk = 23
         targetSdk = 36
         versionCode = 1
+        manifestPlaceholders["appLabel"] = "LeanFiles"
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testProguardFiles("proguard-rules-test.pro")
@@ -54,12 +55,14 @@ android {
     }
 
     // One APK per phone type, plus a universal one that the verification gates measure.
+    // `-Plf.debugAbi=x86_64` (or arm64-v8a) builds one split APK instead of four, for quick test builds; unset for releases.
+    val singleAbi: String? = providers.gradleProperty("lf.debugAbi").orNull
     splits {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = true
+            include(*(singleAbi?.let { arrayOf(it) } ?: arrayOf("arm64-v8a", "armeabi-v7a", "x86_64")))
+            isUniversalApk = singleAbi == null
         }
     }
 
@@ -80,6 +83,11 @@ android {
     testBuildType = "release"
 
     buildTypes {
+        // Side-by-side debug install: own package and label, no R8 or resource shrinking, so it builds much faster.
+        debug {
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "LeanFiles Debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

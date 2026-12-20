@@ -111,7 +111,7 @@ class TabsControllerTest {
     @Test
     fun secondPaneOpensAHomeTabWithOneTabAndWritesBackToIt() {
         val tabs = TabsController(null, "/a")
-        assertEquals("home:", tabs.bindSecondPane())
+        assertEquals("home:", tabs.bindSecondPane("/root"))
         assertEquals(listOf("/a", "home:"), tabs.tabs.value.map { it.path })
         tabs.releaseSecondPane("/x")
         assertEquals(listOf("/a", "/x"), tabs.tabs.value.map { it.path })
@@ -121,7 +121,7 @@ class TabsControllerTest {
     @Test
     fun secondPaneIsTheLastTabAndWritesBackToIt() {
         val tabs = threeTabs().apply { switchTab(0) }
-        assertEquals("/c", tabs.bindSecondPane())
+        assertEquals("/c", tabs.bindSecondPane("/root"))
         tabs.releaseSecondPane("/d")
         assertEquals(listOf("/a", "/b", "/d"), tabs.tabs.value.map { it.path })
     }
@@ -129,6 +129,15 @@ class TabsControllerTest {
     @Test
     fun secondPaneSkipsTheActiveLastTab() {
         val tabs = threeTabs()
-        assertEquals("/b", tabs.bindSecondPane())
+        assertEquals("/b", tabs.bindSecondPane("/root"))
+    }
+
+    @Test
+    fun secondPaneNeverRepeatsTheActiveFolder() {
+        val tabs = TabsController(null, "home:").apply { createNewTab("home:", activate = false) }
+        assertEquals("/root", tabs.bindSecondPane("/root"))
+        assertEquals(listOf("home:", "home:", "/root"), tabs.tabs.value.map { it.path })
+        assertEquals("/root", tabs.bindSecondPane("/root"))
+        assertEquals(3, tabs.tabs.value.size)
     }
 }

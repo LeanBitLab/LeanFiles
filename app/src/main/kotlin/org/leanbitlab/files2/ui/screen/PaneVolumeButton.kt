@@ -39,7 +39,7 @@ internal fun PaneVolumeButton(ink: Color, volumes: List<StorageVolume>, onSelect
             .padding(start = 6.dp)
             .height(28.dp)
             .clip(PaperInkShapes.chip)
-            .background(colors.surfaceRaised)
+            .background(colors.bg)
             .clickable(role = Role.Button, onClickLabel = "Choose storage") { open = true }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

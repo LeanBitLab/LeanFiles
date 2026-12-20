@@ -190,10 +190,14 @@ class TabsController(
 
     private var secondPaneTab = -1
 
-    /** Dual pane starts: the last tab other than the active one is the second pane; with none, a background Home tab is opened. */
-    fun bindSecondPane(): String {
-        val idx = _tabs.value.indices.lastOrNull { it != _activeTabIndex.value }
-            ?: createNewTab("home:", activate = false).tabIndex
+    /**
+     * Dual pane starts: the last tab other than the active one whose folder differs from the active folder is the
+     * second pane. With none, a background tab opens on Home, or on [storageRoot] when the active folder is Home.
+     */
+    fun bindSecondPane(storageRoot: String): String {
+        val activePath = _tabs.value.getOrNull(_activeTabIndex.value)?.path
+        val idx = _tabs.value.indices.lastOrNull { it != _activeTabIndex.value && _tabs.value[it].path != activePath }
+            ?: createNewTab(if (activePath == "home:") storageRoot else "home:", activate = false).tabIndex
         secondPaneTab = idx
         return _tabs.value[idx].path
     }
