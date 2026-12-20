@@ -16,7 +16,7 @@ LeanFiles is open source and community-funded. If it is useful to you, please co
 - **Storage access**: All-files access, plus folders you grant through the system picker.
 
 ### Changed
-- **Small and offline**: A Zig core does the heavy work, so the app is about 2.6 MB and needs no internet permission.
+- **Small and offline**: A Zig core does the heavy work, so the arm64-v8a APK is about 1.8 MB and the app needs no internet permission.
 
 ---
 

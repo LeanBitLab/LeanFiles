@@ -9,8 +9,8 @@
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Donate on Open Collective](https://img.shields.io/badge/Donate-Open_Collective-1f6feb?style=flat-square&logo=opencollective&logoColor=white)](https://opencollective.com/leanbitlab-org)
 
-**A complete file manager that works fully offline, in about 2.6 MB.**<br>
-A Zig core does the heavy work; Kotlin and Jetpack Compose draw a plain black-and-white "Paper and Ink" interface.
+**A fast, ultra-lightweight offline file manager for Android: under 1.8 MB (arm64-v8a, about 2.6 MB universal).**<br>
+Dual pane, archives, image viewer, video and music player, PDF and doc viewer, text and hex editor, storage analyzer and grep, powered by a native Zig core and Kotlin with Jetpack Compose.
 
 [Features](#features) • [Build](#build) • [More LeanBitLab apps](#more-leanbitlab-apps) • [Support](#support)
 
@@ -28,9 +28,9 @@ A Zig core does the heavy work; Kotlin and Jetpack Compose draw a plain black-an
 
 ## Why LeanFiles
 
-- **Completely offline**: no internet permission, no analytics, no trackers. A build gate checks the manifest, and links in Settings open in your own browser.
-- **Lightweight**: everything below fits in a universal APK of about 2.6 MB.
-- **Zig core**: listing, sorting, copy and move, trash, search, hashing, archives, HTML and DOCX parsing and PDF decryption run in native Zig code, off the UI thread.
+- **Fast native Zig core**: heavy operations (directory listing, sorting, copy and move, trash, search, hashing, archive handling, HTML and DOCX parsing and PDF decryption) run in compiled Zig off the UI thread, so the interface stays responsive under load.
+- **Ultra-lightweight**: everything below fits in under 1.8 MB for arm64-v8a (about 2.6 MB for the universal APK).
+- **Strictly offline**: no internet permission, no analytics, no trackers. A build gate checks the manifest, and links in Settings open in your own browser.
 - **Everything built in**: image, video, audio, PDF, text and hex, HTML and DOCX viewers, archive tools, a storage analyzer and grep, with no plugin or extra download.
 - **Safe by default**: deletes go to a trash you can undo, and copying or moving a folder never destroys the source.
 
@@ -42,7 +42,7 @@ No release is published yet. Build it from source (see [Build](#build)). Android
 
 | Area | Highlights |
 | :--- | :--- |
-| Browsing | Tabs, dual pane with drag and drop, breadcrumbs, bookmarks, home page with storage bar, sort and filter |
+| Browsing | Tabs, side-by-side dual pane with drag and drop (landscape and tablets), breadcrumbs, bookmarks, home page with storage bar, sort and filter |
 | Storage access | All-files access, plus folders you grant through the system picker (SAF) |
 | File operations | Copy, move, rename, batch rename, delete with undo, conflict dialog, transfer queue with progress |
 | Archives | Browse and extract ZIP, TAR, TAR.GZ and TAR.XZ; create ZIP, TAR and TAR.GZ; password ZIP entries; ZIP64; extraction refuses symlinks below the destination |
