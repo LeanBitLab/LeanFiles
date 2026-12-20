@@ -73,3 +73,5 @@ Thumbs.db
 # Local only: planning docs and task records (docs2/ is the tracked docs folder)
 /docs/
 /tasks/
+/tools/
+/Makefile
