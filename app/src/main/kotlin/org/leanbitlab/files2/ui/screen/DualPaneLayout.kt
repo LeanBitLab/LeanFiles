@@ -163,12 +163,17 @@ private fun PassivePane(model: DirScreenModel, pane: PaneState, dragState: DualP
     val volumes by model.navigationController.volumes.collectAsState()
     val bookmarks by model.navigationController.bookmarks.collectAsState()
     val homeOverview by model.homeRepository.overview.collectAsState()
+    // Same row style as the active pane so rows do not change shape when focus moves; this pane has no grid.
+    val rowMode = model.state.collectAsState().value.viewMode.let { if (it == ViewMode.GRID) ViewMode.LIST else it }
+
+    // Navigating in the second pane also moves focus to it, so Back, tabs and the toolbar act on what you just opened.
+    fun focusAfter(action: () -> Unit) { action(); model.focusOtherPane() }
 
     Column(Modifier.fillMaxSize().background(colors.surface)) {
         PaneHeader(
             pane.crumbs, active = false, volumes,
-            onNavigatePath = { model.dualPane.load(it.encodeToByteArray()) },
-            onUp = model.dualPane::navigateUp,
+            onNavigatePath = { path -> focusAfter { model.dualPane.load(path.encodeToByteArray()) } },
+            onUp = { focusAfter(model.dualPane::navigateUp) },
             onFocus = model::focusOtherPane,
         )
         val snap = pane.snapshot
@@ -179,8 +184,8 @@ private fun PassivePane(model: DirScreenModel, pane: PaneState, dragState: DualP
                 volumes = volumes,
                 bookmarks = bookmarks,
                 rootPath = volumes.firstOrNull { it.isAvailable }?.path ?: "/storage/emulated/0",
-                onOpenCategory = { cat -> model.dualPane.load("home:cat/${cat.routeKey}".encodeToByteArray()) },
-                onOpenPath = { path -> model.dualPane.load(path.encodeToByteArray()) },
+                onOpenCategory = { cat -> focusAfter { model.dualPane.load("home:cat/${cat.routeKey}".encodeToByteArray()) } },
+                onOpenPath = { path -> focusAfter { model.dualPane.load(path.encodeToByteArray()) } },
             )
             error != null -> PaneNote(error)
             snap == null -> PaneNote("READING DIRECTORY")
@@ -200,9 +205,9 @@ private fun PassivePane(model: DirScreenModel, pane: PaneState, dragState: DualP
                             item = item,
                             permRev = snap.permRev,
                             isSelected = false,
-                            onClick = { if (item.isDir) model.dualPane.openDirectory(row) else model.focusOtherPane() },
+                            onClick = { if (item.isDir) focusAfter { model.dualPane.openDirectory(row) } else model.focusOtherPane() },
                             onLongClick = model::focusOtherPane,
-                            mode = ViewMode.COMPACT,
+                            mode = rowMode,
                             modifier = dragMod,
                         )
                     }
@@ -239,7 +244,7 @@ private fun PaneHeader(
             fallbackPath = crumbs.lastOrNull()?.pathBytes?.decodeToString().orEmpty(),
             onNavigatePath = onNavigatePath,
             onNavigateUp = onUp,
-            modifier = Modifier.weight(1f).padding(end = 10.dp),
+            modifier = Modifier.weight(1f).padding(start = 6.dp, end = 10.dp),
         )
     }
 }

@@ -79,12 +79,6 @@ class TabsController(
         return openTab(path, title, deduplicate = false, activate = activate)
     }
 
-    fun secondaryTabPath(): String? =
-        _tabs.value.firstOrNull { it.tabIndex != _activeTabIndex.value }?.path
-
-    fun resolveSecondPanePath(): String =
-        secondaryTabPath() ?: createNewTab("home:", activate = false).path
-
     fun pushHistory(tabIndex: Int, previousPath: String) {
         if (previousPath.isEmpty()) return
         val stack = tabHistory.getOrPut(tabIndex) { ArrayDeque() }
@@ -178,19 +172,38 @@ class TabsController(
         return null
     }
 
-    fun updateCurrentTabPath(path: String) {
+    fun updateCurrentTabPath(path: String) = updateTabPath(_activeTabIndex.value, path)
+
+    private fun updateTabPath(index: Int, path: String) {
         val current = _tabs.value
-        val active = _activeTabIndex.value
-        if (active in current.indices) {
-            val updatedTab = current[active].copy(
+        if (index in current.indices) {
+            val updatedTab = current[index].copy(
                 path = path,
                 displayName = computeDisplayName(path),
             )
             val updatedList = current.toMutableList()
-            updatedList[active] = updatedTab
+            updatedList[index] = updatedTab
             _tabs.value = updatedList
             repo?.saveTab(updatedTab)
         }
+    }
+
+    private var secondPaneTab = -1
+
+    /** Dual pane starts: the last tab other than the active one is the second pane; with none, a background Home tab is opened. */
+    fun bindSecondPane(): String {
+        val idx = _tabs.value.indices.lastOrNull { it != _activeTabIndex.value }
+            ?: createNewTab("home:", activate = false).tabIndex
+        secondPaneTab = idx
+        return _tabs.value[idx].path
+    }
+
+    /** Dual pane ends: the second pane's folder goes back into its tab, or into a new tab when it has none. */
+    fun releaseSecondPane(path: String) {
+        val idx = secondPaneTab
+        secondPaneTab = -1
+        if (idx in _tabs.value.indices && idx != _activeTabIndex.value) updateTabPath(idx, path)
+        else openTab(path, activate = false)
     }
 
     private fun computeDisplayName(path: String): String {

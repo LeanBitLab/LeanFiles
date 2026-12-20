@@ -107,4 +107,28 @@ class TabsControllerTest {
         assertEquals("home:", tabs.popHistory(0))
         assertNull(tabs.popHistory(0))
     }
+
+    @Test
+    fun secondPaneOpensAHomeTabWithOneTabAndWritesBackToIt() {
+        val tabs = TabsController(null, "/a")
+        assertEquals("home:", tabs.bindSecondPane())
+        assertEquals(listOf("/a", "home:"), tabs.tabs.value.map { it.path })
+        tabs.releaseSecondPane("/x")
+        assertEquals(listOf("/a", "/x"), tabs.tabs.value.map { it.path })
+        assertEquals(0, tabs.activeTabIndex.value)
+    }
+
+    @Test
+    fun secondPaneIsTheLastTabAndWritesBackToIt() {
+        val tabs = threeTabs().apply { switchTab(0) }
+        assertEquals("/c", tabs.bindSecondPane())
+        tabs.releaseSecondPane("/d")
+        assertEquals(listOf("/a", "/b", "/d"), tabs.tabs.value.map { it.path })
+    }
+
+    @Test
+    fun secondPaneSkipsTheActiveLastTab() {
+        val tabs = threeTabs()
+        assertEquals("/b", tabs.bindSecondPane())
+    }
 }
