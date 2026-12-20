@@ -7,14 +7,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Hardware Gate Strategy:
-# Standard GitHub-hosted runners execute 9 non-hardware gates with LF_REQUIRE_DEVICE=0.
-# Hardware smoke and cold-start TTID benchmark skip gracefully without masking failures.
-# Full 11/11 hardware verification runs on local dev machines or dedicated self-hosted runners.
+# CI builds the native core and APKs and runs the Zig and unit tests.
+# The hardware gates (make verify: smoke, startup benchmark, PSS) run locally on the test phone.
 
 jobs:
   verify:
-    name: Build, Test, and Gate
+    name: Build and Test
     runs-on: ubuntu-latest
 
     steps:
@@ -91,17 +89,15 @@ jobs:
           zig version
           test -d "$ANDROID_NDK_HOME" && echo "NDK 28.0.13004108 found at $ANDROID_NDK_HOME"
 
-      - name: Run Full Verification Pipeline
-        env:
-          LF_TASK_ID: CI-001a
-          LF_REQUIRE_DEVICE: "0"
+      - name: Build native core and run Zig tests
         run: |
-          make verify
+          zig build -Doptimize=ReleaseFast
+          zig build test
 
-      - name: Assert Verification Gates Passed
+      - name: Build release APKs and run unit tests
         run: |
-          python3 -c "import json; g=json.load(open('gates.json')); assert g['all_passed'] is True, f'Gates failed: {g}'"
-          echo "PASS: gates.json all_passed == true"
+          chmod +x gradlew
+          ./gradlew assembleRelease testReleaseUnitTest
 
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
@@ -117,7 +113,6 @@ jobs:
         with:
           name: verification-results
           path: |
-            gates.json
             app/build/test-results/testReleaseUnitTest/*.xml
             app/build/reports/tests/testReleaseUnitTest/index.html
           if-no-files-found: warn

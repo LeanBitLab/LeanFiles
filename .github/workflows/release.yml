@@ -55,7 +55,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          body_path: docs/releasenote/release_notes_${{ github.ref_name }}.md
+          body_path: docs2/releasenote/release_notes_${{ github.ref_name }}.md
           files: app/build/outputs/apk/release/*.apk
 
       - name: Announce on Telegram
