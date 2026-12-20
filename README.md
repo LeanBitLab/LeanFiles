@@ -28,14 +28,23 @@
 ## Why LeanFiles
 
 - **Fast native Zig core**: heavy operations (directory listing, sorting, copy and move, trash, search, hashing, archive handling, HTML and DOCX parsing and PDF decryption) run in compiled Zig off the UI thread, so the interface stays responsive under load.
-- **Ultra-lightweight**: everything below fits in under 1.8 MB for arm64-v8a (about 2.6 MB for the universal APK).
+- **Ultra-lightweight**: everything below fits in under 1.8 MB for arm64-v8a (about 2.7 MB for the universal APK).
 - **Strictly offline**: no internet permission, no analytics, no trackers. A build gate checks the manifest, and links in Settings open in your own browser.
 - **Everything built in**: image, video, audio, PDF, text and hex, HTML and DOCX viewers, archive tools, a storage analyzer and grep, with no plugin or extra download.
 - **Safe by default**: deletes go to a trash you can undo, and copying or moving a folder never destroys the source.
 
 ## Download
 
-No release is published yet. Build it from source (see [Build](#build)). Android 6.0 (API 23) or newer; arm64-v8a, armeabi-v7a and x86_64.
+Get the APK from the [latest release](https://github.com/LeanBitLab/LeanFiles/releases/latest). Android 6.0 (API 23) or newer.
+
+| APK | Use it on |
+| :--- | :--- |
+| `app-arm64-v8a-release.apk` | Most modern phones (about 1.8 MB) |
+| `app-armeabi-v7a-release.apk` | Older 32-bit phones |
+| `app-x86_64-release.apk` | Emulators and x86 devices |
+| `app-universal-release.apk` | Any of the above, larger (about 2.7 MB) |
+
+Or build it from source (see [Build](#build)).
 
 ## Features
 
