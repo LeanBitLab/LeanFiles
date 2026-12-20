@@ -10,7 +10,7 @@
 [![Donate on Open Collective](https://img.shields.io/badge/Donate-Open_Collective-1f6feb?style=flat-square&logo=opencollective&logoColor=white)](https://opencollective.com/leanbitlab-org)
 
 **A fast, ultra-lightweight offline file manager for Android: dual pane + archives + image viewer + video & music player + PDF & doc viewer + text/hex editor + storage analyzer + grep, all under 1.8 MB.**<br>
-Powered by a native Zig core and a Kotlin and Jetpack Compose interface.
+**Powered by a native Zig core**, with a Kotlin and Jetpack Compose interface.
 
 [Features](#features) • [Build](#build) • [More LeanBitLab apps](#more-leanbitlab-apps) • [Support](#support)
 
