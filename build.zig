@@ -205,6 +205,7 @@ fn jniModule(
 fn findPinnedNdk(b: *std.Build) []const u8 {
     const env = &b.graph.environ_map;
     if (env.get("ANDROID_NDK_HOME")) |path| return path;
-    const android_home = env.get("ANDROID_HOME") orelse "/home/user/Android/Sdk";
+    const android_home = env.get("ANDROID_HOME") orelse
+        b.pathJoin(&.{ env.get("HOME") orelse "", "Android", "Sdk" });
     return b.pathJoin(&.{ android_home, "ndk", pinned_ndk_version });
 }
