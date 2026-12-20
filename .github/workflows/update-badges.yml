@@ -1,0 +1,80 @@
+name: Update badges
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+  # the release workflow publishes the release, so the badges are never a day behind
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-badges
+
+jobs:
+  update-badges:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate badge SVGs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          repo = os.environ.get('GITHUB_REPOSITORY', 'LeanBitLab/LeanFiles')
+
+          def gh(*args):
+              r = subprocess.run(['gh', 'api', *args], capture_output=True, text=True)
+              return r.stdout if r.returncode == 0 else ''
+
+          tag = gh(f'repos/{repo}/releases/latest', '--jq', '.tag_name').strip() or 'none'
+          counts = gh(f'repos/{repo}/releases', '--paginate', '--jq', '.[].assets[]?.download_count').split()
+          downloads = sum(int(c) for c in counts)
+          stars = int(gh(f'repos/{repo}', '--jq', '.stargazers_count') or 0)
+
+          def short(n):
+              for div, suffix in ((1_000_000, 'M'), (1_000, 'k')):
+                  if n >= div:
+                      v = n / div
+                      return (f'{v:.1f}' if v < 10 else f'{v:.0f}').removesuffix('.0') + suffix
+              return str(n)
+
+          # widths follow shields: about 7px per character at Verdana 11px, 10px padding
+          def badge(label, value, color):
+              lw, vw = len(label) * 7 + 10, len(value) * 7 + 10
+              return (
+                  f'<svg xmlns="http://www.w3.org/2000/svg" width="{lw + vw}" height="20" role="img" '
+                  f'aria-label="{label}: {value}"><title>{label}: {value}</title>'
+                  f'<g shape-rendering="crispEdges"><rect width="{lw}" height="20" fill="#555"/>'
+                  f'<rect x="{lw}" width="{vw}" height="20" fill="{color}"/></g>'
+                  f'<g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">'
+                  f'<text x="{lw / 2:g}" y="14">{label}</text><text x="{lw + vw / 2:g}" y="14">{value}</text></g></svg>\n'
+              )
+
+          os.makedirs('docs2/badges', exist_ok=True)
+          for name, label, value, color in (
+              ('release', 'Release', tag, '#007ec6'),
+              ('downloads', 'Downloads', short(downloads), '#4c1'),
+              ('stars', 'Stars', short(stars), '#dfb317'),
+          ):
+              open(f'docs2/badges/{name}.svg', 'w').write(badge(label, value, color))
+          print(f'release {tag} | {downloads} downloads | {stars} stars')
+          PY
+
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add docs2/badges
+          git diff --staged --quiet && { echo "Badges unchanged"; exit 0; }
+          git commit -m "chore: update README badges [skip ci]"
+          # main moves while this runs: rebase onto it, or the push is rejected
+          git pull --rebase origin main
+          git push

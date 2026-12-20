@@ -2,9 +2,9 @@
 
 <div align="center">
 
-[![Release](https://img.shields.io/github/v/release/LeanBitLab/LeanFiles?style=flat-square&label=Release)](https://github.com/LeanBitLab/LeanFiles/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/LeanBitLab/LeanFiles/total?style=flat-square&label=Downloads)](https://github.com/LeanBitLab/LeanFiles/releases)
-[![Stars](https://img.shields.io/github/stars/LeanBitLab/LeanFiles?style=flat-square&label=Stars)](https://github.com/LeanBitLab/LeanFiles/stargazers)
+[![Release](docs2/badges/release.svg)](https://github.com/LeanBitLab/LeanFiles/releases/latest)
+[![Downloads](docs2/badges/downloads.svg)](https://github.com/LeanBitLab/LeanFiles/releases)
+[![Stars](docs2/badges/stars.svg)](https://github.com/LeanBitLab/LeanFiles/stargazers)
 [![CI](https://img.shields.io/github/actions/workflow/status/LeanBitLab/LeanFiles/ci.yml?style=flat-square&label=CI)](https://github.com/LeanBitLab/LeanFiles/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Donate on Open Collective](https://img.shields.io/badge/Donate-Open_Collective-1f6feb?style=flat-square&logo=opencollective&logoColor=white)](https://opencollective.com/leanbitlab-org)
