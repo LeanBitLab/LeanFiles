@@ -123,6 +123,18 @@ pub fn renameatZ(old_fd: fd_t, old: [*:0]const u8, new_fd: fd_t, new: [*:0]const
     try check(c.renameat(old_fd, old, new_fd, new));
 }
 
+/// Rename that fails with PathAlreadyExists instead of replacing `new`. Raw syscall (bionic has no
+/// renameat2 before API 30). Filesystems that reject the flag (some FUSE/sdcardfs) get a plain rename,
+/// so callers must still check for the target first.
+pub fn renameatNoReplaceZ(old_fd: fd_t, old: [*:0]const u8, new_fd: fd_t, new: [*:0]const u8) Error!void {
+    const rc = std.os.linux.renameat2(old_fd, old, new_fd, new, .{ .NOREPLACE = true });
+    switch (std.os.linux.errno(rc)) {
+        .SUCCESS => return,
+        .INVAL, .NOSYS, .OPNOTSUPP => return renameatZ(old_fd, old, new_fd, new),
+        else => |e| return fail(e),
+    }
+}
+
 pub fn unlinkatZ(dir_fd: fd_t, path: [*:0]const u8, flags: u32) Error!void {
     try check(c.unlinkat(dir_fd, path, @intCast(flags)));
 }

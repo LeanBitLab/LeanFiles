@@ -40,6 +40,7 @@ import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
+import org.leanbitlab.files2.ui.state.TrashRetention
 import org.leanbitlab.files2.ui.theme.ThemeChoice
 
 internal val SettingsCardShape = PaperInkShapes.button
@@ -49,6 +50,7 @@ data class GeneralSettingsState(
     val sortField: Int = SortSpec.FIELD_NAME,
     val showHidden: Boolean = false,
     val dirsFirst: Boolean = true,
+    val trashRetention: TrashRetention = TrashRetention.DEFAULT,
 )
 
 @Composable
@@ -72,6 +74,7 @@ internal fun GeneralSettingsContent(
     onToggleShowHidden: () -> Unit,
     onToggleDirsFirst: () -> Unit,
     onClearThumbnailCache: () -> Unit,
+    onSelectTrashRetention: (TrashRetention) -> Unit = {},
 ) {
     val colors = LocalPaperInkColors.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -101,6 +104,14 @@ internal fun GeneralSettingsContent(
             Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(colors.hairline))
             CompactToggleRow("Folders first", { FolderIcon(tint = it) }, state.dirsFirst, onToggleDirsFirst)
         }
+        BasicText("TRASH AUTO-DELETE", style = PaperInkType.label.copy(color = colors.inkMuted))
+        IconChipGroup(
+            items = TrashRetention.entries.map { r ->
+                IconChip(r, r.label) { BasicText(r.glyph, style = PaperInkType.label.copy(color = it), maxLines = 1) }
+            },
+            selected = state.trashRetention,
+            onSelect = onSelectTrashRetention,
+        )
         CompactActionRow("Thumbnail cache", "CLEAR", icon = { DeleteIcon(tint = it) }, onClick = onClearThumbnailCache)
     }
 }

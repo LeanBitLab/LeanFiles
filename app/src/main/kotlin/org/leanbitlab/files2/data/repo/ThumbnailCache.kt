@@ -110,7 +110,8 @@ object ThumbnailCache {
             } else {
                 decodeImageThumbnail(context, path, targetPx)
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            android.util.Log.w("LF_THUMB", "decode failed: $path", t)
             null
         }
         if (bitmap == null) {
@@ -221,7 +222,8 @@ object ThumbnailCache {
                 retriever.getFrameAtTime(-1, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             }
             frame?.let { fitToTarget(it, targetPx) }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            android.util.Log.w("LF_THUMB", "video frame failed: $path", t)
             null
         } finally {
             try {

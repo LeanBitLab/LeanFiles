@@ -229,7 +229,8 @@ object ImageLoaderHelper {
                 ExifInterface.ORIENTATION_ROTATE_270 -> 270
                 else -> 0
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            android.util.Log.w("LFViewer", "exif orientation failed: $path", t)
             0
         }
     }
@@ -285,7 +286,8 @@ object ImageLoaderHelper {
                 focalLength = focalLength,
                 gpsCoordinates = gpsCoordinates,
             )
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            android.util.Log.w("LFViewer", "exif details failed: $path", t)
             null
         }
     }

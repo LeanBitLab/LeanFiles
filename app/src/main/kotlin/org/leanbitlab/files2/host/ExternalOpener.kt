@@ -109,8 +109,9 @@ object ExternalOpener {
     internal fun isAllowedPath(context: Context, path: String): Boolean {
         if (path.startsWith("saf:") || path.startsWith("content://")) {
             val uri = Uri.parse(path.removePrefix("saf:"))
-            val auth = uri.authority ?: return false
-            val pkg = context.packageName
+            // host, not authority: `content://0@<pkg>.files/x` carries a user id that Android strips when routing.
+            val auth = uri.host?.lowercase() ?: return false
+            val pkg = context.packageName.lowercase()
             return auth != "$pkg.files" && auth != "$pkg.documents"
         }
         return runCatching {

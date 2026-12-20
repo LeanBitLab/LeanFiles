@@ -60,7 +60,7 @@ class DirScreenModel(
     val htmlViewerController = HtmlViewerController(bridge, context?.contentResolver, scope)
     val analyzerController = AnalyzerController(scope)
     val grepController = GrepController(scope)
-    private val uiPrefs = context?.getSharedPreferences("lf_ui", android.content.Context.MODE_PRIVATE)
+    private val uiPrefs = context?.getSharedPreferences("lf_ui", android.content.Context.MODE_PRIVATE)?.also { trashController.attachPrefs(it) }
     val homeRepository = HomeRepository(uiPrefs)
     val dialogCoordinator = DialogCoordinator(
         stateFlow = _state, fileMutationsController = fileMutationsController, trashController = trashController,

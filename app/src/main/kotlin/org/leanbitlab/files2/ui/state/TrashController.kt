@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.state
 
+import android.content.SharedPreferences
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,35 @@ class TrashController(
     val trashItems: StateFlow<List<TrashProjectionEntry>> = _trashItems.asStateFlow()
 
     private var undoJob: Job? = null
+
+    val retention = MutableStateFlow(TrashRetention.DEFAULT)
+    private var prefs: SharedPreferences? = null
+
+    /** Loads the saved retention and, a few seconds later, deletes what has already expired. */
+    fun attachPrefs(p: SharedPreferences) {
+        prefs = p
+        retention.value = TrashRetention.read(p)
+        scope.launch { delay(PURGE_DELAY_MS); allTrashDirs.forEach { reconcile(it) }; purgeExpired() }
+    }
+
+    fun setRetention(choice: TrashRetention) {
+        retention.value = choice
+        prefs?.edit()?.putString(TrashRetention.PREF_KEY, choice.name)?.apply()
+        scope.launch { purgeExpired() }
+    }
+
+    /** Deletes entries older than the retention, in every known trash folder. Rows stay when a delete fails. */
+    suspend fun purgeExpired(now: Long = System.currentTimeMillis()) {
+        val store = repo ?: return
+        val cutoff = now - retention.value.millis
+        withContext(ioDispatcher) {
+            // deletedAt 0 means unknown, not "deleted in 1970".
+            store.getTrashEntries().filter { it.deletedAt in 1 until cutoff }.forEach {
+                if (TrashFolders.purge(allTrashDirs, it.id)) store.deleteTrashEntry(it.id)
+            }
+        }
+        loadTrashProjection()
+    }
 
     /** Every trash folder the app writes to. Empty means only the folder passed to each call is known. */
     var knownTrashDirs: List<File> = emptyList()
@@ -241,5 +271,9 @@ class TrashController(
             count++
         } while (TrashFileOps.present(candidate))
         return candidate
+    }
+
+    private companion object {
+        const val PURGE_DELAY_MS = 5_000L
     }
 }

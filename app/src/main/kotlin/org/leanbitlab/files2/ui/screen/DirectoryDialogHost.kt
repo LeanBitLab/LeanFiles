@@ -211,6 +211,7 @@ fun DirectoryDialogHost(
         }
         ActiveDialog.Settings -> {
             val themeChoice by model.themeChoice.collectAsState()
+            val trashRetention by model.trashController.retention.collectAsState()
             SettingsDialog(
                 themeChoice = themeChoice,
                 onThemeSelect = model::setThemeChoice,
@@ -220,12 +221,14 @@ fun DirectoryDialogHost(
                     sortField = state.sortField,
                     showHidden = state.showHidden,
                     dirsFirst = state.dirsFirst,
+                    trashRetention = trashRetention,
                 ),
                 onSelectViewMode = model::setViewMode,
                 onSelectSortField = { field -> model.setSort(field, state.sortDesc) },
                 onToggleShowHidden = model::toggleHidden,
                 onToggleDirsFirst = model::toggleDirsFirst,
                 onClearThumbnailCache = model::clearThumbnailCache,
+                onSelectTrashRetention = model.trashController::setRetention,
             )
         }
         null -> {}

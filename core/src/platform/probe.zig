@@ -194,6 +194,13 @@ pub fn renameAtRaw(old_fd: std.posix.fd_t, old_name: []const u8, new_fd: std.pos
     sys.renameatZ(old_fd, try toZ(&ob, old_name), new_fd, try toZ(&nb, new_name)) catch |e| return mapOpenError(e);
 }
 
+/// Like renameAtRaw but never replaces an existing target (ERR_EXISTS).
+pub fn renameAtNoReplaceRaw(old_fd: std.posix.fd_t, old_name: []const u8, new_fd: std.posix.fd_t, new_name: []const u8) CoreError!void {
+    var ob: [std.posix.PATH_MAX]u8 = undefined;
+    var nb: [std.posix.PATH_MAX]u8 = undefined;
+    sys.renameatNoReplaceZ(old_fd, try toZ(&ob, old_name), new_fd, try toZ(&nb, new_name)) catch |e| return mapOpenError(e);
+}
+
 pub fn unlinkAtRaw(dir_fd: std.posix.fd_t, name: []const u8, is_dir: bool) CoreError!void {
     var b: [std.posix.PATH_MAX]u8 = undefined;
     const flags: u32 = if (is_dir) std.posix.AT.REMOVEDIR else 0;

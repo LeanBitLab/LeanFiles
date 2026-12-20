@@ -145,3 +145,26 @@ test "inv:FS-005 cross-language sidecar fixture verification" {
         try pl_file.writeStreamingAll(std.testing.io, "test payload bytes for cross-language verification\n");
     } else |_| {}
 }
+
+test "restore never replaces a file that appears after the existence check" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "a", .data = "payload" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "b", .data = "keep me" });
+    const fd = tmp.dir.handle;
+
+    // Positive control: a plain rename silently replaces b.
+    try platform.renameAtRaw(fd, "a", fd, "b");
+    var buf: [16]u8 = undefined;
+    try std.testing.expectEqualStrings("payload", try tmp.dir.readFile(std.testing.io, "b", &buf));
+
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "a", .data = "second" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "b", .data = "keep me" });
+    try std.testing.expectError(error.ERR_EXISTS, platform.renameAtNoReplaceRaw(fd, "a", fd, "b"));
+    try std.testing.expectEqualStrings("keep me", try tmp.dir.readFile(std.testing.io, "b", &buf));
+    try std.testing.expectEqualStrings("second", try tmp.dir.readFile(std.testing.io, "a", &buf));
+
+    try tmp.dir.deleteFile(std.testing.io, "b");
+    try platform.renameAtNoReplaceRaw(fd, "a", fd, "b");
+    try std.testing.expectEqualStrings("second", try tmp.dir.readFile(std.testing.io, "b", &buf));
+}

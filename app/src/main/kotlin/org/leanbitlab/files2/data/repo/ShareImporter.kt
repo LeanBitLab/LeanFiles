@@ -46,10 +46,12 @@ class ShareImporter(private val resolver: ContentResolver, private val ownPackag
             .isSuccess
     }
 
-    private fun isAccepted(uri: Uri): Boolean {
+    internal fun isAccepted(uri: Uri): Boolean {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
-        val authority = uri.authority ?: return false
-        return authority != ownPackage && !authority.startsWith("$ownPackage.")
+        // host, not authority: `content://0@<pkg>.files/x` carries a user id that Android strips when routing.
+        val host = uri.host?.lowercase() ?: return false
+        val own = ownPackage.lowercase()
+        return host != own && !host.startsWith("$own.")
     }
 
     private fun displayName(uri: Uri): String {

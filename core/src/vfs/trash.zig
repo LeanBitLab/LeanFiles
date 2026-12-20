@@ -262,7 +262,7 @@ pub fn restoreEntry(trash_dir_path: []const u8, trash_id: u64, dst_path_override
         return error.ERR_EXISTS;
     } else |_| {}
 
-    try platform.renameAtRaw(trash_fd, payload_name, dst_p.parent.handle, dst_p.basename);
+    try platform.renameAtNoReplaceRaw(trash_fd, payload_name, dst_p.parent.handle, dst_p.basename);
     platform.fsyncDir(dst_p.parent.handle);
     try platform.unlinkAtRaw(trash_fd, sidecar_name, false);
     platform.fsyncDir(trash_fd);

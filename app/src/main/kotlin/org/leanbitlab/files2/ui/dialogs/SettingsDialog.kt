@@ -28,6 +28,7 @@ import org.leanbitlab.files2.ui.icons.ChevronLeftIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.screen.FloatingBar
 import org.leanbitlab.files2.ui.screen.IconAction
+import org.leanbitlab.files2.ui.state.TrashRetention
 import org.leanbitlab.files2.ui.state.ViewMode
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
@@ -45,6 +46,7 @@ fun SettingsDialog(
     onToggleShowHidden: () -> Unit = {},
     onToggleDirsFirst: () -> Unit = {},
     onClearThumbnailCache: () -> Unit = {},
+    onSelectTrashRetention: (TrashRetention) -> Unit = {},
 ) {
     val colors = LocalPaperInkColors.current
     var section by remember { mutableStateOf<SettingsTab?>(null) }
@@ -92,6 +94,7 @@ fun SettingsDialog(
                         onToggleShowHidden = onToggleShowHidden,
                         onToggleDirsFirst = onToggleDirsFirst,
                         onClearThumbnailCache = onClearThumbnailCache,
+                        onSelectTrashRetention = onSelectTrashRetention,
                     )
                     SettingsTab.ABOUT -> AboutSettingsContent()
                     SettingsTab.WHATS_NEW -> WhatsNewSettingsContent()

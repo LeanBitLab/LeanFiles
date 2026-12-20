@@ -231,7 +231,8 @@ class HomeRepository(
             return try {
                 val fs = StatFs(dir.absolutePath)
                 fs.totalBytes to fs.availableBytes
-            } catch (_: Throwable) {
+            } catch (e: RuntimeException) {
+                android.util.Log.w("LF_HOME", "StatFs failed: ${dir.absolutePath}", e)
                 0L to 0L
             }
         }

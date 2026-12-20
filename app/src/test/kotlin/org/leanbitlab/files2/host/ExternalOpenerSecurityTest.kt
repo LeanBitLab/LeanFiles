@@ -63,6 +63,9 @@ class ExternalOpenerSecurityTest {
         val pkg = ctx.packageName
         assertFalse(ExternalOpener.isAllowedPath(ctx, "content://$pkg.files/root/db"))
         assertFalse(ExternalOpener.isAllowedPath(ctx, "saf:content://$pkg.documents/tree/x"))
+        assertFalse(ExternalOpener.isAllowedPath(ctx, "content://0@$pkg.files/app_files/x"))
+        assertFalse(ExternalOpener.isAllowedPath(ctx, "saf:content://0@$pkg.documents/tree/x"))
+        assertFalse(ExternalOpener.isAllowedPath(ctx, "content://${pkg.uppercase()}.files/x"))
         assertTrue(ExternalOpener.isAllowedPath(ctx, "content://com.example.docs/file/1"))
         assertTrue(ExternalOpener.isAllowedPath(ctx, "saf:content://com.android.externalstorage.documents/tree/primary%3ADownload"))
     }
