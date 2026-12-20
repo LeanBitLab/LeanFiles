@@ -99,6 +99,23 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease testReleaseUnitTest
 
+      - name: Check APK size budget
+        run: |
+          python3 - <<'PY'
+          import json, os
+          budget = json.load(open('spec/budgets.json'))['phase0']['apk_bytes_max']
+          out = 'app/build/outputs/apk/release'
+          sizes = {n: os.path.getsize(f'{out}/app-{n}-release.apk') for n in ('universal', 'arm64-v8a', 'armeabi-v7a', 'x86_64')}
+          lines = ['| APK | Bytes |', '|---|---|'] + [f'| {n} | {s:,} |' for n, s in sizes.items()]
+          lines += ['', f'Universal APK budget: {budget:,} bytes']
+          print('\n'.join(lines))
+          with open(os.environ.get('GITHUB_STEP_SUMMARY', os.devnull), 'a') as f:
+              f.write('\n'.join(lines) + '\n')
+          if sizes['universal'] > budget:
+              raise SystemExit(f"FAIL: universal APK {sizes['universal']:,} B exceeds the budget of {budget:,} B")
+          print('PASS: universal APK within budget')
+          PY
+
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         if: always()

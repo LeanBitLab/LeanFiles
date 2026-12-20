@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and help (Q&A)
+    url: https://github.com/LeanBitLab/LeanFiles/discussions/categories/q-a
+    about: For troubleshooting, setup help or questions. Please search existing discussions first.
+  - name: Ideas and general discussion
+    url: https://github.com/LeanBitLab/LeanFiles/discussions/categories/ideas
+    about: For early ideas that are not yet a concrete feature request.

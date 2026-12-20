@@ -1,0 +1,74 @@
+name: Bug report
+description: Report a bug, crash or unexpected behavior in LeanFiles
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched open and closed issues and discussions and found no duplicate.
+          required: true
+        - label: I can reproduce this on the latest release or the latest build from main.
+          required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What went wrong
+      description: A clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open folder ...
+        2. Long-press ...
+        3. Tap ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: LeanFiles version
+      description: Shown in Settings, About.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: Pixel 7, Android 15
+    validations:
+      required: true
+  - type: dropdown
+    id: access
+    attributes:
+      label: Storage access
+      options:
+        - All files access
+        - Folder granted through the system picker (SAF)
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: layout
+    attributes:
+      label: Layout
+      description: Dual pane only shows in landscape and on tablets.
+      options:
+        - Single pane
+        - Dual pane
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or crash report
+      description: "Run `adb logcat -d` right after the problem and paste the lines that mention `org.leanbitlab.files2`."
+      render: text
+    validations:
+      required: false

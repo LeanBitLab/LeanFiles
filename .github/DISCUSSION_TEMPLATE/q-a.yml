@@ -1,0 +1,19 @@
+title: "[Q&A] "
+body:
+  - type: markdown
+    attributes:
+      value: Please search existing discussions and issues before asking.
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      placeholder: How do I...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: LeanFiles version
+      placeholder: 0.1.0
+    validations:
+      required: true
