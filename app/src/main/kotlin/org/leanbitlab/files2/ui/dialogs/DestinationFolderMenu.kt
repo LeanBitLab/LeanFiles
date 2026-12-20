@@ -67,7 +67,7 @@ fun DestinationFolderMenu(
 }
 
 @Composable
-private fun FolderMenuRow(
+internal fun FolderMenuRow(
     label: String,
     path: String,
     onClick: () -> Unit,

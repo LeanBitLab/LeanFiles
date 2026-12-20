@@ -36,9 +36,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.leanbitlab.files2.ui.icons.ChevronLeftIcon
+import org.leanbitlab.files2.data.model.StorageVolume
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.DualPaneController
 import org.leanbitlab.files2.ui.state.PaneState
@@ -48,7 +47,6 @@ import org.leanbitlab.files2.ui.state.ViewMode
 import org.leanbitlab.files2.ui.state.joinPath
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
-import org.leanbitlab.files2.ui.theme.PaperInkDisabledAlpha
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -65,6 +63,7 @@ fun DualPaneBody(
     val activeState by model.state.collectAsState()
     val pane by model.dualPane.pane.collectAsState()
     val activeOnLeft by model.dualPane.activeOnLeft.collectAsState()
+    val volumes by model.navigationController.volumes.collectAsState()
     var fraction by rememberSaveable { mutableFloatStateOf(0.5f) }
     var widthPx by remember { mutableIntStateOf(1) }
     val dragState = remember { DualPaneDragState() }
@@ -74,7 +73,7 @@ fun DualPaneBody(
 
     val active: @Composable () -> Unit = {
         Column(Modifier.fillMaxSize()) {
-            PaneHeader(activeCrumbs, active = true, onUp = { model.navigateUp() }, onFocus = {})
+            PaneHeader(activeCrumbs, active = true, volumes, model::navigateToPath, onUp = { model.navigateUp() }, onFocus = {})
             Box(Modifier.weight(1f).fillMaxWidth()) { activeBody() }
         }
     }
@@ -166,7 +165,12 @@ private fun PassivePane(model: DirScreenModel, pane: PaneState, dragState: DualP
     val homeOverview by model.homeRepository.overview.collectAsState()
 
     Column(Modifier.fillMaxSize().background(colors.surface)) {
-        PaneHeader(pane.crumbs, active = false, onUp = model.dualPane::navigateUp, onFocus = model::focusOtherPane)
+        PaneHeader(
+            pane.crumbs, active = false, volumes,
+            onNavigatePath = { model.dualPane.load(it.encodeToByteArray()) },
+            onUp = model.dualPane::navigateUp,
+            onFocus = model::focusOtherPane,
+        )
         val snap = pane.snapshot
         val error = pane.errorMessage
         when {
@@ -209,17 +213,18 @@ private fun PassivePane(model: DirScreenModel, pane: PaneState, dragState: DualP
 }
 
 @Composable
-private fun PaneHeader(crumbs: List<PathCrumb>, active: Boolean, onUp: () -> Unit, onFocus: () -> Unit) {
+private fun PaneHeader(
+    crumbs: List<PathCrumb>,
+    active: Boolean,
+    volumes: List<StorageVolume>,
+    onNavigatePath: (String) -> Unit,
+    onUp: () -> Unit,
+    onFocus: () -> Unit,
+) {
     val colors = LocalPaperInkColors.current
     val activePal = FileCategoryColors.uiAccentPalette(colors.isDark)
     val bg = if (active) activePal.bg else colors.surface
     val ink = if (active) activePal.text else colors.ink
-    val lastPath = crumbs.lastOrNull()?.pathBytes?.decodeToString().orEmpty()
-    val headerLabel = if (DualPaneController.isVirtualPath(lastPath)) {
-        crumbs.joinToString(" / ") { it.label }
-    } else {
-        lastPath
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -228,20 +233,13 @@ private fun PaneHeader(crumbs: List<PathCrumb>, active: Boolean, onUp: () -> Uni
             .clickable(enabled = !active, role = Role.Button, onClickLabel = "Focus this pane", onClick = onFocus),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clickable(enabled = crumbs.size > 1, role = Role.Button, onClickLabel = "Up one folder", onClick = onUp),
-            contentAlignment = Alignment.Center,
-        ) {
-            ChevronLeftIcon(tint = if (crumbs.size > 1) ink else ink.copy(alpha = PaperInkDisabledAlpha), iconSize = 16.dp)
-        }
-        BasicText(
-            text = headerLabel,
+        PaneVolumeButton(ink, volumes, onNavigatePath)
+        BreadcrumbTrail(
+            crumbs = crumbs,
+            fallbackPath = crumbs.lastOrNull()?.pathBytes?.decodeToString().orEmpty(),
+            onNavigatePath = onNavigatePath,
+            onNavigateUp = onUp,
             modifier = Modifier.weight(1f).padding(end = 10.dp),
-            style = PaperInkType.label.copy(color = ink),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

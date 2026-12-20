@@ -83,7 +83,7 @@ fun BreadcrumbBar(
 }
 
 @Composable
-private fun BreadcrumbTrail(
+internal fun BreadcrumbTrail(
     crumbs: List<PathCrumb>,
     fallbackPath: String,
     onNavigatePath: (String) -> Unit,
