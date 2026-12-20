@@ -17,12 +17,13 @@ A Zig core does the heavy work; Kotlin and Jetpack Compose draw a plain black-an
 </div>
 
 <p align="center">
-  <img src="docs2/images/home.png" width="15%" alt="Home with storage and categories"/>
-  <img src="docs2/images/photos-dark.png" width="15%" alt="Photo grid in the dark theme"/>
-  <img src="docs2/images/image-viewer.png" width="15%" alt="Image viewer"/>
-  <img src="docs2/images/video-player.png" width="15%" alt="Video player"/>
-  <img src="docs2/images/analyzer.png" width="15%" alt="Storage analyzer"/>
-  <img src="docs2/images/about.png" width="15%" alt="About and community links"/>
+  <img src="docs2/images/home.png" width="13%" alt="Home with storage and categories"/>
+  <img src="docs2/images/side-panel.png" width="13%" alt="Side panel with storage volumes, bookmarks and tools"/>
+  <img src="docs2/images/file-list.png" width="13%" alt="Files in list mode"/>
+  <img src="docs2/images/dual-panel.png" width="13%" alt="Dual panel with two folders side by side"/>
+  <img src="docs2/images/image-viewer.png" width="13%" alt="Image viewer"/>
+  <img src="docs2/images/video-player.png" width="13%" alt="Video player"/>
+  <img src="docs2/images/analyzer.png" width="13%" alt="Storage analyzer"/>
 </p>
 
 ## Why LeanFiles
