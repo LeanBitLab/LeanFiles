@@ -7,8 +7,6 @@ pub const sys = @import("sys.zig");
 pub const io = @import("io.zig").io;
 
 pub const CapBits = struct {
-    pub const STATX: u64 = 1 << 0;
-    pub const COPY_FILE_RANGE: u64 = 1 << 1;
     pub const ANDROID_TARGET: u64 = 1 << 2;
 };
 
@@ -57,32 +55,10 @@ pub fn toErrorCode(err: CoreError) proto.ErrorCode {
     };
 }
 
-var caps_lock: std.Io.Mutex = .init;
-var caps_ready = false;
-var cached_caps: u64 = 0;
-
-fn initCaps() void {
-    var bits: u64 = 0;
-    if (builtin.os.tag == .linux) {
-        var stx = std.mem.zeroes(std.os.linux.Statx);
-        const rc = std.os.linux.statx(std.posix.AT.FDCWD, ".", 0, std.os.linux.STATX.BASIC_STATS, &stx);
-        if (std.os.linux.errno(rc) == .SUCCESS) bits |= CapBits.STATX;
-        const cfr_rc = std.os.linux.syscall6(.copy_file_range, @as(usize, @bitCast(@as(isize, -1))), 0, @as(usize, @bitCast(@as(isize, -1))), 0, 0, 0);
-        if (std.os.linux.errno(cfr_rc) != .NOSYS and std.os.linux.errno(cfr_rc) != .PERM) bits |= CapBits.COPY_FILE_RANGE;
-    }
-    if (builtin.abi.isAndroid()) bits |= CapBits.ANDROID_TARGET;
-    cached_caps = bits;
-}
-
-/// Probe kernel syscall support once; safe fallback under API 23 kernels and seccomp.
+// No syscall probing here: Android's seccomp filter kills the app on a call it does not list
+// (statx before Android 11) instead of returning ENOSYS.
 pub fn probeCapabilities() u64 {
-    caps_lock.lockUncancelable(io);
-    defer caps_lock.unlock(io);
-    if (!caps_ready) {
-        initCaps();
-        caps_ready = true;
-    }
-    return cached_caps;
+    return if (builtin.abi.isAndroid()) CapBits.ANDROID_TARGET else 0;
 }
 
 pub fn faultSeed() ?u64 {
