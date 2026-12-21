@@ -56,8 +56,11 @@ fun TextViewerDialog(
 ) {
     val colors = LocalPaperInkColors.current
     var showDiscardDialog by remember { mutableStateOf(false) }
+    /** Discarding from the VIEW toggle goes back to reading; from close it leaves the viewer. */
+    var discardCloses by remember { mutableStateOf(true) }
     val tryDismiss = {
         if (state.isEditing && state.isModified) {
+            discardCloses = true
             showDiscardDialog = true
         } else {
             onDismiss()
@@ -94,6 +97,7 @@ fun TextViewerDialog(
                 onToggleHex = controller::toggleHex,
                 onToggleEdit = {
                     if (state.isEditing && state.isModified) {
+                        discardCloses = false
                         showDiscardDialog = true
                     } else {
                         controller.toggleEdit()
@@ -111,7 +115,7 @@ fun TextViewerDialog(
                 onDiscard = {
                     showDiscardDialog = false
                     if (state.isEditing) controller.toggleEdit(false)
-                    onDismiss()
+                    if (discardCloses) onDismiss()
                 },
             )
         }

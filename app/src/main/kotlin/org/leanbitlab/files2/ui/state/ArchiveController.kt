@@ -125,7 +125,7 @@ class ArchiveController(
             result.fold(
                 onSuccess = {
                     _uiState.update { it.copy(dialogType = ArchiveDialogType.NONE, isOperating = false, createPassword = "") }
-                    onSuccess()
+                    scope.launch { onSuccess() }
                 },
                 onFailure = { err -> _uiState.update { it.copy(isOperating = false, errorMessage = err.message ?: "Creation failed") } },
             )
@@ -202,13 +202,13 @@ class ArchiveController(
             )
             if (!isActive) {
                 // Cancelled: the dialog state is already reset. Native has returned, so the listing can reload.
-                onCancelled()
+                scope.launch { onCancelled() }
                 return@launch
             }
             result.fold(
                 onSuccess = {
                     _uiState.update { it.copy(dialogType = ArchiveDialogType.NONE, isOperating = false, extractPassword = "") }
-                    onSuccess()
+                    scope.launch { onSuccess() }
                 },
                 onFailure = { err ->
                     val needsPw = (err as? ArchiveOperationException)?.code == Errors.ERR_ACCES

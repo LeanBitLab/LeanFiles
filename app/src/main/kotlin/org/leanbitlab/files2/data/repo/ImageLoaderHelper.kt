@@ -122,7 +122,10 @@ object ImageLoaderHelper {
         }
 
         if (isGif) {
-            val drawable = ImageDecoder.decodeDrawable(source)
+            val drawable = ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
+                val (w, h) = calculateTargetDimensions(info.size.width, info.size.height, viewportW, viewportH)
+                decoder.setTargetSize(w, h)
+            }
             if (drawable is AnimatedImageDrawable) {
                 drawable.start()
             }
@@ -199,8 +202,12 @@ object ImageLoaderHelper {
             }
         }
 
-        if (decoded.width > targetW * 1.2f || decoded.height > targetH * 1.2f) {
-            val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+        // The target was sized before rotating, so a quarter turn swaps its sides.
+        val sideways = rotation == 90 || rotation == 270
+        val boxW = if (sideways) targetH else targetW
+        val boxH = if (sideways) targetW else targetH
+        if (decoded.width > boxW * 1.2f || decoded.height > boxH * 1.2f) {
+            val scaled = Bitmap.createScaledBitmap(decoded, boxW, boxH, true)
             if (scaled != decoded) {
                 decoded.recycle()
                 decoded = scaled

@@ -146,12 +146,12 @@ fun Modifier.dualPaneDraggable(
             detectHorizontalDragGestures(
                 onDragStart = { offset ->
                     val (items, sizes) = currentItems()
-                    val rootPt = coords?.localToRoot(offset) ?: offset
+                    val rootPt = coords?.takeIf { it.isAttached }?.localToRoot(offset) ?: offset
                     dragState.startDrag(fromActivePane, items, sizes, rootPt)
                 },
                 onHorizontalDrag = { change, _ ->
                     change.consume()
-                    val rootPt = coords?.localToRoot(change.position) ?: change.position
+                    val rootPt = coords?.takeIf { it.isAttached }?.localToRoot(change.position) ?: change.position
                     dragState.updatePointer(rootPt)
                 },
                 onDragEnd = { dragState.finishDrag() },

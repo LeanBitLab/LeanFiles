@@ -245,7 +245,7 @@ private fun GrepResults(hits: List<GrepHit>, root: String, onOpenHit: (GrepHit) 
     ) {
         hits.forEachIndexed { i, hit ->
             if (i == 0 || hits[i - 1].path != hit.path) {
-                item(key = "h:${hit.path}") {
+                item(key = "h:$i:${hit.path}") {
                     Column {
                         BasicText(
                             text = hit.path.removePrefix(root).trimStart('/').ifEmpty { hit.path.substringAfterLast('/') },
@@ -261,7 +261,7 @@ private fun GrepResults(hits: List<GrepHit>, root: String, onOpenHit: (GrepHit) 
                     }
                 }
             }
-            item(key = "l:${hit.path}:${hit.line}") {
+            item(key = "l:$i:${hit.path}:${hit.line}") {
                 Column {
                     Row(
                         modifier = Modifier

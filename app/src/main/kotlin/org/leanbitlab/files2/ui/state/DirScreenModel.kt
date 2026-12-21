@@ -32,6 +32,8 @@ class DirScreenModel(
     private val archiveRepo: ArchiveRepository? = null,
     context: android.content.Context? = null,
 ) : AutoCloseable {
+    /** Only the newest load may publish: a bridge call cannot be cancelled. */
+    private var loadGen = 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(DirUiState())
     val state: StateFlow<DirUiState> = _state.asStateFlow()
@@ -216,6 +218,7 @@ class DirScreenModel(
         val parentId = pathBytes.contentHashCode().toLong()
         val sortMode = sortFilterController.currentSortMode()
         val filterFlags = sortFilterController.currentFilterFlags()
+        val gen = ++loadGen
         scope.launch {
             val vRes = loadVirtual(display, sortMode, filterFlags)
             val (status, snap, errStr) = if (vRes != null) {
@@ -227,7 +230,7 @@ class DirScreenModel(
                 val (st, s) = bridge.listDir(pathBytes, parentId, sortMode, filterFlags)
                 Triple(st, s, if (st != Errors.OK) "${Errors.nameOf(st)} · $display" else null)
             }
-            if (!currentPathBytes.contentEquals(pathBytes)) return@launch
+            if (gen != loadGen || !currentPathBytes.contentEquals(pathBytes)) return@launch
             if (status == Errors.OK && snap != null) {
                 rowCache.evictAll()
                 _state.value = _state.value.copy(snapshot = snap, isLoading = false, errorCode = null, errorMessage = null)

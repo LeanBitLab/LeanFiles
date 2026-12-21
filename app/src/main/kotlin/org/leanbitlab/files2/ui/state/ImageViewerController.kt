@@ -112,7 +112,8 @@ class ImageViewerController(
         if (nextShow && s.exif == null && s.currentItem != null) {
             scope.launch(Dispatchers.IO) {
                 val summary = ImageLoaderHelper.readExifSummary(context, s.currentItem.path)
-                _state.update { it.copy(exif = summary) }
+                // The user may have moved to another image while this was read.
+                _state.update { if (it.currentItem?.path == s.currentItem.path) it.copy(exif = summary) else it }
             }
         }
     }

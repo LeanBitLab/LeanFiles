@@ -165,14 +165,14 @@ class VideoPlayerController(
 
     fun skipRelative(deltaSeconds: Int) {
         val cur = _state.value.positionMs
-        val target = (cur + deltaSeconds * 1000).coerceIn(0, _state.value.durationMs)
+        val target = (cur + deltaSeconds * 1000).coerceIn(0, _state.value.durationMs.coerceAtLeast(0))
         seekTo(target)
         showFeedback(VideoGestureFeedback.Seek(target, deltaSeconds))
     }
 
     /** One step of a horizontal swipe: moves by [stepSeconds], and the overlay shows the swipe total. */
     fun scrubRelative(stepSeconds: Int, totalSeconds: Int) {
-        val target = (_state.value.positionMs + stepSeconds * 1000).coerceIn(0, _state.value.durationMs)
+        val target = (_state.value.positionMs + stepSeconds * 1000).coerceIn(0, _state.value.durationMs.coerceAtLeast(0))
         seekTo(target)
         showFeedback(VideoGestureFeedback.Seek(target, totalSeconds))
     }

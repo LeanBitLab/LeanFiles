@@ -217,15 +217,13 @@ private fun DockPill(label: String, bg: Color, ink: Color, onClick: () -> Unit) 
 }
 
 private fun countHits(hay: String, needle: String): Int {
-    val lHay = hay.lowercase()
-    val lNeedle = needle.lowercase()
     var count = 0
     var pos = 0
-    while (pos < lHay.length) {
-        val i = lHay.indexOf(lNeedle, pos)
+    while (pos < hay.length) {
+        val i = hay.indexOf(needle, pos, ignoreCase = true)
         if (i < 0) break
         count++
-        pos = i + lNeedle.length
+        pos = i + needle.length
     }
     return count
 }

@@ -36,7 +36,8 @@ suspend fun PointerInputScope.detectVideoPlayerGestures(
 
             while (true) {
                 val event = awaitPointerEvent()
-                val pressed = event.changes.filter { it.pressed }
+                // Follow the finger that started the gesture, or a second finger makes the value jump.
+                val pressed = event.changes.filter { it.pressed && it.id == down.id }
                 if (pressed.isEmpty()) break
 
                 val currPos = pressed.first().position
@@ -99,7 +100,7 @@ suspend fun PointerInputScope.detectVideoPlayerGestures(
                     lastTapPos = upPos
                     pendingTapJob?.cancel()
                     pendingTapJob = launch {
-                        delay(300L)
+                        delay(320L) // not shorter than the double-tap window
                         onToggleControls()
                     }
                 }

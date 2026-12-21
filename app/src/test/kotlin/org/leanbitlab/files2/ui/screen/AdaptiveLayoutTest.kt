@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -94,5 +96,20 @@ class AdaptiveLayoutTest {
         assertTrue("Modal width ($modalWidth) must be <= 460dp on 1024dp screen", modalWidth <= 460.dp)
         composeTestRule.onNodeWithContentDescription("Menu").assertExists()
         composeTestRule.onNodeWithContentDescription("Home").assertExists()
+    }
+
+    @Test
+    fun tappingInsideAModalDoesNotDismissIt() {
+        var dismissed = false
+        composeTestRule.setContent {
+            PaperInkTheme {
+                PaperInkModal(onDismiss = { dismissed = true }) {
+                    Box(Modifier.fillMaxWidth()) { BasicText("MODAL BODY") }
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("MODAL BODY").performTouchInput { click() }
+        composeTestRule.waitForIdle()
+        assertTrue("a tap on the dialog body dismissed it", !dismissed)
     }
 }

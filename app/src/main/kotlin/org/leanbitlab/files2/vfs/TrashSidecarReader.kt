@@ -52,7 +52,7 @@ object TrashSidecarReader {
         val mode = buf.int
         val pathLen = buf.int
 
-        if (bytes.size < 56 + pathLen + 4) return null
+        if (pathLen < 0 || pathLen > bytes.size - 60) return null
         val pathBytes = ByteArray(pathLen)
         buf.get(pathBytes)
         val expectedCrc = buf.int

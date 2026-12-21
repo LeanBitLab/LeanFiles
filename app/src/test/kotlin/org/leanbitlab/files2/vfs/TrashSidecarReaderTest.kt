@@ -55,4 +55,12 @@ class TrashSidecarReaderTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun negativePathLengthIsRejected() {
+        val bytes = java.nio.ByteBuffer.allocate(64).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        bytes.put("LFTR".toByteArray()).position(56 - 4)
+        bytes.putInt(-1)
+        org.junit.Assert.assertNull(TrashSidecarReader.parseSidecar(bytes.array()))
+    }
 }

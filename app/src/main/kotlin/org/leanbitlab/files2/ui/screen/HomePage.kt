@@ -82,7 +82,7 @@ fun HomePage(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
         visibleVolumes.forEach { vol ->
-            val (total, free) = remember(vol.path, overview.totalBytes) {
+            val (total, free) = remember(vol.path, overview.totalBytes, overview.freeBytes) {
                 if (vol.path == rootPath && overview.totalBytes > 0L) {
                     overview.totalBytes to overview.freeBytes
                 } else {

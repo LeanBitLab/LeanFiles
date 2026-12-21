@@ -53,7 +53,11 @@ class DualPaneController(
         if (on && _pane.value.pathBytes.isEmpty()) load(activePath)
     }
 
+    /** Only the newest load may publish: a bridge call cannot be cancelled. */
+    private var loadGen = 0
+
     fun load(pathBytes: ByteArray) {
+        val gen = ++loadGen
         val display = pathBytes.decodeToString()
         val crumbs = PathCrumbBuilder.buildCrumbs(pathBytes, rootPathBytes())
         if (display == "home:") {
@@ -75,7 +79,7 @@ class DualPaneController(
                 val (st, s) = bridge.listDir(pathBytes, pathBytes.contentHashCode().toLong(), sort, filter)
                 Triple(st, s, if (st != Errors.OK) "${Errors.nameOf(st)} · $display" else null)
             }
-            if (!_pane.value.pathBytes.contentEquals(pathBytes)) return@launch
+            if (gen != loadGen || !_pane.value.pathBytes.contentEquals(pathBytes)) return@launch
             _pane.value = if (status == Errors.OK && snap != null) {
                 PaneState(pathBytes, crumbs, snap)
             } else {
@@ -122,6 +126,7 @@ class DualPaneController(
         val snap = st.snapshot ?: return false
         val dst = _pane.value.pathBytes
         if (!enabled || dst.isEmpty() || dst.contentEquals(activePath) || isVirtualPath(dst.decodeToString())) return false
+        if (isVirtualPath(activePath.decodeToString())) return false
         val selRows = (0 until snap.count).filter { st.selectedIds.contains(snap.id(it)) }
         if (selRows.isEmpty()) return false
         val pairs = selRows.map { row ->

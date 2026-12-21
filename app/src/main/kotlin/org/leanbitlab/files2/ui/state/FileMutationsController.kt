@@ -67,16 +67,27 @@ class FileMutationsController(
         val row = (0 until snap.count).firstOrNull { snap.id(it) == diag.id } ?: return
         val oldBytes = childPathBytes(snap.rawNameBytes(row))
         val newBytes = childPathBytes(newName.encodeToByteArray())
+        val oldName = snap.rawNameBytes(row).decodeToString()
+        val isSaf = stateFlow.value.currentPathDisplay.startsWith("saf:")
         scope.launch {
+            if (clashes(newBytes, oldName, newName, isSaf)) {
+                stateFlow.value = stateFlow.value.copy(errorMessage = "RENAME FAILED · EXISTS")
+                return@launch
+            }
             val (st, _) = bridge.rename(oldBytes, newBytes, 0)
             stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
             if (st == Errors.OK) onReloadPath() else stateFlow.value = stateFlow.value.copy(errorMessage = "RENAME FAILED · ${Errors.nameOf(st)}")
         }
     }
 
+    /** The native rename overwrites silently and the listing may hide dotfiles, so ask the disk. */
+    private suspend fun clashes(newBytes: ByteArray, oldName: String, newName: String, isSaf: Boolean): Boolean =
+        !isSaf && !newName.equals(oldName, ignoreCase = true) &&
+            withContext(Dispatchers.IO) { File(newBytes.decodeToString()).exists() }
+
     /**
-     * Applies the OK rows of [plan] one by one. The native rename overwrites silently and the listing may
-     * hide dotfiles, so local targets are checked on disk first (case-only renames skip the check).
+     * Applies the OK rows of [plan] one by one.
+     * Local targets are checked first (case-only renames skip the check).
      */
     fun batchRename(childPathBytes: (ByteArray) -> ByteArray, plan: RenamePlan) {
         if (!plan.canApply) return
@@ -92,9 +103,7 @@ class FileMutationsController(
             var failed = 0
             var lastError = "EXISTS"
             for ((oldBytes, newBytes, p) in ops) {
-                val caseOnly = p.newName.equals(p.oldName, ignoreCase = true)
-                val clash = !isSaf && !caseOnly && withContext(Dispatchers.IO) { File(newBytes.decodeToString()).exists() }
-                if (clash) { failed++; lastError = "EXISTS"; continue }
+                if (clashes(newBytes, p.oldName, p.newName, isSaf)) { failed++; lastError = "EXISTS"; continue }
                 val (st, _) = bridge.rename(oldBytes, newBytes, 0)
                 if (st != Errors.OK) { failed++; lastError = Errors.nameOf(st) }
             }

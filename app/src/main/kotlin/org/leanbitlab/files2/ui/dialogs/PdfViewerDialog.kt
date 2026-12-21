@@ -168,7 +168,8 @@ fun PdfViewerDialog(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Image(
+                        // The controller recycles the previous page, which can still be on screen for one frame.
+                        if (!bmp.isRecycled) Image(
                             bitmap = bmp.asImageBitmap(),
                             contentDescription = "Page ${state.pageIndex + 1}",
                             contentScale = ContentScale.Fit,

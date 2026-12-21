@@ -66,4 +66,18 @@ class TextViewerControllerTest {
         assertEquals(3, state5.lines.size)
         controller.close()
     }
+
+    @Test
+    fun failedReadDoesNotOpenAnEmptyEditor() = testScope.runTest {
+        val file = tempFolder.newFile("gone.txt").apply { writeText("keep") }
+        val controller = TextViewerController(resolver = null, scope = this, ioDispatcher = testDispatcher)
+        controller.open(file.absolutePath)
+        advanceUntilIdle()
+        file.delete()
+
+        controller.toggleEdit(true)
+        advanceUntilIdle()
+
+        assertFalse(controller.state.value.isEditing)
+    }
 }

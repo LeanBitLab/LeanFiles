@@ -65,6 +65,7 @@ class HomeRepository(
 
     fun invalidateCache() {
         lastScanAtMs = 0L
+        cachedFiles.clear()
     }
 
     fun refresh(rootDir: File, scope: CoroutineScope, force: Boolean = false) =

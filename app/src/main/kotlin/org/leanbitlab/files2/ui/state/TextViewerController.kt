@@ -80,10 +80,15 @@ class TextViewerController(
             job?.cancel()
             _state.update { it.copy(loading = true, error = null) }
             job = scope.launch {
-                val fullText = withContext(ioDispatcher) {
-                    runCatching { readFullText(s.path) }.getOrDefault("")
-                }
-                _state.update { it.copy(isEditing = true, editorText = fullText, isModified = false, loading = false) }
+                withContext(ioDispatcher) { runCatching { readFullText(s.path) } }.fold(
+                    onSuccess = { text ->
+                        _state.update { it.copy(isEditing = true, editorText = text, isModified = false, loading = false) }
+                    },
+                    // An empty editor here would overwrite the file on Save.
+                    onFailure = { e ->
+                        _state.update { it.copy(loading = false, error = e.message ?: "Read failed") }
+                    },
+                )
             }
         } else {
             _state.update { it.copy(isEditing = false) }
@@ -112,7 +117,7 @@ class TextViewerController(
                         } ?: throw FileNotFoundException(path)
                     } else {
                         val file = File(path)
-                        val tmp = File(file.parentFile, "${file.name}.tmp")
+                        val tmp = File.createTempFile("lfsave", ".tmp", file.parentFile)
                         tmp.writeBytes(bytes)
                         if (!tmp.renameTo(file)) {
                             file.writeBytes(bytes)

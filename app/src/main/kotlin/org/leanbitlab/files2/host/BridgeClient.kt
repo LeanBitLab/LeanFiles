@@ -225,7 +225,7 @@ class BridgeClient(
                 reqArena.putInt(4, flags)
                 reqArena.putLong(8, 0L)
                 reqArena.position(16)
-                writePayload(reqArena)
+                try { writePayload(reqArena) } catch (e: java.nio.BufferOverflowException) { cont.resume(BridgeReply(Errors.ERR_INVALID_ARG, ByteArray(0), 0L)); return@tryExecute }
                 val totalLen = reqArena.position()
 
                 val reqId = cancels.submit(ticket) { NativeBridge.nativeSubmit(totalLen) }

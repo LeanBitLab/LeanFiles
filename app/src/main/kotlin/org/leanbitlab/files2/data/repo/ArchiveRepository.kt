@@ -83,6 +83,11 @@ class ArchiveRepository(
                 if (status != Errors.OK) return Result.failure(archiveError(status, "Extraction failed"))
                 if (destIsSaf) copyStagedOutToSaf(File(effectiveDestPath), destDirPath)
                 Result.success(bytes)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("LF_ARCHIVE", "saf extract failed", e)
+                Result.failure(archiveError(Errors.ERR_IO, "Extraction failed"))
             } finally {
                 stagingDir.deleteRecursively()
             }
@@ -234,7 +239,7 @@ class ArchiveRepository(
                         DocumentsContract.Document.MIME_TYPE_DIR,
                         child.name,
                     )
-                    if (dirUri != null) copyRecursive(child, dirUri)
+                    copyRecursive(child, dirUri ?: throw java.io.IOException("cannot create ${child.name}"))
                 } else {
                     val mime = ExternalOpener.mimeFor(child.name)
                     val fileUri = DocumentsContract.createDocument(
@@ -243,11 +248,9 @@ class ArchiveRepository(
                         mime,
                         child.name,
                     )
-                    if (fileUri != null) {
-                        resolver.openOutputStream(fileUri)?.use { out ->
-                            child.inputStream().use { it.copyTo(out) }
-                        }
-                    }
+                    val out = fileUri?.let { resolver.openOutputStream(it) }
+                        ?: throw java.io.IOException("cannot write ${child.name}")
+                    out.use { child.inputStream().use { input -> input.copyTo(it) } }
                 }
             }
         }

@@ -63,6 +63,8 @@ object SafHost {
     }.getOrNull()
 
     fun createErrorBuffer(): ByteArray {
+        // A cached id may point at a folder that was replaced: look the names up again on the next try.
+        docIds.clear()
         val buf = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
         buf.putInt(MAGIC)
         buf.putInt(0) // entry_count = 0

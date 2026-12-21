@@ -141,7 +141,7 @@ fun NavigationDrawer(
                 onClick = { onNavigateToPath("home:"); onClose() },
             )
             volumes.forEach { vol ->
-                val selected = currentPath.startsWith(vol.path)
+                val selected = (currentPath == vol.path || currentPath.startsWith(vol.path.trimEnd('/') + "/"))
                 DrawerItemRow(
                     label = vol.name,
                     subtext = if (vol.isAvailable) null else "NOT MOUNTED",

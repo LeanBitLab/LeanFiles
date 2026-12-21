@@ -115,14 +115,13 @@ private fun buildBlockText(
         }
     }
     if (query.isNotBlank()) {
-        val q = query.lowercase()
-        val hay = block.text.lowercase()
+        // Lowercasing can change a string's length, so search the original text.
         var pos = 0
-        while (pos < hay.length) {
-            val found = hay.indexOf(q, pos)
+        while (pos < block.text.length) {
+            val found = block.text.indexOf(query, pos, ignoreCase = true)
             if (found < 0) break
-            addStyle(SpanStyle(background = markPal.bg, color = markPal.text), found, found + q.length)
-            pos = found + q.length
+            addStyle(SpanStyle(background = markPal.bg, color = markPal.text), found, found + query.length)
+            pos = found + query.length
         }
     }
 }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import org.leanbitlab.files2.data.repo.ContentGrep
 import org.leanbitlab.files2.data.repo.GrepHit
 import org.leanbitlab.files2.data.repo.GrepScope
@@ -75,8 +76,11 @@ class GrepController(
                 flush(batch, summary.filesScanned)
                 _state.update { it.copy(running = false, done = true, truncated = summary.truncated) }
             } catch (e: CancellationException) {
-                flush(batch, _state.value.filesScanned)
-                _state.update { it.copy(running = false, done = true) }
+                // After a new run or close(), these hits belong to a state that is gone.
+                if (coroutineContext[Job] === job) {
+                    flush(batch, _state.value.filesScanned)
+                    _state.update { it.copy(running = false, done = true) }
+                }
                 throw e
             } catch (e: SecurityException) {
                 android.util.Log.w("LFGrep", "grep denied path=${s.rootPath}", e)

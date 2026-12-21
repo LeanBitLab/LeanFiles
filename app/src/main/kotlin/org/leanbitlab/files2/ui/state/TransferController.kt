@@ -165,7 +165,7 @@ class TransferController(
             if (status == Errors.OK) {
                 store.updateItemStatus(item.id, ItemStatus.COMPLETED)
                 val newJobTransferred = currentJob.transferredBytes + transferred
-                store.updateJobProgress(item.jobId, newJobTransferred, currentJob.completedItems + 1, JobStatus.RUNNING)
+                store.updateJobProgress(item.jobId, newJobTransferred, currentJob.completedItems + 1, if (isQueuePaused) JobStatus.PAUSED else JobStatus.RUNNING)
                 finishIfDone(item.jobId)
             } else {
                 store.updateItemStatus(item.id, ItemStatus.FAILED, status)
