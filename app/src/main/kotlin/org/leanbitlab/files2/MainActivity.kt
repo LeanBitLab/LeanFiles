@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import org.leanbitlab.files2.generated.Capabilities
 import org.leanbitlab.files2.generated.StorageMode
 import org.leanbitlab.files2.host.AppShortcuts
+import org.leanbitlab.files2.host.CrashReport
 import org.leanbitlab.files2.host.ExternalUriResolver
 import org.leanbitlab.files2.host.ExternalViewKind
 import org.leanbitlab.files2.ui.screen.DirectoryScreen
@@ -40,6 +41,13 @@ class MainActivity : ComponentActivity() {
     private val metadataRepo get() = holder.metadataRepo
     private val screenModel get() = holder.model
     private val shareImporter by lazy { org.leanbitlab.files2.data.repo.ShareImporter(applicationContext.contentResolver, packageName) }
+
+    /** False while the crash dialog is up: nothing may load the native bridge before it. */
+    private var started = false
+
+    private val shareCrashLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { start(null) }
 
     private val legacyPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -69,6 +77,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        CrashReport.watch(this)
+        val crash = CrashReport.pending(this)
+        if (crash == null) {
+            start(savedInstanceState)
+        } else {
+            CrashReport.ask(this, crash, shareCrashLauncher::launch) { start(savedInstanceState) }
+        }
+    }
+
+    private fun start(savedInstanceState: Bundle?) {
+        started = true
         if (!holder.started) {
             holder.started = true
             screenModel.refreshAccessAndLoad(hasStorageAccess())
@@ -129,7 +148,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleViewerIntent(intent, fresh = true)
+        setIntent(intent)
+        if (started) handleViewerIntent(intent, fresh = true)
     }
 
     private fun handleViewerIntent(intent: Intent?, fresh: Boolean) {
@@ -233,6 +253,7 @@ class MainActivity : ComponentActivity() {
 
     /** Hardware keyboard, dual pane only: F5 copies and F6 moves the selection to the other pane. */
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (!started) return super.onKeyUp(keyCode, event)
         val handled = when (keyCode) {
             KeyEvent.KEYCODE_F5 -> screenModel.transferToOtherPane(isCut = false)
             KeyEvent.KEYCODE_F6 -> screenModel.transferToOtherPane(isCut = true)
@@ -243,6 +264,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!started) return
         val st = screenModel.state.value
         if ((!st.isHome && st.snapshot == null) || st.hasAllFilesAccess != hasStorageAccess()) {
             screenModel.refreshAccessAndLoad(hasStorageAccess())

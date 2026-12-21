@@ -13,12 +13,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.leanbitlab.files2.data.model.FileCategory
+import org.leanbitlab.files2.host.CrashReport
 import org.leanbitlab.files2.host.ExternalOpener
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
@@ -55,6 +60,8 @@ internal fun LinkRow(label: String, url: String) {
 internal fun AboutSettingsContent() {
     val colors = LocalPaperInkColors.current
     val pal = FileCategoryColors.paletteFor(FileCategory.CODE, colors.isDark)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(modifier = Modifier.fillMaxWidth().clip(SettingsCardShape).background(pal.bg).padding(14.dp)) {
             BasicText("LeanFiles", style = PaperInkType.title.copy(color = pal.text))
@@ -68,6 +75,9 @@ internal fun AboutSettingsContent() {
             )
         }
         LinkRow("GNU General Public License v3.0", LICENSE_URL)
+        CompactActionRow("Share log", "SHARE") {
+            scope.launch { context.startActivity(withContext(Dispatchers.IO) { CrashReport.logShareIntent(context) }) }
+        }
         BasicText("COMMUNITY & SOCIALS", style = PaperInkType.label.copy(color = colors.inkMuted))
         SOCIAL_LINKS.forEach { (name, url) -> LinkRow(name, url) }
     }
