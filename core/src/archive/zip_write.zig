@@ -87,6 +87,7 @@ pub fn createZipWithPassword(
                 out.interface.flush() catch return error.ERR_IO;
                 method = 0;
                 body_len = uncomp_size;
+                crc = again; // the header must match the bytes this pass wrote
             }
         }
         if (encrypt) try enc_io.encryptFdRegion(dest_fd, read_fd, data_start, body_len, password.?, io_buf);

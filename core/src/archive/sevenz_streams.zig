@@ -176,6 +176,8 @@ noinline fn parseSubStreams(alloc: std.mem.Allocator, r: *Reader, info: *Streams
         const sub = try r.readByte();
         if (sub == 0x00) break;
         if (sub == 0x0D) {
+            // Sizes and checksums are sized from this count, so it cannot come after them.
+            if (sizes_tmp != null or crc_tmp != null) return error.ERR_INVALID_ARG;
             total_sub = 0;
             for (num_streams) |*ns| {
                 const n = try r.readNum();

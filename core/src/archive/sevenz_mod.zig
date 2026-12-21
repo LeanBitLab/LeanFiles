@@ -81,8 +81,8 @@ fn decodeFolderByIdx(
     const npacks = parsed.folders[fi].pack_streams.len;
     if (base_pack + npacks > parsed.pack_sizes.len) return error.ERR_INVALID_ARG;
 
-    var file_off: u64 = 32 + parsed.pack_pos;
-    for (0..base_pack) |i| file_off += parsed.pack_sizes[i];
+    var file_off: u64 = 32 +| parsed.pack_pos;
+    for (0..base_pack) |i| file_off +|= parsed.pack_sizes[i];
 
     const packs = alloc.alloc([]u8, npacks) catch return error.ERR_NOSPC;
     @memset(packs, &.{});
@@ -155,7 +155,7 @@ fn extractImpl(
     var total_bytes: u64 = 0;
     for (parsed.files) |f| {
         if (f.name.len > 0) _ = try ops.validate_path(dest_root, f.name, &resolved_buf);
-        if (!f.is_dir) total_bytes += f.size;
+        if (!f.is_dir) total_bytes +|= f.size;
     }
     ops.progress_start(ops.ctx, total_bytes);
     defer ops.progress_finish(ops.ctx);

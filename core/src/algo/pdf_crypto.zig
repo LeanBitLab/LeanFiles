@@ -59,7 +59,7 @@ pub noinline fn aesCbcDecryptAlloc(alloc: std.mem.Allocator, key: []const u8, sr
             }
         }
         if (valid) {
-            return alloc.realloc(out, aligned_len - pad) catch out[0 .. aligned_len - pad];
+            return alloc.realloc(out, aligned_len - pad) catch return error.ERR_NOSPC;
         }
     }
     return out;

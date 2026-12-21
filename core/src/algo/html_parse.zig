@@ -159,6 +159,14 @@ fn flushBlock(st: *Parser, next_kind: BlockKind) void {
     if (st.truncated) return;
     const body = if (st.kind == .pre) std.mem.trim(u8, st.text[0..st.text_len], "\r\n") else std.mem.trimEnd(u8, st.text[0..st.text_len], " \t\r\n");
     if (st.kind != .hr and body.len == 0) return;
+    // Spans index into the untrimmed text, and <pre> also trims from the front.
+    if (st.kind == .pre and body.len > 0) {
+        const lead: u32 = @intCast(@intFromPtr(body.ptr) - @intFromPtr(&st.text));
+        for (st.spans[0..st.span_count]) |*sp| {
+            sp.start -|= lead;
+            sp.end -|= lead;
+        }
+    }
     var spans_out: usize = 0;
     var span_bytes: usize = 0;
     for (st.spans[0..st.span_count]) |sp| {

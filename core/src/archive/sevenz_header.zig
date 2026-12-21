@@ -31,7 +31,7 @@ noinline fn parseFilesInfo(
     r: *streams.Reader,
     info: *const streams.StreamsInfo,
 ) CoreError![]SevenzFile {
-    const nf: usize = @intCast(try r.readNum());
+    const nf = std.math.cast(usize, try r.readNum()) orelse return error.ERR_INVALID_ARG;
     if (nf > 262144) return error.ERR_UNSUPPORTED;
     const files = alloc.alloc(SevenzFile, nf) catch return error.ERR_NOSPC;
     @memset(files, .{});
@@ -43,7 +43,7 @@ noinline fn parseFilesInfo(
     while (true) {
         const pid = try r.readByte();
         if (pid == 0x00) break;
-        const psz: usize = @intCast(try r.readNum());
+        const psz = std.math.cast(usize, try r.readNum()) orelse return error.ERR_INVALID_ARG;
         var sub = streams.Reader{ .buf = try r.readSlice(psz) };
         switch (pid) {
             0x0E => {
@@ -193,7 +193,7 @@ pub fn parseArchiveHeaderFd(
                 files = try parseFilesInfo(alloc, &r, &si);
             } else if (sect == 0x02) {
                 while ((try r.readByte()) != 0x00) {
-                    _ = try r.readSlice(@intCast(try r.readNum()));
+                    _ = try r.readSlice(std.math.cast(usize, try r.readNum()) orelse return error.ERR_INVALID_ARG);
                 }
             } else return error.ERR_UNSUPPORTED;
         }

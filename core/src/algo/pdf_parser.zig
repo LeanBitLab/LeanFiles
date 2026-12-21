@@ -140,7 +140,7 @@ fn skipNested(data: []const u8, pos_in: usize, depth: usize) usize {
         pos += 1;
         var d: usize = 1;
         while (pos < data.len and d > 0) : (pos += 1) {
-            if (data[pos] == '\\') { pos += 1; continue; }
+            if (data[pos] == '\\') { if (pos + 1 < data.len) pos += 1; continue; }
             if (data[pos] == '(') d += 1 else if (data[pos] == ')') d -= 1;
         }
         return pos;

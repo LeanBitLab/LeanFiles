@@ -192,6 +192,7 @@ fn writeZipEntryToFd(
     var lim_buf: [4096]u8 = undefined;
     var lim = file.interface.limited(.limited64(entry.compressed_size), &lim_buf);
     var written: u64 = 0;
+    var crc = std.hash.Crc32.init();
 
     switch (entry.compression_method) {
         .store => {
@@ -203,6 +204,7 @@ fn writeZipEntryToFd(
                 const n = lim.interface.readSliceShort(chunk[0..to_read]) catch return error.ERR_IO;
                 if (n == 0) break;
                 platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
+                crc.update(chunk[0..n]);
                 rem -= n;
                 written += n;
                 if (report) |r| r.add(n);
@@ -218,12 +220,15 @@ fn writeZipEntryToFd(
                 if (n == 0) break;
                 if (n > entry.uncompressed_size - written) return error.ERR_IO;
                 platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
+                crc.update(chunk[0..n]);
                 written += n;
                 if (report) |r| r.add(n);
             }
         },
         else => return error.ERR_UNSUPPORTED,
     }
+    // Truncated or damaged data must not pass as a good file.
+    if (written != entry.uncompressed_size or crc.final() != entry.crc32) return error.ERR_IO;
     return written;
 }
 
