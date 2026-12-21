@@ -57,9 +57,8 @@ Android 6.0 (API 23) or newer.
 | `app-x86_64-release.apk` | Emulators and x86 devices |
 | `app-universal-release.apk` | Any of the above, larger (about 2.7 MB) |
 
-Google Play Protect may warn about a new app that asks for all-files access. The source is in this repo and every release APK is signed with the same key, so choose **Install anyway** if you trust it.
-
-Or build it from source (see [Build](#build)).
+> [!IMPORTANT]
+> Play Protect may warn about or block the install: the app is new with few installs, and asks for all-files access and permission to install APKs. This should stop as more people install it. A Play Protect scan after install shows no issues, or you can [build it from source](#build).
 
 ## Features
 
