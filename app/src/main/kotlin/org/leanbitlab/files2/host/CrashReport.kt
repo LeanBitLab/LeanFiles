@@ -1,7 +1,9 @@
 package org.leanbitlab.files2.host
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.AlertDialog
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -47,10 +49,29 @@ object CrashReport {
         if (!checked) {
             checked = true
             val pid = prefs(context).getInt(KEY_PID, 0)
-            if (pid != 0) report = crashLines(readLog(), pid)?.let { header(context) + it }
+            if (pid != 0 && mayHaveCrashed(exitReason(context, pid))) {
+                report = crashLines(readLog(), pid)?.let { header(context) + it }
+            }
             markRunning(context)
         }
         return report
+    }
+
+    /** Why `pid` ended, or null where the system does not say (before Android 11, or no record). */
+    private fun exitReason(context: Context, pid: Int): Int? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val manager = context.getSystemService(ActivityManager::class.java)
+        return manager.getHistoricalProcessExitReasons(context.packageName, pid, 1).firstOrNull()?.reason
+    }
+
+    /** Reading the log delays the start, so skip it after a force-stop or a system kill. */
+    internal fun mayHaveCrashed(reason: Int?): Boolean = when (reason) {
+        null,
+        ApplicationExitInfo.REASON_CRASH,
+        ApplicationExitInfo.REASON_CRASH_NATIVE,
+        ApplicationExitInfo.REASON_SIGNALED,
+        -> true
+        else -> false
     }
 
     /** The lines `pid` logged, if they include a crash. A force-stop or system kill logs none. */
