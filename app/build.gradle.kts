@@ -46,9 +46,9 @@ android {
         applicationId = "org.leanbitlab.files2"
         minSdk = 23
         targetSdk = 36
-        versionCode = 2
+        versionCode = 3
         manifestPlaceholders["appLabel"] = "LeanFiles"
-        versionName = "0.1.1"
+        versionName = "0.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testProguardFiles("proguard-rules-test.pro")
 
