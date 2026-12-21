@@ -60,9 +60,9 @@ jobs:
 
           os.makedirs('docs2/badges', exist_ok=True)
           for name, label, value, color in (
-              ('release', 'Release', tag, '#007ec6'),
-              ('downloads', 'Downloads', short(downloads), '#4c1'),
-              ('stars', 'Stars', short(stars), '#dfb317'),
+              ('release', 'Release', tag, '#0969da'),
+              ('downloads', 'Downloads', short(downloads), '#1a7f37'),
+              ('stars', 'Stars', short(stars), '#9a6700'),
           ):
               open(f'docs2/badges/{name}.svg', 'w').write(badge(label, value, color))
           print(f'release {tag} | {downloads} downloads | {stars} stars')
