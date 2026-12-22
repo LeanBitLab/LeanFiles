@@ -41,21 +41,21 @@
           "descriptor": "(I)J",
           "is_static": true,
           "is_native": true,
-          "annotation": "CriticalNative"
+          "annotation": null
         },
         {
           "name": "nativeRelease",
           "descriptor": "(J)V",
           "is_static": true,
           "is_native": true,
-          "annotation": "CriticalNative"
+          "annotation": null
         },
         {
           "name": "nativeCancel",
           "descriptor": "(J)Z",
           "is_static": true,
           "is_native": true,
-          "annotation": "CriticalNative"
+          "annotation": null
         },
         {
           "name": "nativeHostComplete",

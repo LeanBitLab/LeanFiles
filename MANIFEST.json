@@ -1,6 +1,6 @@
 {
   "generated": true,
-  "spec_hash": "a0520f176d062dbb31eddd6bfcb454d9364b5ea58a6ffd24600511c78f6d296c",
+  "spec_hash": "7e6b17a948ff200682c4a72ecfb3a8604ad633afd9561aff68bc28e3d470b97f",
   "specs": ["spec/budgets.json", "spec/capabilities.json", "spec/entities.json", "spec/errors.json", "spec/jni.json", "spec/ops.json"],
   "generated_files": [
     "core/src/generated/proto.zig",

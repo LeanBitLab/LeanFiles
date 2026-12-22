@@ -1,4 +1,4 @@
-// @generated spec-hash:a0520f176d062dbb31eddd6bfcb454d9364b5ea58a6ffd24600511c78f6d296c DO NOT EDIT
+// @generated spec-hash:7e6b17a948ff200682c4a72ecfb3a8604ad633afd9561aff68bc28e3d470b97f DO NOT EDIT
 package org.leanbitlab.files2.generated
 
 import android.os.Build

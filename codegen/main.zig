@@ -296,7 +296,6 @@ fn emitNativeBridgeKt(alloc: std.mem.Allocator, hash: [64]u8, ops_spec: OpsSpec,
         \\// @generated spec-hash:{s} DO NOT EDIT
         \\package org.leanbitlab.files2.generated
         \\
-        \\import dalvik.annotation.optimization.CriticalNative
         \\import java.nio.ByteBuffer
         \\
         \\
@@ -358,15 +357,12 @@ fn emitNativeBridgeKt(alloc: std.mem.Allocator, hash: [64]u8, ops_spec: OpsSpec,
         \\        }
         \\
         \\        @JvmStatic
-        \\        @CriticalNative
         \\        external fun nativeSubmit(len: Int): Long
         \\
         \\        @JvmStatic
-        \\        @CriticalNative
         \\        external fun nativeRelease(reqId: Long)
         \\
         \\        @JvmStatic
-        \\        @CriticalNative
         \\        external fun nativeCancel(reqId: Long): Boolean
         \\    }
         \\}

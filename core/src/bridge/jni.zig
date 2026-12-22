@@ -104,22 +104,22 @@ pub fn invokeHostCall(call_id: i64, kind: i32, offset: i32, len: i32) callconv(.
     return e.*.*.CallIntMethod.?(e, host_obj, method_id, @as(c.jlong, call_id), @as(c.jint, kind), @as(c.jint, offset), @as(c.jint, len));
 }
 
-// inv:BR-001 @CriticalNative static primitive-only entry point (no JNIEnv, no jobject)
-pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeSubmit(len: c.jint) callconv(.c) c.jlong {
+// inv:BR-001 static primitive-only entry point. Not @CriticalNative: looked up by name, that aborts before Android 12.
+pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeSubmit(_: ?*c.JNIEnv, _: c.jclass, len: c.jint) callconv(.c) c.jlong {
     if (len < 0) return @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG);
     const bridge = &(g_bridge orelse return @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG));
     return bridge.submit(@intCast(len));
 }
 
-// inv:BR-001 @CriticalNative static primitive-only entry point (no JNIEnv, no jobject)
-pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeRelease(req_id: c.jlong) callconv(.c) void {
+// inv:BR-001 static primitive-only entry point. Not @CriticalNative: looked up by name, that aborts before Android 12.
+pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeRelease(_: ?*c.JNIEnv, _: c.jclass, req_id: c.jlong) callconv(.c) void {
     if (req_id <= 0) return;
     const bridge = &(g_bridge orelse return);
     bridge.release(@intCast(req_id));
 }
 
 // inv:BR-002 callable from any thread while nativeSubmit runs; never touches the request arena
-pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeCancel(req_id: c.jlong) callconv(.c) c.jboolean {
+pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeCancel(_: ?*c.JNIEnv, _: c.jclass, req_id: c.jlong) callconv(.c) c.jboolean {
     if (req_id <= 0) return 0;
     const bridge = &(g_bridge orelse return 0);
     return @intFromBool(bridge.gate.request(@intCast(req_id), &bridge.cancel_flags));
