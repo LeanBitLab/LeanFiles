@@ -48,8 +48,9 @@ jobs:
       - name: Build native core and APKs
         run: |
           zig build -Doptimize=ReleaseFast
+          zig build test
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease testReleaseUnitTest
 
       - name: Verify release signing certificate
         run: |
