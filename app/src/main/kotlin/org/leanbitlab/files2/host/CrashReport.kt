@@ -92,7 +92,8 @@ object CrashReport {
     )
 
     private fun readLog(): String = runCatching {
-        ProcessBuilder("logcat", "-d", "-b", "main,crash", "-v", "threadtime").start()
+        // One -b per buffer: Android 7 rejects a comma-separated list and the report comes out empty.
+        ProcessBuilder("logcat", "-d", "-b", "main", "-b", "crash", "-v", "threadtime").start()
             .inputStream.bufferedReader().use { it.readText() }
     }.onFailure { Log.w("LF_CRASH", "cannot read logcat", it) }.getOrDefault("")
 

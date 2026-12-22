@@ -87,7 +87,7 @@ jobs:
             adb logcat -c
             adb shell am start -W -n $PKG/.MainActivity
             sleep 20
-            adb logcat -d -b main,system,crash -v threadtime > "log-$1.txt"
+            adb logcat -d -b main -b system -b crash -v threadtime > "log-$1.txt"
             # LF_SMOKE "ready" is logged only after native calls have answered.
             if adb shell pidof $PKG && grep -q 'LF_SMOKE.*ready' "log-$1.txt"; then
               echo "$1: running, native core answered"
