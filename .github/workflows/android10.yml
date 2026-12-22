@@ -1,0 +1,70 @@
+name: Android 10 launch check
+
+# Manual: installs a published APK on an Android 10 (API 29) emulator, launches it and keeps the log.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to test
+        default: v0.1.3
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Download the APK and write the check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern app-x86_64-release.apk
+          cat > check.sh <<'SCRIPT'
+          set -u
+          PKG=org.leanbitlab.files2
+          failed=0
+          launch() {
+            adb shell am force-stop $PKG
+            adb logcat -c
+            adb shell am start -W -n $PKG/.MainActivity
+            sleep 20
+            adb logcat -d -b main,system,crash -v threadtime > "log-$1.txt"
+            if adb shell pidof $PKG; then
+              echo "$1: still running after 20 s"
+            else
+              echo "::error::$1: the app is not running"
+              grep -nE 'FATAL|Fatal signal|SIGSYS| F DEBUG |AndroidRuntime' "log-$1.txt" | head -80
+              failed=1
+            fi
+          }
+          adb install -r app-x86_64-release.apk
+          launch no-permission
+          adb shell pm grant $PKG android.permission.READ_EXTERNAL_STORAGE
+          adb shell pm grant $PKG android.permission.WRITE_EXTERNAL_STORAGE
+          launch with-permission
+          launch second-start
+          exit $failed
+          SCRIPT
+
+      - name: Launch on Android 10
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          script: bash check.sh
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android10-logs
+          path: log-*.txt
