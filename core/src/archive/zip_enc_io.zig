@@ -282,11 +282,12 @@ fn drainToFd(
         const n = src.readSliceShort(&chunk) catch return error.ERR_ACCES;
         if (n == 0) break;
         if (n > expected - written) return error.ERR_IO;
-        platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
+        platform.sys.writeAll(out_fd, chunk[0..n]) catch |e| return platform.mapOpenError(e);
         crc.update(chunk[0..n]);
         written += n;
         if (report) |r| r.add(n);
     }
+    if (written != expected) return error.ERR_IO;
     return written;
 }
 
@@ -323,16 +324,16 @@ pub fn encryptFdRegion(fd: platform.sys.fd_t, read_fd: platform.sys.fd_t, start:
         if (got != want) return error.ERR_IO;
         zc.aesCtrXorAt(dk[0..32], done, buf[0..want], buf[0..want]);
         mac.update(buf[0..want]);
-        platform.sys.seekTo(fd, at) catch return error.ERR_IO;
-        platform.sys.writeAll(fd, buf[0..want]) catch return error.ERR_IO;
+        platform.sys.seekTo(fd, at) catch |e| return platform.mapOpenError(e);
+        platform.sys.writeAll(fd, buf[0..want]) catch |e| return platform.mapOpenError(e);
         done += want;
     }
     var tag: [20]u8 = undefined;
     mac.final(&tag);
-    platform.sys.seekTo(fd, start) catch return error.ERR_IO;
-    platform.sys.writeAll(fd, &head) catch return error.ERR_IO;
-    platform.sys.seekTo(fd, start + 18 + data_len) catch return error.ERR_IO;
-    platform.sys.writeAll(fd, tag[0..10]) catch return error.ERR_IO;
+    platform.sys.seekTo(fd, start) catch |e| return platform.mapOpenError(e);
+    platform.sys.writeAll(fd, &head) catch |e| return platform.mapOpenError(e);
+    platform.sys.seekTo(fd, start + 18 + data_len) catch |e| return platform.mapOpenError(e);
+    platform.sys.writeAll(fd, tag[0..10]) catch |e| return platform.mapOpenError(e);
 }
 
 /// Encrypts `plain_compressed` using WinZip AE-2 (AES-256-CTR + HMAC-SHA1).

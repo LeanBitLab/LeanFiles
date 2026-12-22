@@ -1,7 +1,6 @@
 //! Resumable, hash-verified single file copy and move.
 const std = @import("std");
 const platform = @import("../platform/probe.zig");
-const wal = @import("../engine/wal.zig");
 const holt_mod = @import("../algo/holt.zig");
 const TransferFlags = @import("ops.zig").TransferFlags;
 
@@ -26,7 +25,7 @@ fn readFull(fd: std.posix.fd_t, buf: []u8) platform.CoreError!void {
     }
 }
 
-pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8, wal_opt: ?*wal.Wal, seq: u64, cancel_flag: ?*const std.atomic.Value(bool), slab_opt: ?[]u8) platform.CoreError!u64 {
+pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8, cancel_flag: ?*const std.atomic.Value(bool), slab_opt: ?[]u8) platform.CoreError!u64 {
     var src_p = try platform.resolveParentOat(src_path);
     defer src_p.parent.close(platform.io);
     var dst_p = try platform.resolveParentOat(dst_path);
@@ -48,7 +47,6 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
     const free_bytes = try platform.availSpaceBytes(dst_p.parent.handle);
     if (free_bytes < src_size) return error.ERR_NOSPC;
 
-    if (wal_opt) |w| try w.append(.intent, seq, dst_path, true);
 
     var part_buf: [std.posix.PATH_MAX]u8 = undefined;
     const part_name = try partName(&part_buf, src_path, dst_path);
@@ -135,11 +133,10 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
 
     try platform.fsyncFd(part_fd);
     try platform.renameAtRaw(dst_p.parent.handle, part_name, dst_p.parent.handle, dst_p.basename);
-    try platform.fsyncFd(dst_p.parent.handle);
+    platform.fsyncDir(dst_p.parent.handle);
     if (slab_opt) |sl| writeSlab(sl, transferred, src_size, 0, 0, 3);
 
     if ((mode_flags & TransferFlags.MOVE) != 0) try platform.unlinkAtRaw(src_p.parent.handle, src_p.basename, false);
-    if (wal_opt) |w| try w.append(.done, seq, dst_path, false);
     return transferred;
 }
 

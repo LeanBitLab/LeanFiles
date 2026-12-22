@@ -1,7 +1,6 @@
 const std = @import("std");
 const proto = @import("../generated/proto.zig");
 const platform = @import("../platform/probe.zig");
-const wal = @import("../engine/wal.zig");
 const trash = @import("trash.zig");
 const transfer = @import("transfer.zig");
 const stat_mod = @import("stat.zig");
@@ -17,16 +16,13 @@ pub const TransferFlags = struct {
 pub const DeleteFlags = struct {
     pub const RECURSIVE: u32 = 1 << 0;
 };
-pub fn mkdir(path_bytes: []const u8, wal_opt: ?*wal.Wal, seq: u64) platform.CoreError!void {
-    if (wal_opt) |w| try w.append(.intent, seq, path_bytes, true);
+pub fn mkdir(path_bytes: []const u8) platform.CoreError!void {
     var res = try platform.resolveParentOat(path_bytes);
     defer res.parent.close(platform.io);
     try platform.mkdirAtRaw(res.parent.handle, res.basename, 0o755);
-    if (wal_opt) |w| try w.append(.done, seq, path_bytes, false);
 }
 
-pub fn deleteEntry(flags: u32, path_bytes: []const u8, wal_opt: ?*wal.Wal, seq: u64, cancel_flag: ?*const std.atomic.Value(bool)) platform.CoreError!void {
-    if (wal_opt) |w| try w.append(.intent, seq, path_bytes, true);
+pub fn deleteEntry(flags: u32, path_bytes: []const u8, cancel_flag: ?*const std.atomic.Value(bool)) platform.CoreError!void {
     var res = try platform.resolveParentOat(path_bytes);
     defer res.parent.close(platform.io);
     const st = platform.fstatAtRaw(res.parent.handle, res.basename, false) catch |e| return platform.mapOpenError(e);
@@ -37,7 +33,6 @@ pub fn deleteEntry(flags: u32, path_bytes: []const u8, wal_opt: ?*wal.Wal, seq: 
     } else {
         try deleteRecursiveInternal(res.parent.handle, res.basename, cancel_flag);
     }
-    if (wal_opt) |w| try w.append(.done, seq, path_bytes, false);
 }
 
 fn deleteRecursiveInternal(parent_fd: std.posix.fd_t, name: []const u8, cancel_flag: ?*const std.atomic.Value(bool)) platform.CoreError!void {
@@ -62,8 +57,7 @@ fn deleteRecursiveInternal(parent_fd: std.posix.fd_t, name: []const u8, cancel_f
     try platform.unlinkAtRaw(parent_fd, name, true);
 }
 
-pub fn renameEntry(flags: u32, src_path: []const u8, dst_path: []const u8, wal_opt: ?*wal.Wal, seq: u64, cancel_flag: ?*const std.atomic.Value(bool)) platform.CoreError!void {
-    if (wal_opt) |w| try w.append(.intent, seq, src_path, true);
+pub fn renameEntry(flags: u32, src_path: []const u8, dst_path: []const u8, cancel_flag: ?*const std.atomic.Value(bool)) platform.CoreError!void {
     var src_p = try platform.resolveParentOat(src_path);
     defer src_p.parent.close(platform.io);
     var dst_p = try platform.resolveParentOat(dst_path);
@@ -71,12 +65,11 @@ pub fn renameEntry(flags: u32, src_path: []const u8, dst_path: []const u8, wal_o
 
     platform.renameAtRaw(src_p.parent.handle, src_p.basename, dst_p.parent.handle, dst_p.basename) catch |err| {
         if (err == error.ERR_XDEV) {
-            _ = try transferFile(TransferFlags.MOVE | flags, src_path, dst_path, wal_opt, seq, cancel_flag, null);
+            _ = try transferFile(TransferFlags.MOVE | flags, src_path, dst_path, cancel_flag, null);
             return;
         }
         return err;
     };
-    if (wal_opt) |w| try w.append(.done, seq, dst_path, false);
 }
 
 pub fn parseTwoPaths(payload: []const u8) platform.CoreError!struct { flags: u32, src: []const u8, dst: []const u8 } {
@@ -103,20 +96,20 @@ pub fn parseTrashPayload(payload: []const u8) platform.CoreError!struct { flags:
     return .{ .flags = flags, .src = payload[8 .. 8 + s_len], .trash_dir = null };
 }
 
-pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const std.atomic.Value(bool), req_id: u64) struct { status: i32, len: u32 } {
+pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const std.atomic.Value(bool)) struct { status: i32, len: u32 } {
     switch (op) {
         @intFromEnum(proto.OpCode.mkdir) => {
-            mkdir(payload, null, req_id) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
+            mkdir(payload) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
             return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = 0 };
         },
         @intFromEnum(proto.OpCode.rename) => {
             const p = parseTwoPaths(payload) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
-            renameEntry(p.flags, p.src, p.dst, null, req_id, cancel_flag) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
+            renameEntry(p.flags, p.src, p.dst, cancel_flag) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
             return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = 0 };
         },
         @intFromEnum(proto.OpCode.delete_entry) => {
             if (payload.len < 4) return .{ .status = @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG), .len = 0 };
-            deleteEntry(std.mem.readInt(u32, payload[0..4], .little), payload[4..], null, req_id, cancel_flag) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
+            deleteEntry(std.mem.readInt(u32, payload[0..4], .little), payload[4..], cancel_flag) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
             return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = 0 };
         },
         @intFromEnum(proto.OpCode.trash_entry) => {
@@ -127,7 +120,7 @@ pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const 
         },
         @intFromEnum(proto.OpCode.transfer) => {
             const p = parseTwoPaths(payload) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
-            const bytes = transferFile(p.flags, p.src, p.dst, null, req_id, cancel_flag, slab) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
+            const bytes = transferFile(p.flags, p.src, p.dst, cancel_flag, slab) catch |e| return .{ .status = @intFromEnum(platform.toErrorCode(e)), .len = 0 };
             if (slab.len >= 8) std.mem.writeInt(u64, slab[0..8], bytes, .little);
             return .{ .status = @intFromEnum(proto.ErrorCode.OK), .len = 32 };
         },
@@ -159,29 +152,27 @@ pub fn dispatchOp(op: u32, payload: []const u8, slab: []u8, cancel_flag: *const 
     }
 }
 
-test "inv:FS-001, inv:FS-004, inv:FS-005, inv:FS-006 file mutation engine" {
+test "inv:FS-001, inv:FS-004, inv:FS-006 file mutation engine" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     var base_buf: [std.fs.max_path_bytes]u8 = undefined;
     const base_path = base_buf[0..try tmp.dir.realPathFile(std.testing.io, ".", &base_buf)];
-    var wal_file = try wal.Wal.openAt(tmp.dir.handle, "ops.wal");
-    defer wal_file.close();
     var b1: [std.fs.max_path_bytes]u8 = undefined;
     var b2: [std.fs.max_path_bytes]u8 = undefined;
     const test_dir = try std.fmt.bufPrint(&b1, "{s}/test_mkdir", .{base_path});
-    try mkdir(test_dir, &wal_file, 1);
+    try mkdir(test_dir);
     const f1 = try std.fmt.bufPrint(&b1, "{s}/test_mkdir/file1.txt", .{base_path});
     const f2 = try std.fmt.bufPrint(&b2, "{s}/test_mkdir/file2.txt", .{base_path});
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "test_mkdir/file1.txt", .data = "leanfiles2 mutation engine test content" });
     var slab: [64]u8 = undefined;
-    const copied = try transferFile(0, f1, f2, &wal_file, 2, null, &slab);
+    const copied = try transferFile(0, f1, f2, null, &slab);
     try std.testing.expectEqual(@as(u64, 39), copied);
     try std.testing.expectEqual(@as(u64, 39), std.mem.readInt(u64, slab[0..8], .little));
     try std.testing.expectEqual(@as(u32, 3), std.mem.readInt(u32, slab[28..32], .little));
     var vbuf: [100]u8 = undefined;
     try std.testing.expectEqualSlices(u8, "leanfiles2 mutation engine test content", try tmp.dir.readFile(std.testing.io, "test_mkdir/file2.txt", &vbuf));
     const f3 = try std.fmt.bufPrint(&b1, "{s}/test_mkdir/file3.txt", .{base_path});
-    try renameEntry(0, f2, f3, &wal_file, 3, null);
-    try deleteEntry(0, f3, &wal_file, 4, null);
-    try deleteEntry(DeleteFlags.RECURSIVE, test_dir, &wal_file, 5, null);
+    try renameEntry(0, f2, f3, null);
+    try deleteEntry(0, f3, null);
+    try deleteEntry(DeleteFlags.RECURSIVE, test_dir, null);
 }

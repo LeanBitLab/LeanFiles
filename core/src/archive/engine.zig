@@ -166,12 +166,21 @@ pub noinline fn dispatchArchiveCreate(
     defer std.crypto.secureZero(u8, &pw_buf);
     const password = try readTrailingPassword(payload, off, has_pw, &pw_buf);
 
-    return switch (fmt_id) {
-        1 => zip_mod.createZipWithPassword(items.items, dest_path, level, password, cancel_flag, slab),
-        2 => tar_mod.createTar(items.items, dest_path, false, level, cancel_flag, slab),
-        3 => tar_mod.createTar(items.items, dest_path, true, level, cancel_flag, slab),
-        else => error.ERR_UNSUPPORTED,
+    return createArchive(fmt_id, items.items, dest_path, level, password, cancel_flag, slab);
+}
+
+/// Builds beside `dest_path` and renames into place: a failed or cancelled run leaves an existing file alone.
+pub fn createArchive(fmt_id: u32, items: []const []const u8, dest_path: []const u8, level: u32, password: ?[]const u8, cancel_flag: ?*const std.atomic.Value(bool), slab: ?[]u8) platform.CoreError!u64 {
+    var buf: [std.posix.PATH_MAX]u8 = undefined;
+    const tmp = std.fmt.bufPrint(&buf, "{s}.lf_tmp", .{dest_path}) catch return error.ERR_INVALID_ARG;
+    errdefer platform.removeFile(tmp);
+    const bytes = switch (fmt_id) {
+        1 => try zip_mod.createZipWithPassword(items, tmp, level, password, cancel_flag, slab),
+        2, 3 => try tar_mod.createTar(items, tmp, fmt_id == 3, level, cancel_flag, slab),
+        else => return error.ERR_UNSUPPORTED,
     };
+    try platform.renameAtRaw(std.posix.AT.FDCWD, tmp, std.posix.AT.FDCWD, dest_path);
+    return bytes;
 }
 
 noinline fn readTrailingPassword(payload: []const u8, off: usize, present: bool, buf: *[256]u8) platform.CoreError!?[]const u8 {

@@ -107,7 +107,7 @@ pub const BridgeState = struct {
             },
             @intFromEnum(proto.OpCode.mkdir), @intFromEnum(proto.OpCode.rename), @intFromEnum(proto.OpCode.delete_entry), @intFromEnum(proto.OpCode.trash_entry), @intFromEnum(proto.OpCode.transfer), @intFromEnum(proto.OpCode.stat), @intFromEnum(proto.OpCode.hash), @intFromEnum(proto.OpCode.dir_size), @intFromEnum(proto.OpCode.archive_extract), @intFromEnum(proto.OpCode.archive_extract_entry), @intFromEnum(proto.OpCode.archive_create), @intFromEnum(proto.OpCode.decrypt_pdf) => {
                 const slab_off = HEADER_RESERVE_BYTES + @as(usize, slot) * SMALL_SLOT_BYTES;
-                const res = vfs_ops.dispatchOp(op_raw, payload, self.resp_region[slab_off .. slab_off + SMALL_SLOT_BYTES], &self.cancel_flags[slot], req_id);
+                const res = vfs_ops.dispatchOp(op_raw, payload, self.resp_region[slab_off .. slab_off + SMALL_SLOT_BYTES], &self.cancel_flags[slot]);
                 return self.finishOp(slot, req_id, res.status, @intCast(slab_off), res.len);
             },
             else => return self.finishOp(slot, req_id, @intFromEnum(proto.ErrorCode.ERR_UNSUPPORTED), 0, 0),

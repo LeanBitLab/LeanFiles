@@ -27,7 +27,7 @@ fn sameFile(mode: u32, second_name: []const u8) !void {
 
     const src = try pathIn(&a, base, "file");
     const dst = try pathIn(&b, base, second_name);
-    try std.testing.expectError(error.ERR_EXISTS, ops.transferFile(mode, src, dst, null, 11, null, null));
+    try std.testing.expectError(error.ERR_EXISTS, ops.transferFile(mode, src, dst, null, null));
     try expectContent(tmp.dir, "file", "precious");
     try expectContent(tmp.dir, second_name, "precious");
     // Rejected before anything is written.
@@ -55,7 +55,7 @@ test "BUG-FOLDER-COPY-001 native transfer rejects a directory" {
     var a: [std.fs.max_path_bytes]u8 = undefined;
     var b: [std.fs.max_path_bytes]u8 = undefined;
     try tmp.dir.createDirPath(io, "folder/sub");
-    try std.testing.expectError(error.ERR_INVALID_ARG, ops.transferFile(0, try pathIn(&a, base, "folder"), try pathIn(&b, base, "copy"), null, 12, null, null));
+    try std.testing.expectError(error.ERR_INVALID_ARG, ops.transferFile(0, try pathIn(&a, base, "folder"), try pathIn(&b, base, "copy"), null, null));
     try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, "copy", .{}));
 }
 
@@ -72,7 +72,7 @@ test "AC-AFIX-01 a part file that is not a prefix of the source is not resumed" 
     const dst = try pathIn(&b, base, "dst");
     const part = try partName(&p, src, dst);
     try tmp.dir.writeFile(io, .{ .sub_path = part, .data = "OLD " });
-    _ = try ops.transferFile(0, src, dst, null, 13, null, null);
+    _ = try ops.transferFile(0, src, dst, null, null);
     try expectContent(tmp.dir, "dst", "new content");
 }
 
@@ -88,7 +88,7 @@ test "AC-AFIX-01 copying a file onto a directory fails before writing" {
     try tmp.dir.createDirPath(io, "dir");
     const src = try pathIn(&a, base, "src");
     const dst = try pathIn(&b, base, "dir");
-    try std.testing.expectError(error.ERR_EXISTS, ops.transferFile(0, src, dst, null, 14, null, null));
+    try std.testing.expectError(error.ERR_EXISTS, ops.transferFile(0, src, dst, null, null));
     try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, try partName(&p, src, dst), .{}));
 }
 

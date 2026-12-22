@@ -1,6 +1,7 @@
 const std = @import("std");
 const zip = @import("zip.zig");
 const tar = @import("tar.zig");
+const engine = @import("engine.zig");
 
 const io = std.testing.io;
 
@@ -118,4 +119,52 @@ test "AC-AMORE-04 zip streams files larger than one chunk, plain and encrypted" 
         try std.testing.expectEqualSlices(u8, noise, try tmp.dir.readFile(io, "out/d/noise", got));
         try tmp.dir.deleteTree(io, "out");
     };
+}
+
+test "a failed create keeps the archive already there" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var base_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const base = base_buf[0..try tmp.dir.realPathFile(io, ".", &base_buf)];
+    var a: [std.fs.max_path_bytes]u8 = undefined;
+    var b: [std.fs.max_path_bytes]u8 = undefined;
+    const items = [_][]const u8{try pathIn(&a, base, "missing")};
+    var content: [16]u8 = undefined;
+    for ([_]u32{ 1, 2, 3 }) |fmt| {
+        try tmp.dir.writeFile(io, .{ .sub_path = "old", .data = "keep-me" });
+        try std.testing.expectError(error.ERR_NOENT, engine.createArchive(fmt, &items, try pathIn(&b, base, "old"), 0, null, null, null));
+        try std.testing.expectEqualStrings("keep-me", try tmp.dir.readFile(io, "old", &content));
+        try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, "old.lf_tmp", .{}));
+    }
+}
+
+test "a truncated tar fails and leaves no partial file" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var base_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const base = base_buf[0..try tmp.dir.realPathFile(io, ".", &base_buf)];
+    var a: [std.fs.max_path_bytes]u8 = undefined;
+    var b: [std.fs.max_path_bytes]u8 = undefined;
+    try tmp.dir.writeFile(io, .{ .sub_path = "big", .data = &@as([4000]u8, @splat('x')) });
+    const items = [_][]const u8{try pathIn(&a, base, "big")};
+    _ = try tar.createTar(&items, try pathIn(&b, base, "cut.tar"), false, 0, null, null);
+    const file = try tmp.dir.openFile(io, "cut.tar", .{ .mode = .read_write });
+    defer file.close(io);
+    try file.setLength(io, 1024); // header plus part of the body
+    try std.testing.expectError(error.ERR_IO, tar.extractTar(file.handle, try pathIn(&b, base, "out"), false, false, null, null));
+    try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, "out/big", .{}));
+}
+
+test "a picked link to a folder is archived like the folder" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var base_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const base = base_buf[0..try tmp.dir.realPathFile(io, ".", &base_buf)];
+    var a: [std.fs.max_path_bytes]u8 = undefined;
+    var b: [std.fs.max_path_bytes]u8 = undefined;
+    try tmp.dir.createDirPath(io, "real");
+    try tmp.dir.writeFile(io, .{ .sub_path = "real/file", .data = "payload" });
+    try tmp.dir.symLink(io, "real", "link", .{});
+    const items = [_][]const u8{try pathIn(&a, base, "link")};
+    _ = try tar.createTar(&items, try pathIn(&b, base, "out.tar"), false, 0, null, null);
 }

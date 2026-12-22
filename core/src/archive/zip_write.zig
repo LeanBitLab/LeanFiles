@@ -68,23 +68,23 @@ pub fn createZipWithPassword(
 
         // Placeholder header; rewritten below once method, size and checksum are known.
         try writeHeader(dest_fd, entry_off, base_name, encrypt, zip64, 0, 0, 0, uncomp_size);
-        if (gap > 0) platform.sys.writeAll(dest_fd, &@as([18]u8, @splat(0))) catch return error.ERR_IO;
+        if (gap > 0) platform.sys.writeAll(dest_fd, &@as([18]u8, @splat(0))) catch |e| return platform.mapOpenError(e);
 
         var crc = std.hash.Crc32.init();
         var method: u16 = 0; // 0=store, 8=deflate
         var body_len: u64 = 0;
         if (!source.is_dir and uncomp_size > 0) {
             method = if (level == 0) 0 else 8;
-            try copyFile(source.path, method, level, &out.interface, io_buf, &crc, uncomp_size, cancel_flag, &report);
-            out.interface.flush() catch return error.ERR_IO;
+            copyFile(source.path, method, level, &out.interface, io_buf, &crc, uncomp_size, cancel_flag, &report) catch |e| return if (out.err) |we| platform.mapOpenError(we) else e;
+            out.interface.flush() catch return platform.mapOpenError(out.err orelse error.Unexpected);
             body_len = @as(u64, @intCast((try platform.fstatFd(dest_fd)).size)) - data_start - gap;
             if (method == 8 and body_len >= uncomp_size) {
                 // Deflate did not help: write the file again, stored.
-                platform.sys.ftruncate(dest_fd, data_start + gap) catch return error.ERR_IO;
-                platform.sys.seekTo(dest_fd, data_start + gap) catch return error.ERR_IO;
+                platform.sys.ftruncate(dest_fd, data_start + gap) catch |e| return platform.mapOpenError(e);
+                platform.sys.seekTo(dest_fd, data_start + gap) catch |e| return platform.mapOpenError(e);
                 var again = std.hash.Crc32.init();
-                try copyFile(source.path, 0, level, &out.interface, io_buf, &again, uncomp_size, cancel_flag, null);
-                out.interface.flush() catch return error.ERR_IO;
+                copyFile(source.path, 0, level, &out.interface, io_buf, &again, uncomp_size, cancel_flag, null) catch |e| return if (out.err) |we| platform.mapOpenError(we) else e;
+                out.interface.flush() catch return platform.mapOpenError(out.err orelse error.Unexpected);
                 method = 0;
                 body_len = uncomp_size;
                 crc = again; // the header must match the bytes this pass wrote
@@ -94,7 +94,7 @@ pub fn createZipWithPassword(
         const final_comp_size = body_len + @as(u64, if (encrypt) 28 else 0);
         const write_crc: u32 = if (encrypt) 0 else crc.final();
         try writeHeader(dest_fd, entry_off, base_name, encrypt, zip64, method, write_crc, final_comp_size, uncomp_size);
-        platform.sys.seekEnd(dest_fd) catch return error.ERR_IO;
+        platform.sys.seekEnd(dest_fd) catch |e| return platform.mapOpenError(e);
 
         entries.append(gpa, .{
             .name = base_name,
@@ -161,9 +161,9 @@ pub fn createZipWithPassword(
         std.mem.writeInt(u32, cdh[38..42], 0, .little);
         std.mem.writeInt(u32, cdh[42..46], if (big_offset) @as(u32, big) else @intCast(e.offset), .little);
 
-        platform.sys.writeAll(dest_fd, &cdh) catch return error.ERR_IO;
-        platform.sys.writeAll(dest_fd, e.name) catch return error.ERR_IO;
-        if (n > 0) platform.sys.writeAll(dest_fd, extra[0..n]) catch return error.ERR_IO;
+        platform.sys.writeAll(dest_fd, &cdh) catch |err| return platform.mapOpenError(err);
+        platform.sys.writeAll(dest_fd, e.name) catch |err| return platform.mapOpenError(err);
+        if (n > 0) platform.sys.writeAll(dest_fd, extra[0..n]) catch |err| return platform.mapOpenError(err);
         cd_end += 46 + e.name.len + n;
     }
 
@@ -188,7 +188,7 @@ pub fn createZipWithPassword(
         std.mem.writeInt(u32, r64[60..64], 0, .little);
         std.mem.writeInt(u64, r64[64..72], cd_end, .little);
         std.mem.writeInt(u32, r64[72..76], 1, .little);
-        platform.sys.writeAll(dest_fd, &r64) catch return error.ERR_IO;
+        platform.sys.writeAll(dest_fd, &r64) catch |err| return platform.mapOpenError(err);
         total += r64.len;
     }
 
@@ -203,7 +203,7 @@ pub fn createZipWithPassword(
     std.mem.writeInt(u32, eocd[16..20], if (need64) @as(u32, big) else @intCast(cd_start), .little);
     std.mem.writeInt(u16, eocd[20..22], 0, .little);
 
-    platform.sys.writeAll(dest_fd, &eocd) catch return error.ERR_IO;
+    platform.sys.writeAll(dest_fd, &eocd) catch |err| return platform.mapOpenError(err);
 
     report.finish();
     return total + 22;
@@ -238,18 +238,18 @@ fn writeHeader(fd: platform.sys.fd_t, off: u64, name: []const u8, encrypt: bool,
     std.mem.writeInt(u32, lfh[22..26], if (zip64) @as(u32, big) else @intCast(uncomp_size), .little);
     std.mem.writeInt(u16, lfh[26..28], @intCast(name.len), .little);
     std.mem.writeInt(u16, lfh[28..30], @intCast(extraLen(encrypt, zip64)), .little);
-    platform.sys.seekTo(fd, off) catch return error.ERR_IO;
-    platform.sys.writeAll(fd, &lfh) catch return error.ERR_IO;
-    platform.sys.writeAll(fd, name) catch return error.ERR_IO;
+    platform.sys.seekTo(fd, off) catch |err| return platform.mapOpenError(err);
+    platform.sys.writeAll(fd, &lfh) catch |err| return platform.mapOpenError(err);
+    platform.sys.writeAll(fd, name) catch |err| return platform.mapOpenError(err);
     if (zip64) {
         var z: [20]u8 = undefined;
         std.mem.writeInt(u16, z[0..2], 1, .little);
         std.mem.writeInt(u16, z[2..4], 16, .little);
         std.mem.writeInt(u64, z[4..12], uncomp_size, .little);
         std.mem.writeInt(u64, z[12..20], comp_size, .little);
-        platform.sys.writeAll(fd, &z) catch return error.ERR_IO;
+        platform.sys.writeAll(fd, &z) catch |err| return platform.mapOpenError(err);
     }
-    if (encrypt) platform.sys.writeAll(fd, &enc_io.buildAe2Extra(method)) catch return error.ERR_IO;
+    if (encrypt) platform.sys.writeAll(fd, &enc_io.buildAe2Extra(method)) catch |err| return platform.mapOpenError(err);
 }
 
 /// Streams one source file into `out`, stored (method 0) or deflated (method 8), updating `crc`.

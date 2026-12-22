@@ -203,7 +203,7 @@ fn writeZipEntryToFd(
                 const to_read: usize = @intCast(@min(rem, chunk.len));
                 const n = lim.interface.readSliceShort(chunk[0..to_read]) catch return error.ERR_IO;
                 if (n == 0) break;
-                platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
+                platform.sys.writeAll(out_fd, chunk[0..n]) catch |e| return platform.mapOpenError(e);
                 crc.update(chunk[0..n]);
                 rem -= n;
                 written += n;
@@ -219,7 +219,7 @@ fn writeZipEntryToFd(
                 const n = inflate.reader.readSliceShort(&chunk) catch return error.ERR_IO;
                 if (n == 0) break;
                 if (n > entry.uncompressed_size - written) return error.ERR_IO;
-                platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
+                platform.sys.writeAll(out_fd, chunk[0..n]) catch |e| return platform.mapOpenError(e);
                 crc.update(chunk[0..n]);
                 written += n;
                 if (report) |r| r.add(n);

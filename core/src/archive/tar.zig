@@ -143,6 +143,7 @@ fn extractTarGeneric(
         } else {
             const out_fd = try platform.createBeneath(dest_root.len, full_path);
             defer platform.sys.close(out_fd);
+            errdefer platform.removeFile(full_path);
             _ = try copyTarEntryToFd(reader, &iter, entry.size, out_fd, cancel_flag, &report);
             extracted_count += 1;
             report.fileDone();
@@ -194,6 +195,7 @@ fn extractTarEntryGeneric(
         if (std.fs.path.dirname(dest_file)) |parent_dir| ensureDir(parent_dir);
         const out_fd = try platform.createTruncate(dest_file);
         defer platform.sys.close(out_fd);
+        errdefer platform.removeFile(dest_file);
         return try copyTarEntryToFd(reader, &iter, entry.size, out_fd, cancel_flag, null);
     }
     return error.ERR_NOENT;
@@ -214,9 +216,9 @@ fn copyTarEntryToFd(
         if (cancel_flag) |cf| if (cf.load(.acquire)) return error.ERR_CANCELLED;
         const to_read: usize = @intCast(@min(rem, chunk.len));
         const n = reader.readSliceShort(chunk[0..to_read]) catch return error.ERR_IO;
-        if (n == 0) break;
+        if (n == 0) return error.ERR_IO; // truncated archive
         iter.unread_file_bytes -= n;
-        platform.sys.writeAll(out_fd, chunk[0..n]) catch return error.ERR_IO;
+        platform.sys.writeAll(out_fd, chunk[0..n]) catch |e| return platform.mapOpenError(e);
         rem -= n;
         written += n;
         if (report) |r| r.add(n);
@@ -243,10 +245,10 @@ pub fn createTar(
         const flate = std.compress.flate;
         var window: [flate.max_window_len]u8 = undefined;
         var gz = flate.Compress.init(&out.interface, &window, .gzip, deflate.options(level)) catch return error.ERR_IO;
-        _ = try createTarGeneric(items, try platform.fstatFd(dest_fd), &gz.writer, cancel_flag, slab);
+        _ = createTarGeneric(items, try platform.fstatFd(dest_fd), &gz.writer, cancel_flag, slab) catch |e| return if (out.err) |we| platform.mapOpenError(we) else e;
         gz.finish() catch return error.ERR_IO;
     } else {
-        _ = try createTarGeneric(items, try platform.fstatFd(dest_fd), &out.interface, cancel_flag, slab);
+        _ = createTarGeneric(items, try platform.fstatFd(dest_fd), &out.interface, cancel_flag, slab) catch |e| return if (out.err) |we| platform.mapOpenError(we) else e;
     }
     out.interface.flush() catch return error.ERR_IO;
 

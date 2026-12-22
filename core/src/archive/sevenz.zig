@@ -25,7 +25,8 @@ fn hostWriteFile(root_len: usize, dest: []const u8, data: []const u8) sz.CoreErr
     platform.ensureDir(dest[0..root_len]);
     const out_fd = try platform.createBeneath(root_len, dest);
     defer platform.sys.close(out_fd);
-    platform.sys.writeAll(out_fd, data) catch return error.ERR_IO;
+    errdefer platform.removeFile(dest);
+    platform.sys.writeAll(out_fd, data) catch |e| return platform.mapOpenError(e);
 }
 
 fn hostDecodeDeflate(alloc: std.mem.Allocator, src: []const u8, expected: usize) sz.CoreError![]u8 {

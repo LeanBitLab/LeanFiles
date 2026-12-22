@@ -30,13 +30,13 @@ test "BUG-CANCEL-001 cancelled move keeps its source and leaves only the part fi
     var part_buf: [std.fs.max_path_bytes]u8 = undefined;
     const part = try partName(&part_buf, src, dst);
 
-    try std.testing.expectError(error.ERR_CANCELLED, ops.transferFile(move, src, dst, null, 8, &cancelled, null));
+    try std.testing.expectError(error.ERR_CANCELLED, ops.transferFile(move, src, dst, &cancelled, null));
     try std.testing.expect(exists(tmp.dir, "src"));
     try std.testing.expect(!exists(tmp.dir, "dst"));
     try std.testing.expect(!exists(tmp.dir, part));
 
     const keep = move | ops.TransferFlags.KEEP_PARTIAL;
-    try std.testing.expectError(error.ERR_CANCELLED, ops.transferFile(keep, src, dst, null, 9, &cancelled, null));
+    try std.testing.expectError(error.ERR_CANCELLED, ops.transferFile(keep, src, dst, &cancelled, null));
     try std.testing.expect(exists(tmp.dir, "src"));
     try std.testing.expect(!exists(tmp.dir, "dst"));
     try std.testing.expect(exists(tmp.dir, part));

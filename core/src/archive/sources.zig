@@ -16,7 +16,9 @@ pub noinline fn collect(arena: std.mem.Allocator, items: []const []const u8, des
     var list: List = .empty;
     for (items) |path| {
         const st = platform.fstatAtRaw(std.posix.AT.FDCWD, path, true) catch |e| return platform.mapOpenError(e);
-        try add(arena, &list, path, std.fs.path.basename(path), st, dest);
+        // A picked link to a folder is followed: the trailing slash gets it past the no-follow open.
+        const root = if (st.is_dir) std.mem.concat(arena, u8, &.{ path, "/" }) catch return error.ERR_NOSPC else path;
+        try add(arena, &list, root, std.fs.path.basename(path), st, dest);
     }
     return list.items;
 }

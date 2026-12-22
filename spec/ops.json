@@ -5,7 +5,6 @@
     "FS-002",
     "FS-003",
     "FS-004",
-    "FS-005",
     "FS-006",
     "BR-001",
     "BR-002",
@@ -69,7 +68,7 @@
       "args": "bytes path_bytes",
       "result": "OK",
       "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_EXISTS", "ERR_ROFS", "ERR_SYMLINK_LOOP", "ERR_IO"],
-      "invariants": ["FS-001", "FS-005"],
+      "invariants": ["FS-001"],
       "cancel_ms_max": 50
     },
     {
@@ -78,7 +77,7 @@
       "args": "u32 flags, bytes src_len_prefixed, bytes dst_len_prefixed",
       "result": "OK",
       "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_EXISTS", "ERR_XDEV", "ERR_ROFS", "ERR_SYMLINK_LOOP", "ERR_IO"],
-      "invariants": ["FS-001", "FS-004", "FS-005"],
+      "invariants": ["FS-001", "FS-004"],
       "cancel_ms_max": 50
     },
     {
@@ -87,7 +86,7 @@
       "args": "u32 flags, bytes path_bytes",
       "result": "OK",
       "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_ROFS", "ERR_SYMLINK_LOOP", "ERR_CANCELLED", "ERR_IO"],
-      "invariants": ["FS-001", "FS-005", "BR-003"],
+      "invariants": ["FS-001", "BR-003"],
       "cancel_ms_max": 50
     },
     {
@@ -96,7 +95,7 @@
       "args": "u32 mode_flags, bytes src_len_prefixed, bytes dst_len_prefixed",
       "result": "u64 bytes_transferred",
       "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_EXISTS", "ERR_NOSPC", "ERR_ROFS", "ERR_SYMLINK_LOOP", "ERR_CANCELLED", "ERR_IO"],
-      "invariants": ["FS-001", "FS-004", "FS-005", "FS-006", "BR-003"],
+      "invariants": ["FS-001", "FS-004", "FS-006", "BR-003"],
       "cancel_ms_max": 50
     },
     {
@@ -114,7 +113,7 @@
       "args": "u32 flags, bytes src_len_prefixed, bytes trash_dir_len_prefixed",
       "result": "u64 trash_id",
       "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_ROFS", "ERR_SYMLINK_LOOP", "ERR_CANCELLED", "ERR_IO", "ERR_XDEV"],
-      "invariants": ["FS-001", "FS-005", "BR-003"],
+      "invariants": ["FS-001", "BR-003"],
       "cancel_ms_max": 50
     },
     {
@@ -132,7 +131,7 @@
       "args": "u32 algo, bytes path_bytes",
       "result": "bytes hash_digest",
       "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_CANCELLED", "ERR_IO"],
-      "invariants": ["FS-001", "FS-005", "BR-001"],
+      "invariants": ["FS-001", "BR-001"],
       "cancel_ms_max": 50
     },
     {
@@ -141,7 +140,7 @@
       "args": "bytes path_bytes",
       "result": "u64 total_bytes, u64 file_count, u64 dir_count",
       "errors": ["ERR_INVALID_ARG", "ERR_NOENT", "ERR_ACCES", "ERR_CANCELLED", "ERR_IO"],
-      "invariants": ["FS-001", "FS-005", "BR-001"],
+      "invariants": ["FS-001", "BR-001"],
       "cancel_ms_max": 50
     },
     {
