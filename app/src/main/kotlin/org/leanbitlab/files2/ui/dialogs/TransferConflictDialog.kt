@@ -1,7 +1,8 @@
 package org.leanbitlab.files2.ui.dialogs
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TransferConflictDialog(
     item: TransferItem,
@@ -109,44 +111,16 @@ fun TransferConflictDialog(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Action buttons: SKIP, KEEP BOTH, REPLACE
-            Row(
+            // Wraps, so narrow screens and large fonts never push a choice off the dialog.
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .clickable(role = Role.Button, onClick = { onResolve(TransferConflictResolution.SKIP, applyToAll) })
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                        .heightIn(min = 48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText("SKIP", style = PaperInkType.label.copy(color = colors.inkMuted))
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .background(colors.surfaceRaised, PaperInkShapes.button)
-                        .clickable(role = Role.Button, onClick = { onResolve(TransferConflictResolution.KEEP_BOTH, applyToAll) })
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                        .heightIn(min = 48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    BasicText("KEEP BOTH", style = PaperInkType.label.copy(color = colors.ink))
-                }
+                DialogIconButton(label = "SKIP", filled = false) { onResolve(TransferConflictResolution.SKIP, applyToAll) }
+                DialogIconButton(label = "KEEP BOTH", filled = false) { onResolve(TransferConflictResolution.KEEP_BOTH, applyToAll) }
                 if (allowReplace) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .background(colors.inverseBg, PaperInkShapes.button)
-                            .clickable(role = Role.Button, onClick = { onResolve(TransferConflictResolution.REPLACE, applyToAll) })
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                            .heightIn(min = 48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BasicText("REPLACE", style = PaperInkType.label.copy(color = colors.inverseInk))
-                    }
+                    DialogIconButton(label = "REPLACE", filled = true) { onResolve(TransferConflictResolution.REPLACE, applyToAll) }
                 }
             }
         }

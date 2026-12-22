@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.state
 
+import org.leanbitlab.files2.data.model.JobStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.leanbitlab.files2.data.model.ItemStatus
@@ -155,3 +156,15 @@ fun TransferController.mapErrorCodeToMessage(code: Int): String = when (code) {
     Errors.ERR_CANCELLED -> "Transfer cancelled by user"
     else -> "Transfer failed (code $code)"
 }
+
+/** A job left paused (by a restart) as progress, so the strip and queue offer to resume it. */
+internal fun TransferStore.pausedProgress(): ActiveTransferProgress? =
+    getActiveJobs().firstOrNull { it.status == JobStatus.PAUSED }?.let {
+        ActiveTransferProgress(
+            jobId = it.id, totalItems = it.totalItems, transferredBytes = it.transferredBytes,
+            totalBytes = it.totalBytes, isPaused = true,
+        )
+    }
+
+internal fun TransferStore.requeuePaused() =
+    getActiveJobs().filter { it.status == JobStatus.PAUSED }.forEach { setJobStatus(it.id, JobStatus.QUEUED) }

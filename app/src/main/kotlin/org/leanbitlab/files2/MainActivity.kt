@@ -183,8 +183,6 @@ class MainActivity : ComponentActivity() {
         activeIntent.getStringExtra("open_text")
             ?.takeIf { org.leanbitlab.files2.host.ExternalOpener.isAllowedPath(this, it) }
             ?.let { screenModel.dialogCoordinator.showTextViewerDialog(it) }
-        activeIntent.getStringExtra("open_external")
-            ?.let { org.leanbitlab.files2.host.ExternalOpener.open(this, it) }
         activeIntent.getStringExtra(AppShortcuts.EXTRA_PATH)
             ?.takeIf { org.leanbitlab.files2.host.ExternalOpener.isAllowedPath(this, it) }
             ?.let { target ->

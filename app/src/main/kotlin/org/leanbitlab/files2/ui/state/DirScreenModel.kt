@@ -47,12 +47,12 @@ class DirScreenModel(
     val transferController = metaRepo?.let { TransferController(bridge, it.transfers, scope) }
     val transferProgress: StateFlow<ActiveTransferProgress> = transferController?.progress ?: MutableStateFlow(ActiveTransferProgress())
     val transferConflictPrompt: StateFlow<ConflictPrompt?> = transferController?.conflictPrompt ?: MutableStateFlow(null)
-    val clipboardController = ClipboardController(bridge, scope, _state, ::loadPath, transferController)
+    val clipboardController = ClipboardController(bridge, scope, _state, ::loadPath, transferController) { homeRepository.resolvePath(it) }
     val searchController = SearchController(bridge, scope, _state, ::reload, { rowCache.evictAll() })
-    val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reload, externalRootDir, ::showTransientNotice)
+    val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reloadAfterMutation, externalRootDir, ::showTransientNotice) { homeRepository.resolvePath(it) }
         .also { transferController?.connect(trashController, it, scope, ::showTransientNotice) }
     val navigationController = NavigationController(metaRepo, appFilesDir, externalRootDir, volumeProvider)
-    val propertiesController = metaRepo?.let { PropertiesController(PropertiesRepository(bridge, it.fileHashes), scope) }
+    val propertiesController = metaRepo?.let { PropertiesController(PropertiesRepository(bridge, it.fileHashes, context?.contentResolver), scope) }
     val archiveController = archiveRepo?.let { ArchiveController(it, scope) }
     val imageViewerController = context?.let { ImageViewerController(it, scope) }
     val videoPlayerController = context?.let { VideoPlayerController(it, scope) }
@@ -69,7 +69,7 @@ class DirScreenModel(
         propertiesController = propertiesController, archiveController = archiveController, imageViewerController = imageViewerController,
         videoPlayerController = videoPlayerController, audioPlayerController = audioPlayerController, pdfViewerController = pdfViewerController,
         textViewerController = textViewerController, htmlViewerController = htmlViewerController, analyzerController = analyzerController,
-        grepController = grepController, reloadCallback = ::reload, childPathBytes = ::childPathBytes, onNotice = ::showTransientNotice, onShowFolder = ::showArchiveFolder, resolveVirtualPath = homeRepository::resolvePath,
+        grepController = grepController, reloadCallback = ::reloadAfterMutation, childPathBytes = ::childPathBytes, onNotice = ::showTransientNotice, onShowFolder = ::showArchiveFolder, resolveVirtualPath = homeRepository::resolvePath,
     )
 
     private var rootPathBytes: ByteArray = appFilesDir.absolutePath.encodeToByteArray()
@@ -85,7 +85,7 @@ class DirScreenModel(
         val savedDirs = uiPrefs?.getBoolean(KEY_DIRS_FIRST, _state.value.dirsFirst) ?: _state.value.dirsFirst
         val savedSort = uiPrefs?.getInt(KEY_SORT_FIELD, _state.value.sortField) ?: _state.value.sortField
         _state.value = _state.value.copy(viewMode = savedView, showHidden = savedHidden, dirsFirst = savedDirs, sortField = savedSort)
-        transferController?.onQueueCompleted = { scope.launch { reload() } }
+        transferController?.onQueueCompleted = { scope.launch { reloadAfterMutation() } }
     }
 
     fun cycleViewMode() = setViewMode(ViewMode.entries[(_state.value.viewMode.ordinal + 1) % ViewMode.entries.size])
@@ -147,6 +147,9 @@ class DirScreenModel(
         loadPath(target, recordHistory = false)
         return true
     }
+
+    /** A category lists cached scan results, which a change makes stale. */
+    fun reloadAfterMutation() { if (_state.value.isHomeCategory) homeRepository.invalidateCache(); reload() }
 
     fun reload() {
         if (!_state.value.isHomeCategory) homeRepository.invalidateCache()
@@ -265,7 +268,7 @@ class DirScreenModel(
     fun closeTab(index: Int) { tabsController.closeTab(index)?.let { loadPath(it.path.encodeToByteArray(), recordHistory = false) } }
     fun openArchiveTab(path: String) { tabsController.openTab("zip:$path", File(path).name, recordOpener = true); loadPath("zip:$path".encodeToByteArray(), recordHistory = false) }
     fun openTrashTab() { tabsController.openTab("trash:/", "Trash", recordOpener = true); loadPath("trash:/".encodeToByteArray(), recordHistory = false) }
-    fun restoreSelectedTrash() = dialogCoordinator.restoreSelectedTrash(); fun purgeSelectedTrash() = dialogCoordinator.purgeSelectedTrash(); fun emptyTrash() = dialogCoordinator.emptyTrash()
+    fun restoreSelectedTrash() = dialogCoordinator.restoreSelectedTrash(); fun purgeSelectedTrash() = dialogCoordinator.purgeSelectedTrash(); fun emptyTrash() = dialogCoordinator.confirmEmptyTrash()
     private fun showArchiveFolder(archive: String) {
         if (_state.value.isArchive) closeTab(tabsController.activeTabIndex.value)
         if (archive.startsWith("/")) navigateToPath(archive.substringBeforeLast('/').ifEmpty { "/" })

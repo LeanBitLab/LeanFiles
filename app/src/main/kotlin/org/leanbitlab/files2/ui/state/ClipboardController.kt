@@ -12,6 +12,7 @@ class ClipboardController(
     private val stateFlow: MutableStateFlow<DirUiState>,
     private val onReloadPath: (ByteArray) -> Unit,
     private val transferController: TransferController? = null,
+    private val resolveVirtualPath: (Long) -> String? = { null },
 ) {
     fun copySelected() = stageClipboard(isCut = false)
     fun cutSelected() = stageClipboard(isCut = true)
@@ -23,9 +24,12 @@ class ClipboardController(
         val slash = '/'.code.toByte()
 
         val rows = (0 until snap.count).filter { sel.contains(snap.id(it)) }
-        val items = rows.map { row ->
+        val isCategory = stateFlow.value.isHomeCategory
+        val items = rows.mapNotNull { row ->
             val nameBytes = snap.rawNameBytes(row)
-            val fullBytes = if (currentBytes.isNotEmpty() && currentBytes.last() == slash) {
+            val fullBytes = if (isCategory) {
+                resolveVirtualPath(snap.id(row))?.encodeToByteArray() ?: return@mapNotNull null
+            } else if (currentBytes.isNotEmpty() && currentBytes.last() == slash) {
                 currentBytes + nameBytes
             } else {
                 currentBytes + byteArrayOf(slash) + nameBytes

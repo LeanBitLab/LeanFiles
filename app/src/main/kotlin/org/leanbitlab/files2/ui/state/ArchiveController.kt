@@ -42,6 +42,8 @@ data class ArchiveUiState(
     val operationTitle: String = "",
     val progress: ArchiveProgress = ArchiveProgress(0L, 0L, 0L, 0L, 0, 0, ""),
     val errorMessage: String? = null,
+    /** Set while the user is asked what to do about an archive that already has the chosen name. */
+    val existingDest: String? = null,
 )
 
 class ArchiveController(
@@ -89,7 +91,20 @@ class ArchiveController(
 
     fun selectCreateLevel(level: ArchiveCompressionLevel) { _uiState.update { it.copy(createLevel = level) } }
 
-    fun confirmCreate(onSuccess: () -> Unit = {}) {
+    fun cancelReplace() { _uiState.update { it.copy(existingDest = null) } }
+
+    /** Creates under the first free "name (n)" instead; the extension may be two parts, as in ".tar.gz". */
+    fun createKeepingBoth(onSuccess: () -> Unit = {}) {
+        val existing = _uiState.value.existingDest ?: return
+        val ext = _uiState.value.createFormat.primaryExtension
+        val base = existing.substringAfterLast('/').dropLast(ext.length)
+        val dir = existing.substringBeforeLast('/')
+        val name = generateSequence(1) { it + 1 }.map { "$base ($it)$ext" }.first { !TrashFileOps.present(File(dir, it)) }
+        _uiState.update { it.copy(createName = name) }
+        confirmCreate(onSuccess)
+    }
+
+    fun confirmCreate(onSuccess: () -> Unit = {}, replace: Boolean = false) {
         val state = _uiState.value
         if (state.createItems.isEmpty()) return
         val rawName = state.createName.trim()
@@ -100,10 +115,15 @@ class ArchiveController(
         val ext = state.createFormat.primaryExtension
         val finalName = if (rawName.lowercase().endsWith(ext)) rawName else "$rawName$ext"
         val destPath = if (state.createDestDir.endsWith('/')) "${state.createDestDir}$finalName" else "${state.createDestDir}/$finalName"
+        if (!replace && TrashFileOps.present(File(destPath))) {
+            _uiState.update { it.copy(existingDest = destPath, errorMessage = null) }
+            return
+        }
 
         cancelActiveJob()
         _uiState.update {
             it.copy(
+                existingDest = null,
                 isOperating = true,
                 operationTitle = "CREATING ARCHIVE",
                 errorMessage = null,

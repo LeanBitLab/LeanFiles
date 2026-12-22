@@ -64,6 +64,7 @@ fun AnalyzerDialog(
     state: AnalyzerState,
     controller: AnalyzerController,
     onReveal: (String) -> Unit,
+    onOpenFolder: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
@@ -91,7 +92,7 @@ fun AnalyzerDialog(
                             node = it,
                             onOpen = controller::open,
                             onUp = { controller.up() },
-                            onReveal = onReveal,
+                            onOpenFolder = onOpenFolder,
                         )
                     }
                     AnalyzerTab.MAP -> state.node?.let { AnalyzerTreemap(it, controller::open) { controller.up() } }

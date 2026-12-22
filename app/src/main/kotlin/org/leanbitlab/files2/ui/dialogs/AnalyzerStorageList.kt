@@ -51,7 +51,7 @@ fun AnalyzerStorageList(
     node: DirNode,
     onOpen: (DirNode) -> Unit,
     onUp: () -> Unit,
-    onReveal: (String) -> Unit,
+    onOpenFolder: (String) -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
     val folderPal = FileCategoryColors.folderPalette(colors.isDark)
@@ -123,7 +123,7 @@ fun AnalyzerStorageList(
                         barColor = folderPal.bg,
                         leading = { FolderIcon(tint = folderPal.border, fill = folderPal.bg, size = 24.dp) },
                         onClick = { onOpen(child) },
-                        onLongClick = { onReveal(child.path) },
+                        onLongClick = { onOpenFolder(child.path) },
                     )
                 }
                 if (node.fileCount > 0) {
@@ -138,7 +138,7 @@ fun AnalyzerStorageList(
                             leading = {
                                 FileSheetIcon(tint = docPal.border, extTag = "", size = 24.dp, fill = docPal.bg, extColor = docPal.text)
                             },
-                            onClick = { onReveal(node.path) },
+                            onClick = { onOpenFolder(node.path) },
                         )
                     }
                 }

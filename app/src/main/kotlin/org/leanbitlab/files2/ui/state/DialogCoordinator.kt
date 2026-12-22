@@ -6,7 +6,6 @@ import org.leanbitlab.files2.data.model.ImageFileItem
 import org.leanbitlab.files2.data.model.ImageFormats
 import org.leanbitlab.files2.data.model.VideoFormats
 import org.leanbitlab.files2.data.model.VideoPlaylistItem
-import org.leanbitlab.files2.host.DirSnapshot
 import java.io.File
 
 class DialogCoordinator(
@@ -91,10 +90,7 @@ class DialogCoordinator(
         val selectedId = stateFlow.value.selectedIds.firstOrNull() ?: return
         val snap = stateFlow.value.snapshot ?: return
         val row = (0 until snap.count).firstOrNull { snap.id(it) == selectedId } ?: return
-        val name = snap.displayName(row)
-        val cur = stateFlow.value.currentPathDisplay
-        val path = if (cur == "/") "/$name" else "$cur/$name"
-        propertiesController?.load(path)
+        propertiesController?.load(stateFlow.value.rowPath(snap, row, resolveVirtualPath) ?: return)
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.Properties)
     }
 
@@ -102,8 +98,10 @@ class DialogCoordinator(
         val snap = stateFlow.value.snapshot ?: return
         val cur = stateFlow.value.currentPathDisplay
         val paths = (0 until snap.count).filter { stateFlow.value.selectedIds.contains(snap.id(it)) }
-            .map { if (cur == "/") "/${snap.displayName(it)}" else "$cur/${snap.displayName(it)}" }
-        archiveController?.openCreate(paths, cur)
+            .mapNotNull { stateFlow.value.rowPath(snap, it, resolveVirtualPath) }
+        if (paths.isEmpty()) return
+        // A category is not a folder: the archive goes next to the first file.
+        archiveController?.openCreate(paths, if (stateFlow.value.isHomeCategory) paths.first().substringBeforeLast('/') else cur)
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ArchiveCreate)
     }
 
@@ -270,13 +268,26 @@ class DialogCoordinator(
     fun restoreSelectedTrash() {
         val ids = stateFlow.value.selectedIds.toList()
         stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
-        ids.forEach { restoreTrashItem(it) }
+        resolveCurrentTrashDir()?.let { trashController.restoreItems(ids, it, ::showConflictDialog, reloadCallback) }
     }
 
     fun purgeSelectedTrash() {
         val ids = stateFlow.value.selectedIds.toList()
-        stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
-        ids.forEach { purgeTrashItem(it) }
+        confirmDelete(ids.size) {
+            stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
+            ids.forEach { purgeTrashItem(it) }
+        }
+    }
+
+    fun confirmPurgeTrashItem(id: Long) = confirmDelete(1) { purgeTrashItem(id) }
+
+    fun confirmEmptyTrash() =
+        confirmDelete(maxOf(trashController.trashItems.value.size, stateFlow.value.snapshot?.count ?: 0)) { emptyTrash() }
+
+    /** Purging cannot be undone, so it goes through the same prompt as a permanent delete. */
+    private fun confirmDelete(count: Int, action: () -> Unit) {
+        if (count <= 0) return
+        stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.Delete(count) { dismissDialog(); action() })
     }
 
     fun extractArchive(displayPath: String) {

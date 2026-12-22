@@ -1,18 +1,20 @@
 package org.leanbitlab.files2.ui.screen
 
+import org.leanbitlab.files2.ui.dialogs.DialogIconButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -32,7 +34,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -179,6 +180,7 @@ internal fun DualPaneDragOverlay(dragState: DualPaneDragState) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DualPaneDropDialog(
     drop: PendingPaneDrop,
@@ -187,7 +189,6 @@ internal fun DualPaneDropDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
-    val pal = FileCategoryColors.uiAccentPalette(colors.isDark)
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -195,37 +196,23 @@ internal fun DualPaneDropDialog(
                 .fillMaxWidth()
                 .clip(PaperInkShapes.dialog)
                 .background(colors.bg)
+                .verticalScroll(rememberScrollState())
                 .padding(18.dp),
         ) {
             BasicText("TRANSFER TO ${drop.destDisplay.uppercase()}", style = PaperInkType.label.copy(color = colors.inkMuted))
             Spacer(modifier = Modifier.height(8.dp))
             BasicText("${drop.label} -> ${drop.destDisplay}", style = PaperInkType.bodyStrong.copy(color = colors.ink))
             Spacer(modifier = Modifier.height(16.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DropChoiceButton("CANCEL", colors.surfaceRaised, colors.ink, Modifier.weight(1f), onDismiss)
-                DropChoiceButton("COPY", colors.surfaceRaised, colors.ink, Modifier.weight(1f), onCopy)
-                DropChoiceButton("MOVE", pal.bg, pal.text, Modifier.weight(1f), onMove)
+            // Wraps, so narrow screens and large fonts never push a choice off the dialog.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                DialogIconButton(label = "CANCEL", filled = false, onClick = onDismiss)
+                DialogIconButton(label = "COPY", filled = false, onClick = onCopy)
+                DialogIconButton(label = "MOVE", filled = true, onClick = onMove)
             }
         }
-    }
-}
-
-@Composable
-private fun DropChoiceButton(
-    label: String,
-    bg: androidx.compose.ui.graphics.Color,
-    ink: androidx.compose.ui.graphics.Color,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = modifier
-            .heightIn(min = 42.dp)
-            .clip(PaperInkShapes.button)
-            .background(bg)
-            .clickable(role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(label, style = PaperInkType.label.copy(color = ink))
     }
 }

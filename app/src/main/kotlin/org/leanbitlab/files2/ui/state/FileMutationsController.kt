@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.state
 
+import org.leanbitlab.files2.host.DirSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,7 @@ class FileMutationsController(
     private val onReloadPath: () -> Unit,
     private val externalRootDir: File? = null,
     private val onNotice: (String) -> Unit = {},
+    private val resolveVirtualPath: (Long) -> String? = { null },
 ) {
     fun showNewFolderDialog() { stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.NewFolder) }
 
@@ -65,8 +67,8 @@ class FileMutationsController(
         dismissDialog()
         val snap = stateFlow.value.snapshot ?: return
         val row = (0 until snap.count).firstOrNull { snap.id(it) == diag.id } ?: return
-        val oldBytes = childPathBytes(snap.rawNameBytes(row))
-        val newBytes = childPathBytes(newName.encodeToByteArray())
+        val oldBytes = rowBytes(snap, row, childPathBytes) ?: return
+        val newBytes = renamedBytes(oldBytes, newName, childPathBytes)
         val oldName = snap.rawNameBytes(row).decodeToString()
         val isSaf = stateFlow.value.currentPathDisplay.startsWith("saf:")
         scope.launch {
@@ -79,6 +81,15 @@ class FileMutationsController(
             if (st == Errors.OK) onReloadPath() else stateFlow.value = stateFlow.value.copy(errorMessage = "RENAME FAILED · ${Errors.nameOf(st)}")
         }
     }
+
+    /** In a Home category the row's name alone is not a path, so it is looked up. */
+    private fun rowBytes(snap: DirSnapshot, row: Int, childPathBytes: (ByteArray) -> ByteArray): ByteArray? =
+        if (stateFlow.value.isHomeCategory) resolveVirtualPath(snap.id(row))?.encodeToByteArray()
+        else childPathBytes(snap.rawNameBytes(row))
+
+    private fun renamedBytes(old: ByteArray, newName: String, childPathBytes: (ByteArray) -> ByteArray): ByteArray =
+        if (stateFlow.value.isHomeCategory) "${old.decodeToString().substringBeforeLast('/')}/$newName".encodeToByteArray()
+        else childPathBytes(newName.encodeToByteArray())
 
     /** The native rename overwrites silently and the listing may hide dotfiles, so ask the disk. */
     private suspend fun clashes(newBytes: ByteArray, oldName: String, newName: String, isSaf: Boolean): Boolean =
@@ -96,7 +107,8 @@ class FileMutationsController(
         val rowById = (0 until snap.count).associateBy { snap.id(it) }
         val isSaf = stateFlow.value.currentPathDisplay.startsWith("saf:")
         val ops = plan.items.filter { it.status == RenameStatus.OK }.mapNotNull { p ->
-            rowById[p.id]?.let { row -> Triple(childPathBytes(snap.rawNameBytes(row)), childPathBytes(p.newName.encodeToByteArray()), p) }
+            val old = rowById[p.id]?.let { rowBytes(snap, it, childPathBytes) }
+            old?.let { Triple(it, renamedBytes(it, p.newName, childPathBytes), p) }
         }
         stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
         scope.launch {
@@ -128,10 +140,11 @@ class FileMutationsController(
         dismissDialog()
         val snap = stateFlow.value.snapshot ?: return
         val sel = stateFlow.value.selectedIds
-        val toDelete = (0 until snap.count).filter { sel.contains(snap.id(it)) }.map {
-            childPathBytes(snap.rawNameBytes(it)) to ((snap.entryFlags(it) and EntryFlag.IS_DIR) != 0)
+        val toDelete = (0 until snap.count).filter { sel.contains(snap.id(it)) }.mapNotNull {
+            rowBytes(snap, it, childPathBytes)?.to((snap.entryFlags(it) and EntryFlag.IS_DIR) != 0)
         }
         stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
+        val isCategory = stateFlow.value.isHomeCategory
         val trashDir = resolveCurrentTrashDir(stateFlow.value.currentPathDisplay)
         val canTrash = stateFlow.value.storageMode != StorageMode.SAF_TREE
         scope.launch {
@@ -140,7 +153,9 @@ class FileMutationsController(
             var lastError = Errors.OK
             for ((path, isDir) in toDelete) {
                 if (canTrash) {
-                    val trashDirBytes = trashDir?.absolutePath?.encodeToByteArray()
+                    // Category files come from several volumes, and each volume keeps its own trash.
+                    val dir = if (isCategory) resolveCurrentTrashDir(path.decodeToString()) else trashDir
+                    val trashDirBytes = dir?.absolutePath?.encodeToByteArray()
                     when (val status = trashController.moveToTrash(path, trashDirBytes)) {
                         Errors.OK -> {}
                         Errors.ERR_XDEV -> needsConfirm += path to isDir

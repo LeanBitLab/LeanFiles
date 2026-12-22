@@ -189,7 +189,7 @@ fun DeleteConfirmDialog(count: Int, onDismiss: () -> Unit, onConfirm: () -> Unit
             }
             Spacer(modifier = Modifier.height(10.dp))
             BasicText(
-                text = "Permanently delete $count selected entry(ies)? This action writes a WAL journal entry before modifying storage.",
+                text = "Permanently delete $count selected entry(ies)?",
                 style = PaperInkType.meta.copy(color = colors.inkMuted),
             )
             Spacer(modifier = Modifier.height(20.dp))

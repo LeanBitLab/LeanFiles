@@ -13,6 +13,7 @@ import android.provider.DocumentsProvider
 import android.webkit.MimeTypeMap
 import org.leanbitlab.files2.data.repo.sanitizeName
 import org.leanbitlab.files2.data.repo.uniqueTarget
+import org.leanbitlab.files2.ui.state.TrashFileOps
 import java.io.File
 import java.io.FileNotFoundException
 
@@ -133,7 +134,7 @@ class LeanDocumentsProvider : DocumentsProvider() {
     override fun deleteDocument(documentId: String) {
         val file = fileFor(documentId)
         if (isRoot(file)) throw IllegalStateException("refusing to delete the root")
-        if (!file.deleteRecursively()) throw IllegalStateException("delete failed: ${file.path}")
+        if (!TrashFileOps.deleteTree(file)) throw IllegalStateException("delete failed: ${file.path}")
         revokeDocumentPermission(documentId)
         file.parentFile?.let(::notifyChildren)
     }

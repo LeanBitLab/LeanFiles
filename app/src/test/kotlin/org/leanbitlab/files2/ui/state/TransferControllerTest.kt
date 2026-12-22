@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.leanbitlab.files2.data.model.ItemStatus
 import org.leanbitlab.files2.data.model.JobOpType
+import org.leanbitlab.files2.data.model.JobStatus
 import org.leanbitlab.files2.generated.Errors
 import java.io.File
 
@@ -44,6 +45,21 @@ class TransferControllerTest : TransferControllerBase() {
 
         controller.resumeQueue()
         assertFalse(controller.progress.value.isPaused)
+        controller.close()
+    }
+
+    @Test
+    fun interruptedJobShowsAsPausedAndResumes() = testScope.runTest {
+        val jobId = store.createJob(JobOpType.COPY, listOf("/src/a.txt" to "/dst/a.txt"), listOf(1L)).id
+        store.setJobStatus(jobId, JobStatus.RUNNING)
+        val controller = TransferController(FakeFileBridge(), store, this, testDispatcher)
+        advanceUntilIdle()
+        assertTrue(controller.progress.value.isPaused)
+
+        controller.resumeQueue()
+        advanceUntilIdle()
+
+        assertEquals(ItemStatus.COMPLETED, store.getJobItems(jobId)[0].status)
         controller.close()
     }
 

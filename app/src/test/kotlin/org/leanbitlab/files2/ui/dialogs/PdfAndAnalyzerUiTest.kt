@@ -93,7 +93,7 @@ class PdfAndAnalyzerUiTest {
                     node = root,
                     onOpen = { openedNode = it },
                     onUp = {},
-                    onReveal = { revealedPath = it },
+                    onOpenFolder = { revealedPath = it },
                 )
             }
         }
@@ -119,6 +119,7 @@ class PdfAndAnalyzerUiTest {
                     state = state,
                     controller = analyzer,
                     onReveal = {},
+                    onOpenFolder = {},
                     onDismiss = {},
                 )
             }

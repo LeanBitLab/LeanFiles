@@ -1,5 +1,7 @@
 package org.leanbitlab.files2.ui.state
 
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 import android.content.SharedPreferences
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -156,42 +158,59 @@ class TrashController(
         onConflict: (String, (ConflictResolution) -> Unit) -> Unit = { _, _ -> },
         onRestored: () -> Unit,
     ) {
-        fun finish(restored: Boolean) {
-            loadTrashProjection()
-            if (restored) onRestored() else onRestoreFailed()
-        }
         scope.launch {
-            val dir = withContext(ioDispatcher) { TrashFolders.holding(foldersFor(trashDir), id, trashDir) }
-            val payload = TrashFileOps.payload(dir, id)
-            val target = withContext(ioDispatcher) {
-                val sidecar = TrashFileOps.sidecar(dir, id)
-                val path = targetPathOverride ?: if (sidecar.exists()) {
-                    TrashSidecarReader.parseSidecar(sidecar.readBytes())?.origPath
-                } else null
-                path?.takeIf { TrashFileOps.present(payload) }?.let { File(it) }
-            }
-            if (target == null) {
-                withContext(mainDispatcher) { finish(false) }
-                return@launch
-            }
-            if (!withContext(ioDispatcher) { TrashFileOps.present(target) }) {
-                val ok = withContext(ioDispatcher) { restorePayload(id, dir, target) }
-                withContext(mainDispatcher) { finish(ok) }
-                return@launch
-            }
+            val ok = restoreOne(id, trashDir, targetPathOverride, onConflict) ?: return@launch
             withContext(mainDispatcher) {
-                onConflict(target.path) { resolution ->
-                    scope.launch {
-                        val ok = withContext(ioDispatcher) {
-                            when (resolution) {
-                                ConflictResolution.REPLACE -> replaceAndRestore(id, dir, target)
-                                ConflictResolution.KEEP_BOTH -> restorePayload(id, dir, uniquePath(target))
-                                ConflictResolution.CANCEL -> null
-                            }
-                        }
-                        if (ok != null) withContext(mainDispatcher) { finish(ok) }
-                    }
-                }
+                loadTrashProjection()
+                if (ok) onRestored() else onRestoreFailed()
+            }
+        }
+    }
+
+    /** One at a time, so every name clash gets its own prompt. */
+    fun restoreItems(
+        ids: List<Long>,
+        trashDir: File,
+        onConflict: (String, (ConflictResolution) -> Unit) -> Unit,
+        onRestored: () -> Unit,
+    ) {
+        scope.launch {
+            val results = ids.map { restoreOne(it, trashDir, null, onConflict) }
+            withContext(mainDispatcher) {
+                loadTrashProjection()
+                if (results.any { it == true }) onRestored()
+                if (results.any { it == false }) onRestoreFailed()
+            }
+        }
+    }
+
+    /** True when restored, false when it failed, null when the user skipped it. */
+    private suspend fun restoreOne(
+        id: Long,
+        trashDir: File,
+        targetPathOverride: String?,
+        onConflict: (String, (ConflictResolution) -> Unit) -> Unit,
+    ): Boolean? {
+        val dir = withContext(ioDispatcher) { TrashFolders.holding(foldersFor(trashDir), id, trashDir) }
+        val payload = TrashFileOps.payload(dir, id)
+        val target = withContext(ioDispatcher) {
+            val sidecar = TrashFileOps.sidecar(dir, id)
+            val path = targetPathOverride ?: if (sidecar.exists()) {
+                TrashSidecarReader.parseSidecar(sidecar.readBytes())?.origPath
+            } else null
+            path?.takeIf { TrashFileOps.present(payload) }?.let { File(it) }
+        } ?: return false
+        if (!withContext(ioDispatcher) { TrashFileOps.present(target) }) {
+            return withContext(ioDispatcher) { restorePayload(id, dir, target) }
+        }
+        val resolution = withContext(mainDispatcher) {
+            suspendCancellableCoroutine { cont -> onConflict(target.path) { if (cont.isActive) cont.resume(it) } }
+        }
+        return withContext(ioDispatcher) {
+            when (resolution) {
+                ConflictResolution.REPLACE -> replaceAndRestore(id, dir, target)
+                ConflictResolution.KEEP_BOTH -> restorePayload(id, dir, uniquePath(target))
+                ConflictResolution.CANCEL -> null
             }
         }
     }

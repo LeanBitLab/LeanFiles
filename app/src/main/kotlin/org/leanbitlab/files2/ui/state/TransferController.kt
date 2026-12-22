@@ -65,7 +65,7 @@ class TransferController(
     )
 
     private var isQueuePaused = false
-    private var applyToAllResolution: TransferConflictResolution? = null
+    private val applyToAllByJob = HashMap<Long, TransferConflictResolution>()
     private val triggerChannel = Channel<Unit>(Channel.CONFLATED)
     private var dispatcherJob: Job? = null
     @Volatile private var activeTransfer: Pair<Long, Job>? = null
@@ -78,8 +78,10 @@ class TransferController(
         dispatcherJob = scope.launch(dispatcher) {
             delay(500)
             store.recoverInterruptedJobs()
+            store.pausedProgress()?.let { _progress.value = it }
             for (trigger in triggerChannel) {
                 runQueueLoop()
+                if (!isQueuePaused) store.pausedProgress()?.let { _progress.value = it }
             }
         }
     }
@@ -225,7 +227,7 @@ class TransferController(
     }
 
     private suspend fun resolveFor(item: TransferItem, allowReplace: Boolean): TransferConflictResolution {
-        val remembered = applyToAllResolution?.takeIf { allowReplace || it != TransferConflictResolution.REPLACE }
+        val remembered = applyToAllByJob[item.jobId]?.takeIf { allowReplace || it != TransferConflictResolution.REPLACE }
         val choice = remembered ?: awaitConflictResolution(item, allowReplace)
         // An answer that arrives after the job was cancelled must not trash or create anything.
         return if (jobCancelled(item.jobId)) TransferConflictResolution.SKIP else choice
@@ -234,7 +236,7 @@ class TransferController(
     private suspend fun awaitConflictResolution(item: TransferItem, allowReplace: Boolean): TransferConflictResolution =
         kotlinx.coroutines.suspendCancellableCoroutine { cont ->
             _conflictPrompt.value = ConflictPrompt(item, allowReplace) { resolution, applyToAll ->
-                if (applyToAll) applyToAllResolution = resolution
+                if (applyToAll) applyToAllByJob[item.jobId] = resolution
                 _conflictPrompt.value = null
                 cont.resume(resolution) {}
             }
@@ -242,7 +244,6 @@ class TransferController(
 
     fun enqueueTransfer(opType: JobOpType, items: List<Pair<String, String>>, itemSizes: List<Long>): Long {
         val job = store.createJob(opType, items, itemSizes)
-        applyToAllResolution = null
         triggerChannel.trySend(Unit)
         return job.id
     }
@@ -256,9 +257,8 @@ class TransferController(
 
     fun resumeQueue() {
         isQueuePaused = false
-        val cur = _progress.value
-        if (cur.jobId > 0) store.setJobStatus(cur.jobId, JobStatus.QUEUED)
-        _progress.value = cur.copy(isPaused = false)
+        store.requeuePaused()
+        _progress.value = _progress.value.copy(isPaused = false)
         triggerChannel.trySend(Unit)
     }
 

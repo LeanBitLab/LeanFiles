@@ -140,4 +140,13 @@ class TabsControllerTest {
         assertEquals("/root", tabs.bindSecondPane("/root"))
         assertEquals(3, tabs.tabs.value.size)
     }
+
+    @Test
+    fun closingAnEarlierTabKeepsTheSecondPaneOnItsTab() {
+        val tabs = threeTabs().apply { switchTab(0) }
+        tabs.bindSecondPane("/root")
+        tabs.closeTab(1)
+        tabs.releaseSecondPane("/d")
+        assertEquals(listOf("/a", "/d"), tabs.tabs.value.map { it.path })
+    }
 }

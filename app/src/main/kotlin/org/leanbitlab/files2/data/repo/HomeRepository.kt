@@ -3,6 +3,8 @@ package org.leanbitlab.files2.data.repo
 import java.util.PriorityQueue
 import android.content.SharedPreferences
 import android.os.StatFs
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -118,7 +120,7 @@ class HomeRepository(
 
     fun resolvePath(id: Long): String? = idToPath[id]
 
-    private fun scanSync(rootDirs: List<File>): HomeOverview {
+    private suspend fun scanSync(rootDirs: List<File>): HomeOverview {
         val roots = normalizeRoots(rootDirs)
         val primary = roots.firstOrNull() ?: rootDirs.firstOrNull()
         val (total, free) = if (primary != null) readStatFs(primary) else (0L to 0L)
@@ -153,12 +155,13 @@ class HomeRepository(
         )
     }
 
-    private fun walkDir(
+    private suspend fun walkDir(
         rootDir: File,
         dir: File,
         buckets: Map<HomeCategory, ArrayList<File>>,
         newest: PriorityQueue<Pair<Long, File>>,
     ) {
+        currentCoroutineContext().ensureActive()
         val children = dir.listFiles() ?: return
         for (child in children) {
             val name = child.name

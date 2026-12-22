@@ -64,7 +64,8 @@ sealed interface ActiveDialog {
     data class Rename(val id: Long, val currentName: String) : ActiveDialog
     /** Plain class: identity equality keeps StateFlow from comparing large name sets. */
     class BatchRename(val sources: List<RenameSource>, val existingLower: Set<String>) : ActiveDialog
-    data class Delete(val count: Int) : ActiveDialog
+    /** [onConfirm] replaces the default action, deleting the selection. */
+    data class Delete(val count: Int, val onConfirm: (() -> Unit)? = null) : ActiveDialog
     /** Items that cannot be moved to trash; [failed] of [total] already failed for other reasons. */
     class CrossVolumeDelete(val items: List<Pair<ByteArray, Boolean>>, val failed: Int, val total: Int, val lastError: Int) : ActiveDialog
     data object TrashInspector : ActiveDialog
@@ -133,4 +134,11 @@ data class DirUiState(
     val isHomeCategory: Boolean get() = currentPathDisplay.startsWith("home:cat/")
     val isVirtual: Boolean get() = isArchive || isTrash || isHome || isHomeCategory
     val canExtractHere: Boolean get() = pendingExtract != null && !isVirtual
+}
+
+/** The row's real path. A Home category is not a folder, so there the id is looked up. */
+internal fun DirUiState.rowPath(snap: DirSnapshot, row: Int, resolveVirtualPath: (Long) -> String?): String? {
+    if (isHomeCategory) return resolveVirtualPath(snap.id(row))
+    val cur = currentPathDisplay
+    return if (cur == "/") "/${snap.displayName(row)}" else "$cur/${snap.displayName(row)}"
 }

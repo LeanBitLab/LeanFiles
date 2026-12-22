@@ -83,6 +83,23 @@ class ArchiveControllerTest {
     }
 
     @Test
+    fun takenArchiveNameIsAskedAboutBeforeAnythingIsWritten() {
+        val dir = java.io.File.createTempFile("lf_name", "").apply { delete(); mkdirs() }
+        java.io.File(dir, "backup.tar.gz").writeText("old")
+        controller.openCreate(listOf("/src/a"), dir.absolutePath)
+        controller.selectCreateFormat(org.leanbitlab.files2.data.model.ArchiveFormat.TAR_GZ)
+        controller.updateCreateName("backup.tar.gz")
+
+        controller.confirmCreate()
+        assertEquals("${dir.absolutePath}/backup.tar.gz", controller.uiState.value.existingDest)
+        assertEquals(false, controller.uiState.value.isOperating)
+
+        controller.createKeepingBoth()
+        assertEquals("backup (1).tar.gz", controller.uiState.value.createName)
+        assertEquals(null, controller.uiState.value.existingDest)
+    }
+
+    @Test
     fun openCreate_setsDefaultArchiveNameAndFormat() {
         controller.openCreate(listOf("/storage/f1.txt"), "/storage")
         val state = controller.uiState.value

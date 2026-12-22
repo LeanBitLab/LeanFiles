@@ -3,6 +3,9 @@ package org.leanbitlab.files2.ui.screen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,7 +72,7 @@ fun DirectoryDialogHost(
         is ActiveDialog.Delete -> DeleteConfirmDialog(
             count = diag.count,
             onDismiss = dialogs::dismissDialog,
-            onConfirm = dialogs::deleteSelected,
+            onConfirm = { diag.onConfirm?.let { it() } ?: dialogs.deleteSelected() },
         )
         is ActiveDialog.CrossVolumeDelete -> CrossVolumeDeleteDialog(
             count = diag.items.size,
@@ -79,8 +82,8 @@ fun DirectoryDialogHost(
         is ActiveDialog.TrashInspector -> TrashDialog(
             items = trashItems,
             onRestore = dialogs::restoreTrashItem,
-            onPurge = dialogs::purgeTrashItem,
-            onEmptyAll = dialogs::emptyTrash,
+            onPurge = dialogs::confirmPurgeTrashItem,
+            onEmptyAll = dialogs::confirmEmptyTrash,
             onDismiss = dialogs::dismissDialog,
         )
         is ActiveDialog.Conflict -> ConflictDialog(
@@ -90,7 +93,9 @@ fun DirectoryDialogHost(
             onCancel = diag.onCancel,
         )
         is ActiveDialog.TransferQueue -> {
-            val items = model.transferController?.getAllActiveItems() ?: emptyList()
+            val items by produceState(emptyList(), transferProgress) {
+                value = withContext(Dispatchers.IO) { model.transferController?.getAllActiveItems().orEmpty() }
+            }
             val isPaused = transferProgress.isPaused
             TransferQueueSheet(
                 items = items,
@@ -109,20 +114,31 @@ fun DirectoryDialogHost(
             state = propertiesUiState,
             onDismiss = dialogs::dismissDialog,
         )
-        is ActiveDialog.ArchiveCreate -> ArchiveCreateDialog(
-            state = archiveUiState,
-            onNameChange = { model.archiveController?.updateCreateName(it) },
-            onSelectFormat = { model.archiveController?.selectCreateFormat(it) },
-            onSelectLevel = { model.archiveController?.selectCreateLevel(it) },
-            onPasswordChange = { model.archiveController?.updateCreatePassword(it) },
-            onConfirm = {
-                model.archiveController?.confirmCreate(onSuccess = {
-                    dialogs.dismissDialog()
-                    model.reload()
-                })
-            },
-            onCancel = dialogs::dismissDialog,
-        )
+        is ActiveDialog.ArchiveCreate -> {
+            val created = {
+                dialogs.dismissDialog()
+                model.reloadAfterMutation()
+            }
+            val existing = archiveUiState.existingDest
+            if (existing != null) {
+                ConflictDialog(
+                    existingPath = existing,
+                    onReplace = { model.archiveController?.confirmCreate(created, replace = true) },
+                    onKeepBoth = { model.archiveController?.createKeepingBoth(created) },
+                    onCancel = { model.archiveController?.cancelReplace() },
+                )
+            } else {
+                ArchiveCreateDialog(
+                    state = archiveUiState,
+                    onNameChange = { model.archiveController?.updateCreateName(it) },
+                    onSelectFormat = { model.archiveController?.selectCreateFormat(it) },
+                    onSelectLevel = { model.archiveController?.selectCreateLevel(it) },
+                    onPasswordChange = { model.archiveController?.updateCreatePassword(it) },
+                    onConfirm = { model.archiveController?.confirmCreate(created) },
+                    onCancel = dialogs::dismissDialog,
+                )
+            }
+        }
         is ActiveDialog.ArchiveExtract -> ArchiveExtractDialog(
             state = archiveUiState,
             onPasswordChange = { model.archiveController?.updateExtractPassword(it) },
@@ -205,6 +221,10 @@ fun DirectoryDialogHost(
                 onReveal = { path ->
                     dialogs.dismissDialog()
                     model.navigateToPath(path.substringBeforeLast('/').ifEmpty { "/" })
+                },
+                onOpenFolder = { path ->
+                    dialogs.dismissDialog()
+                    model.navigateToPath(path)
                 },
                 onDismiss = dialogs::dismissDialog,
             )

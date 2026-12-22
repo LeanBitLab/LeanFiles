@@ -20,6 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,13 +86,11 @@ fun HomePage(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
         visibleVolumes.forEach { vol ->
-            val (total, free) = remember(vol.path, overview.totalBytes, overview.freeBytes) {
-                if (vol.path == rootPath && overview.totalBytes > 0L) {
-                    overview.totalBytes to overview.freeBytes
-                } else {
-                    HomeRepository.readStatFs(File(vol.path))
-                }
+            val cached = (overview.totalBytes to overview.freeBytes).takeIf { vol.path == rootPath && it.first > 0L }
+            val sizes by produceState(cached ?: (0L to 0L), vol.path, cached) {
+                value = cached ?: withContext(Dispatchers.IO) { HomeRepository.readStatFs(File(vol.path)) }
             }
+            val (total, free) = sizes
             StorageSummaryCard(
                 label = vol.name,
                 totalBytes = total,

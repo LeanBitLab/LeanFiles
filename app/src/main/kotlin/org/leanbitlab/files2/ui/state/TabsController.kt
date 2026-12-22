@@ -161,6 +161,11 @@ class TabsController(
         }
         openerTabs.clear()
         openerTabs.putAll(nextOpeners)
+        secondPaneTab = when {
+            secondPaneTab == closedIdx -> -1
+            secondPaneTab > closedIdx -> secondPaneTab - 1
+            else -> secondPaneTab
+        }
     }
 
     fun switchTab(tabIndex: Int): TabItem? {
