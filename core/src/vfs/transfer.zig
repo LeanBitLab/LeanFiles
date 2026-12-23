@@ -1,4 +1,4 @@
-//! Resumable, hash-verified single file copy and move.
+//! Resumable single file copy and move.
 const std = @import("std");
 const platform = @import("../platform/probe.zig");
 const holt_mod = @import("../algo/holt.zig");
@@ -30,6 +30,12 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
     defer src_p.parent.close(platform.io);
     var dst_p = try platform.resolveParentOat(dst_path);
     defer dst_p.parent.close(platform.io);
+    var part_buf: [std.posix.PATH_MAX]u8 = undefined;
+    const part_name = try partName(&part_buf, src_path, dst_path);
+    if ((mode_flags & TransferFlags.DISCARD_PARTIAL) != 0) {
+        platform.unlinkAtRaw(dst_p.parent.handle, part_name, false) catch |e| if (e != error.ERR_NOENT) return e;
+        return 0;
+    }
 
     const src_fd = try platform.openAtNoFollow(src_p.parent.handle, src_p.basename, .{ .ACCMODE = .RDONLY }, 0);
     defer platform.sys.close(src_fd);
@@ -44,19 +50,20 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
         if ((mode_flags & TransferFlags.NO_CLOBBER) != 0 or (dst_st.dev == src_st.dev and dst_st.ino == src_st.ino)) return error.ERR_EXISTS;
     } else |_| {}
 
-    const free_bytes = try platform.availSpaceBytes(dst_p.parent.handle);
-    if (free_bytes < src_size) return error.ERR_NOSPC;
+    if ((mode_flags & TransferFlags.MOVE) != 0 and !isCancelled(cancel_flag)) {
+        if (try renameInstead(mode_flags, src_p, dst_p)) {
+            // A part left by an earlier try of this pair is no longer needed.
+            platform.unlinkAtRaw(dst_p.parent.handle, part_name, false) catch {};
+            if (slab_opt) |sl| writeSlab(sl, src_size, src_size, 0, 0, 3);
+            return src_size;
+        }
+    }
 
-
-    var part_buf: [std.posix.PATH_MAX]u8 = undefined;
-    const part_name = try partName(&part_buf, src_path, dst_path);
     const part_fd = try platform.openAtNoFollow(dst_p.parent.handle, part_name, .{ .ACCMODE = .RDWR, .CREAT = true }, 0o644);
     defer platform.sys.close(part_fd);
     errdefer if ((mode_flags & TransferFlags.KEEP_PARTIAL) == 0) platform.unlinkAtRaw(dst_p.parent.handle, part_name, false) catch {};
 
     var buf: [65536]u8 = undefined;
-    var hasher_src = std.crypto.hash.Blake3.init(.{});
-    var hasher_dst = std.crypto.hash.Blake3.init(.{});
     var transferred: u64 = 0;
 
     const part_st = try platform.fstatFd(part_fd);
@@ -70,14 +77,10 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
             try readFull(src_fd, buf[0..len]);
             try readFull(part_fd, buf[half..][0..len]);
             if (!std.mem.eql(u8, buf[0..len], buf[half..][0..len])) break;
-            hasher_src.update(buf[0..len]);
-            hasher_dst.update(buf[half..][0..len]);
             done += len;
         }
         if (done != transferred) {
             transferred = 0;
-            hasher_src = std.crypto.hash.Blake3.init(.{});
-            hasher_dst = std.crypto.hash.Blake3.init(.{});
             platform.sys.ftruncate(part_fd, 0) catch return error.ERR_IO;
         }
         platform.sys.seekTo(src_fd, transferred) catch return error.ERR_IO;
@@ -86,27 +89,29 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
         platform.sys.ftruncate(part_fd, 0) catch return error.ERR_IO;
     }
 
+    // Checked after the resume step: the bytes already in the part need no more room.
+    if (try platform.availSpaceBytes(dst_p.parent.handle) < src_size - transferred) {
+        if (transferred == 0) platform.unlinkAtRaw(dst_p.parent.handle, part_name, false) catch {};
+        return error.ERR_NOSPC;
+    }
+
     var h = holt_mod.Holt{ .tau_level = 0.35, .tau_trend = 1.0 };
     var last_tick_ns = platform.sys.nanoTimestamp();
     if (slab_opt) |sl| writeSlab(sl, transferred, src_size, 0, 0xFFFFFFFF, 1);
 
     while (true) {
-        if (cancel_flag) |cf| {
-            if (cf.load(.acquire)) {
-                if ((mode_flags & TransferFlags.KEEP_PARTIAL) != 0) try platform.fsyncFd(part_fd);
-                return error.ERR_CANCELLED;
-            }
+        if (isCancelled(cancel_flag)) {
+            if ((mode_flags & TransferFlags.KEEP_PARTIAL) != 0) try platform.fsyncFd(part_fd);
+            return error.ERR_CANCELLED;
         }
         const n = std.posix.read(src_fd, &buf) catch |e| return platform.mapOpenError(e);
         if (n == 0) break;
-        hasher_src.update(buf[0..n]);
         var written: usize = 0;
         while (written < n) {
             const w = platform.sys.write(part_fd, buf[written..n]) catch |e| return platform.mapOpenError(e);
             if (w == 0) return error.ERR_IO;
             written += w;
         }
-        hasher_dst.update(buf[0..n]);
         transferred += n;
 
         const now_ns = platform.sys.nanoTimestamp();
@@ -125,19 +130,34 @@ pub fn transferFile(mode_flags: u32, src_path: []const u8, dst_path: []const u8,
     }
 
     if (transferred != src_size) return error.ERR_IO;
-    var d_src: [32]u8 = undefined;
-    hasher_src.final(&d_src);
-    var d_dst: [32]u8 = undefined;
-    hasher_dst.final(&d_dst);
-    if (!std.mem.eql(u8, &d_src, &d_dst)) return error.ERR_IO;
 
     try platform.fsyncFd(part_fd);
+    // After the flush, which would set a new modified time. Some FUSE and FAT mounts refuse this; the
+    // copy is still complete, so it is kept with today's date.
+    platform.sys.copyTimes(src_fd, part_fd) catch {};
     try platform.renameAtRaw(dst_p.parent.handle, part_name, dst_p.parent.handle, dst_p.basename);
     platform.fsyncDir(dst_p.parent.handle);
     if (slab_opt) |sl| writeSlab(sl, transferred, src_size, 0, 0, 3);
 
     if ((mode_flags & TransferFlags.MOVE) != 0) try platform.unlinkAtRaw(src_p.parent.handle, src_p.basename, false);
     return transferred;
+}
+
+fn isCancelled(flag: ?*const std.atomic.Value(bool)) bool {
+    return if (flag) |f| f.load(.acquire) else false;
+}
+
+/// Moves by renaming, which needs no copy within one filesystem. False means the file must be copied.
+fn renameInstead(mode_flags: u32, src: platform.ParentResolve, dst: platform.ParentResolve) platform.CoreError!bool {
+    const rename = if ((mode_flags & TransferFlags.NO_CLOBBER) != 0) &platform.renameAtNoReplaceRaw else &platform.renameAtRaw;
+    rename(src.parent.handle, src.basename, dst.parent.handle, dst.basename) catch |e| switch (e) {
+        error.ERR_EXISTS, error.ERR_NOENT => return e,
+        // Another filesystem, or a mount that refuses this rename but may allow a copy.
+        else => return false,
+    };
+    platform.fsyncDir(dst.parent.handle);
+    platform.fsyncDir(src.parent.handle);
+    return true;
 }
 
 fn writeSlab(sl: []u8, cur: u64, total: u64, rate: u64, eta: u32, status: u32) void {

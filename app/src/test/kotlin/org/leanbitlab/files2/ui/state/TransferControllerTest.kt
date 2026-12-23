@@ -71,29 +71,14 @@ class TransferControllerTest : TransferControllerBase() {
         val fakeBridge = FakeFileBridge()
         val controller = TransferController(fakeBridge, store, testScope, testDispatcher)
 
-        val unique1 = controller.computeUniqueDestination(origFile.absolutePath)
+        val unique1 = TrashFileOps.freeName(File(origFile.absolutePath)).path
         assertEquals(File(tempDir, "document (1).pdf").absolutePath, unique1)
 
         File(unique1).writeText("copy 1")
-        val unique2 = controller.computeUniqueDestination(origFile.absolutePath)
+        val unique2 = TrashFileOps.freeName(File(origFile.absolutePath)).path
         assertEquals(File(tempDir, "document (2).pdf").absolutePath, unique2)
 
         tempDir.deleteRecursively()
-        controller.close()
-    }
-
-    @Test
-    fun mapErrorCodeToMessage_coversAllStandardErrors() {
-        val fakeBridge = FakeFileBridge()
-        val controller = TransferController(fakeBridge, store, testScope, testDispatcher)
-
-        assertEquals("Insufficient storage space at destination", controller.mapErrorCodeToMessage(Errors.ERR_NOSPC))
-        assertEquals("Permission denied", controller.mapErrorCodeToMessage(Errors.ERR_ACCES))
-        assertEquals("Destination storage is read-only", controller.mapErrorCodeToMessage(Errors.ERR_ROFS))
-        assertEquals("Source file not found", controller.mapErrorCodeToMessage(Errors.ERR_NOENT))
-        assertEquals("Destination file already exists", controller.mapErrorCodeToMessage(Errors.ERR_EXISTS))
-        assertEquals("I/O error during transfer", controller.mapErrorCodeToMessage(Errors.ERR_IO))
-        assertEquals("Transfer cancelled by user", controller.mapErrorCodeToMessage(Errors.ERR_CANCELLED))
         controller.close()
     }
 

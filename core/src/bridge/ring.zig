@@ -33,7 +33,7 @@ pub const BridgeState = struct {
     ring: *[RING_SLOTS]proto.CompletionEntry,
     // Bit (i & 31) of word (i >> 5) == 1 means slot i is free; 0 means in-flight. inv:BR-001
     free_slots: [2]std.atomic.Value(u32),
-    release_lock: std.Io.Mutex = .init, snap_lock: std.Io.Mutex = .init, cache_lock: std.Io.Mutex = .init,
+    release_lock: std.Io.Mutex = .init, push_lock: std.Io.Mutex = .init, snap_lock: std.Io.Mutex = .init, cache_lock: std.Io.Mutex = .init,
     snap_off: [RING_SLOTS]u32 = @splat(0), snap_end: [RING_SLOTS]u32 = @splat(0),
     snap_cache_gen: [2]u64 = .{ 0, 0 }, snap_cache_buf: [2]?[]u8 = .{ null, null }, snap_cache_cursor: u1 = 0,
     ring_consumed_mask: u64 = 0, next_gen: std.atomic.Value(u32),
@@ -67,9 +67,30 @@ pub const BridgeState = struct {
         }
     }
 
+    /// Runs a request from the first arena. One thread at a time.
     pub fn submit(self: *BridgeState, len: usize) i64 {
+        return self.run(self.req_arena[0..proto.REQ_ARENA_BYTES], len, false);
+    }
+
+    /// Runs a long file operation from the second arena, on its own thread, so listing goes on meanwhile.
+    pub fn submitLong(self: *BridgeState, len: usize) i64 {
+        return self.run(self.req_arena[proto.REQ_ARENA_BYTES..], len, true);
+    }
+
+    /// Operations that answer in their small slot. The others reserve the shared snapshot space, which
+    /// would leave a listing running at the same time without room.
+    fn isLongOp(op: u32) bool {
+        return switch (op) {
+            @intFromEnum(proto.OpCode.transfer), @intFromEnum(proto.OpCode.hash), @intFromEnum(proto.OpCode.dir_size), @intFromEnum(proto.OpCode.archive_extract), @intFromEnum(proto.OpCode.archive_extract_entry), @intFromEnum(proto.OpCode.archive_create), @intFromEnum(proto.OpCode.decrypt_pdf) => true,
+            else => false,
+        };
+    }
+
+    fn run(self: *BridgeState, arena: []const u8, len: usize, long: bool) i64 {
         // inv:BR-001 bounded 64 in-flight slots, zero allocations on hot submit path
-        if (len < 16 or len > self.req_arena.len) return @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG);
+        if (len < 16 or len > arena.len) return @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG);
+        const op_raw = std.mem.readInt(u32, arena[0..4], .little);
+        if (long and !isLongOp(op_raw)) return @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG);
         const slot = self.claimFreeSlot() orelse return @intFromEnum(proto.ErrorCode.ERR_RING_FULL);
         var gen = self.next_gen.fetchAdd(1, .monotonic);
         if (gen == 0) gen = self.next_gen.fetchAdd(1, .monotonic);
@@ -78,10 +99,12 @@ pub const BridgeState = struct {
         self.slot_pushed[slot] = false;
         progress.reset(self.resp_region[HEADER_RESERVE_BYTES + @as(usize, slot) * SMALL_SLOT_BYTES ..]);
         self.gate.begin(req_id, &self.cancel_flags[slot]);
-        @atomicStore(u32, &self.header.active_slot, slot, .release); @atomicStore(u32, &self.header.active_req_id_lo, @truncate(req_id), .release); @atomicStore(u32, &self.header.active_req_id_hi, @truncate(req_id >> 32), .release);
+        // Progress and cancel follow the long operation, so a listing beside it must not take its place.
+        if (long) {
+            @atomicStore(u32, &self.header.active_slot, slot, .release); @atomicStore(u32, &self.header.active_req_id_lo, @truncate(req_id), .release); @atomicStore(u32, &self.header.active_req_id_hi, @truncate(req_id >> 32), .release);
+        }
 
-        const op_raw = std.mem.readInt(u32, self.req_arena[0..4], .little);
-        const payload = self.req_arena[16..len];
+        const payload = arena[16..len];
         switch (op_raw) {
             @intFromEnum(proto.OpCode.echo) => {
                 const slab_off = HEADER_RESERVE_BYTES + @as(usize, slot) * SMALL_SLOT_BYTES;
@@ -116,7 +139,9 @@ pub const BridgeState = struct {
 
     pub fn finishOp(self: *BridgeState, slot: u6, req_id: u64, status: i32, off: u32, len: u32) i64 {
         self.gate.end(req_id);
-        @atomicStore(u32, &self.header.active_slot, 0xFFFFFFFF, .release); @atomicStore(u32, &self.header.active_req_id_lo, 0, .release); @atomicStore(u32, &self.header.active_req_id_hi, 0, .release);
+        if (@atomicLoad(u32, &self.header.active_slot, .acquire) == slot) {
+            @atomicStore(u32, &self.header.active_slot, 0xFFFFFFFF, .release); @atomicStore(u32, &self.header.active_req_id_lo, 0, .release); @atomicStore(u32, &self.header.active_req_id_hi, 0, .release);
+        }
         const err = self.pushCompletion(slot, req_id, status, off, len, 0);
         if (err != 0) {
             self.freeSnapGap(slot);
@@ -293,6 +318,10 @@ pub const BridgeState = struct {
     }
 
     pub fn pushCompletion(self: *BridgeState, slot_id: u6, req_id: u64, status: i32, offset: u32, len: u32, flags: u64) i32 {
+        // Entries must be published in order. If a later one came first, the reader would stop at the gap,
+        // and the entry filling it would send no wakeup because one is already counted.
+        self.push_lock.lockUncancelable(platform.io);
+        defer self.push_lock.unlock(platform.io);
         var pos = @atomicLoad(u32, &self.header.ring_tail, .monotonic);
         while (true) {
             const r_idx = pos & (RING_SLOTS - 1);

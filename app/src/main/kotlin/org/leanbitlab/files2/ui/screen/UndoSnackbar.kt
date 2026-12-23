@@ -29,7 +29,8 @@ fun UndoSnackbar(
 ) {
     val colors = LocalPaperInkColors.current
     val pal = FileCategoryColors.paletteFor(FileCategory.ARCHIVES, colors.isDark)
-    val fileName = undoState.origPath.substringAfterLast('/').ifEmpty { "Item" }
+    val trashed = undoState.ids.size.takeIf { it > 1 }?.let { "$it items" }
+        ?: undoState.origPath.substringAfterLast('/').ifEmpty { "Item" }
 
     Box(
         modifier = modifier
@@ -44,7 +45,7 @@ fun UndoSnackbar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicText(
-                text = "TRASHED: $fileName",
+                text = "TRASHED: $trashed",
                 style = PaperInkType.body.copy(color = pal.text),
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
                 maxLines = 1,

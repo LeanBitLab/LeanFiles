@@ -151,17 +151,21 @@ class FileMutationsController(
             val needsConfirm = ArrayList<Pair<ByteArray, Boolean>>()
             var failed = 0
             var lastError = Errors.OK
-            for ((path, isDir) in toDelete) {
-                if (canTrash) {
+            if (canTrash) {
+                val statuses = trashController.moveAllToTrash(toDelete.map { it.first }) { path ->
                     // Category files come from several volumes, and each volume keeps its own trash.
                     val dir = if (isCategory) resolveCurrentTrashDir(path.decodeToString()) else trashDir
-                    val trashDirBytes = dir?.absolutePath?.encodeToByteArray()
-                    when (val status = trashController.moveToTrash(path, trashDirBytes)) {
+                    dir?.absolutePath?.encodeToByteArray()
+                }
+                statuses.forEachIndexed { i, status ->
+                    when (status) {
                         Errors.OK -> {}
-                        Errors.ERR_XDEV -> needsConfirm += path to isDir
+                        Errors.ERR_XDEV -> needsConfirm += toDelete[i]
                         else -> { failed++; lastError = status }
                     }
-                } else {
+                }
+            } else {
+                for ((path, isDir) in toDelete) {
                     val (status, _) = bridge.deleteEntry(path, if (isDir) 1 else 0)
                     if (status != Errors.OK) { failed++; lastError = status }
                 }

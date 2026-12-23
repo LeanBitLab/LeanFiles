@@ -1,5 +1,7 @@
 package org.leanbitlab.files2.ui.state
 
+import org.leanbitlab.files2.data.repo.nameTaken
+import org.leanbitlab.files2.data.repo.uniqueTarget
 import java.io.File
 
 /** Local file helpers for trash restore and purge. */
@@ -8,8 +10,10 @@ internal object TrashFileOps {
 
     fun sidecar(trashDir: File, id: Long) = File(trashDir, "%016x.lftrash".format(id))
 
-    /** True if the name is taken, including by a dangling symlink. */
-    fun present(file: File): Boolean = file.exists() || file.parentFile?.list()?.contains(file.name) == true
+    fun present(file: File): Boolean = nameTaken(file)
+
+    /** [file] itself when its name is free, otherwise the first free numbered name next to it. */
+    fun freeName(file: File): File = uniqueTarget(file.absoluteFile.parentFile ?: file, file.name, whole = file.isDirectory)
 
     /** Moves [source] to [target]. Never overwrites an existing entry. */
     fun move(source: File, target: File): Boolean {

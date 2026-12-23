@@ -24,6 +24,8 @@ data class UndoTrashState(
     val id: Long,
     val origPath: String,
     val expiresAt: Long,
+    /** Everything the same delete put in the trash, [id] included. */
+    val ids: List<Long> = listOf(id),
 )
 
 enum class ConflictResolution {
@@ -96,15 +98,26 @@ class TrashController(
     }
 
     /** Returns the native status. The source is untouched unless it is [Errors.OK]. */
-    suspend fun moveToTrash(pathBytes: ByteArray, trashDirBytes: ByteArray? = null): Int {
-        val (status, id) = bridge.trashEntry(pathBytes, 0, trashDirBytes)
-        if (status == Errors.OK) {
-            val pathStr = pathBytes.decodeToString()
-            record(id, pathStr)
-            loadTrashProjection()
-            triggerUndo(id, pathStr)
+    suspend fun moveToTrash(pathBytes: ByteArray, trashDirBytes: ByteArray? = null): Int =
+        moveAllToTrash(listOf(pathBytes)) { trashDirBytes }.single()
+
+    /** One status per path, in order. Undo then restores all that were moved, and the list reloads once. */
+    suspend fun moveAllToTrash(paths: List<ByteArray>, trashDirFor: (ByteArray) -> ByteArray?): List<Int> {
+        val moved = ArrayList<Pair<Long, String>>()
+        val statuses = paths.map { path ->
+            val (status, id) = bridge.trashEntry(path, 0, trashDirFor(path))
+            if (status == Errors.OK) {
+                val origPath = path.decodeToString()
+                withContext(ioDispatcher) { record(id, origPath) }
+                moved += id to origPath
+            }
+            status
         }
-        return status
+        moved.lastOrNull()?.let { (id, origPath) ->
+            loadTrashProjection()
+            triggerUndo(id, origPath, moved.map { it.first })
+        }
+        return statuses
     }
 
     private fun record(id: Long, origPath: String) {
@@ -121,10 +134,10 @@ class TrashController(
         )
     }
 
-    fun triggerUndo(id: Long, origPath: String) {
+    fun triggerUndo(id: Long, origPath: String, ids: List<Long> = listOf(id)) {
         undoJob?.cancel()
         val expires = System.currentTimeMillis() + 5000L
-        _undoState.value = UndoTrashState(id = id, origPath = origPath, expiresAt = expires)
+        _undoState.value = UndoTrashState(id = id, origPath = origPath, expiresAt = expires, ids = ids)
         undoJob = scope.launch {
             delay(5000L)
             _undoState.value = null
@@ -143,12 +156,7 @@ class TrashController(
     ) {
         val current = _undoState.value ?: return
         dismissUndo()
-        restoreItem(
-            id = current.id,
-            trashDir = trashDir,
-            onConflict = onConflict,
-            onRestored = onRestored
-        )
+        restoreItems(current.ids, trashDir, onConflict, onRestored)
     }
 
     fun restoreItem(
@@ -209,7 +217,7 @@ class TrashController(
         return withContext(ioDispatcher) {
             when (resolution) {
                 ConflictResolution.REPLACE -> replaceAndRestore(id, dir, target)
-                ConflictResolution.KEEP_BOTH -> restorePayload(id, dir, uniquePath(target))
+                ConflictResolution.KEEP_BOTH -> restorePayload(id, dir, TrashFileOps.freeName(target))
                 ConflictResolution.CANCEL -> null
             }
         }
@@ -276,20 +284,6 @@ class TrashController(
             }
         }
         loadTrashProjection()
-    }
-
-    private fun uniquePath(file: File): File {
-        val parent = file.parentFile ?: File("/")
-        val name = file.name
-        val dot = name.lastIndexOf('.')
-        val (base, ext) = if (dot > 0) name.substring(0, dot) to name.substring(dot) else name to ""
-        var count = 1
-        var candidate: File
-        do {
-            candidate = File(parent, "$base ($count)$ext")
-            count++
-        } while (TrashFileOps.present(candidate))
-        return candidate
     }
 
     private companion object {

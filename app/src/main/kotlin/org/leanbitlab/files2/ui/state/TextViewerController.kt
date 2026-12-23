@@ -21,8 +21,10 @@ import org.leanbitlab.files2.data.repo.TextPager
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.nio.charset.CharacterCodingException
 
 /** Paged text/hex viewer and editor. */
 class TextViewerController(
@@ -239,6 +241,11 @@ class TextViewerController(
             val n = ch.read(bb)
             if (n <= 0) break
         }
-        String(buf, 0, bb.position(), Charsets.UTF_8)
+        // Strict, unlike String(): replaced characters would be written back over the file on Save.
+        try {
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(buf, 0, bb.position())).toString()
+        } catch (e: CharacterCodingException) {
+            throw IOException("Not UTF-8 text, editing would damage it", e)
+        }
     }
 }

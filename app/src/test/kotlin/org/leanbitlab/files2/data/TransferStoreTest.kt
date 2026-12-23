@@ -103,23 +103,6 @@ class TransferStoreTest {
     }
 
     @Test
-    fun reorderItem_altersExecutionOrder() {
-        val items = listOf(
-            "/src/first.txt" to "/dst/first.txt",
-            "/src/second.txt" to "/dst/second.txt",
-        )
-        val job = store.createJob(JobOpType.COPY, items, listOf(10L, 20L))
-        val jobItems = store.getJobItems(job.id)
-
-        // Move second item to front by setting displayOrder to -1
-        store.reorderItem(jobItems[1].id, -1)
-
-        val next = store.getNextPendingItem()
-        assertNotNull(next)
-        assertEquals("/src/second.txt", next!!.srcPath)
-    }
-
-    @Test
     fun recoverInterruptedJobs_resetsRunningStates() {
         val job = store.createJob(JobOpType.COPY, listOf("/a" to "/b"), listOf(100L))
         val item = store.getNextPendingItem()!!

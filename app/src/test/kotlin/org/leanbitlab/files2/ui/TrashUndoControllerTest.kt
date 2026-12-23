@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.leanbitlab.files2.data.db.LeanDatabaseHelper
 import org.leanbitlab.files2.data.repo.MetadataRepository
+import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.test.FakeBridgeClient
 import org.leanbitlab.files2.ui.state.ConflictResolution
 import org.leanbitlab.files2.ui.state.TrashController
@@ -156,5 +157,25 @@ class TrashUndoControllerTest {
         assertFalse(pl2.exists())
         assertFalse(sc2.exists())
         assertTrue(nomedia.exists())
+    }
+
+    @Test
+    fun oneUndoCoversEveryFileOfADelete() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var next = 0L
+        val batch = object : FakeBridgeClient() {
+            override suspend fun trashEntry(pathBytes: ByteArray, flags: Int, trashDirBytes: ByteArray?): Pair<Int, Long> =
+                if (pathBytes.decodeToString().endsWith("bad")) Errors.ERR_ACCES to 0L else Errors.OK to ++next
+        }
+        val controller = TrashController(batch, repo, TestScope(dispatcher), dispatcher, dispatcher)
+
+        val statuses = controller.moveAllToTrash(listOf("/t/a", "/t/bad", "/t/b").map { it.encodeToByteArray() }) { null }
+
+        assertEquals(listOf(Errors.OK, Errors.ERR_ACCES, Errors.OK), statuses)
+        assertEquals(listOf(1L, 2L), controller.undoState.value?.ids)
+
+        // Nothing moved: the earlier undo must stay available.
+        controller.moveAllToTrash(listOf("/t/bad".encodeToByteArray())) { null }
+        assertEquals(listOf(1L, 2L), controller.undoState.value?.ids)
     }
 }

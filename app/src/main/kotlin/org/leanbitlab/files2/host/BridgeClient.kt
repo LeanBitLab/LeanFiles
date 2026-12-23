@@ -24,7 +24,7 @@ class BridgeClient(
     private val contentResolver: android.content.ContentResolver? = null,
     onLongOpBusy: (Boolean) -> Unit = {},
 ) : FileBridge, HostBridge {
-    private val reqArena: ByteBuffer = ByteBuffer.allocateDirect(BridgeConstants.REQ_ARENA_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+    private val reqArena: ByteBuffer = ByteBuffer.allocateDirect(2 * BridgeConstants.REQ_ARENA_BYTES).order(ByteOrder.LITTLE_ENDIAN)
     private val respRegion: ByteBuffer = ByteBuffer.allocateDirect(BridgeConstants.RESP_REGION_BYTES).order(ByteOrder.LITTLE_ENDIAN)
     private val pipeFds: Array<FileDescriptor> = Os.pipe()
     private val pipeReadFd: FileDescriptor = pipeFds[0]
@@ -32,6 +32,11 @@ class BridgeClient(
 
     private val bridge: NativeBridge = NativeBridge()
     private val submitExec = Executors.newSingleThreadExecutor { Thread(it, "lf-bridge-submit").apply { isDaemon = true } }
+
+    /** Long file operations run here, from the second half of [reqArena], so folders still open meanwhile. */
+    private val longExec = Executors.newSingleThreadExecutor { Thread(it, "lf-bridge-long").apply { isDaemon = true } }
+    private val shortLane = reqArena.lane(0)
+    private val longLane = reqArena.lane(BridgeConstants.REQ_ARENA_BYTES)
     private val hostExec = Executors.newFixedThreadPool(8) { Thread(it, "lf-host-upcall").apply { isDaemon = true } }
     private val handoffLock = Any()
     private val pending = HashMap<Long, Continuation<BridgeReply>>()
@@ -60,30 +65,15 @@ class BridgeClient(
     override suspend fun echo(bytes: ByteArray): BridgeReply = submit(OpCode.ECHO, 0) { it.put(bytes) }
     suspend fun stats(): BridgeReply = submit(OpCode.STATS, 0) { }
 
-    override suspend fun listDir(pathBytes: ByteArray, parentId: Long, sortMode: Int, filterFlags: Int): Pair<Int, DirSnapshot?> {
-        val reply = submit(OpCode.LIST_DIR, 0) { buf ->
+    override suspend fun listDir(pathBytes: ByteArray, parentId: Long, sortMode: Int, filterFlags: Int): Pair<Int, DirSnapshot?> =
+        submit(OpCode.LIST_DIR, 0) { buf ->
             buf.putLong(parentId); buf.putInt(sortMode); buf.putInt(filterFlags); buf.put(pathBytes)
-        }
-        return if (reply.status == Errors.OK && reply.payload.size >= BridgeConstants.SNAPSHOT_HEADER_BYTES) Errors.OK to DirSnapshot(reply.payload) else reply.status to null
-    }
+        }.snapshot()
 
-    override suspend fun sortDir(snapshot: DirSnapshot, sortMode: Int, filterFlags: Int): Pair<Int, DirSnapshot> {
-        val reply = submit(OpCode.SORT_DIR, 0) { buf ->
+    override suspend fun sortDir(snapshot: DirSnapshot, sortMode: Int, filterFlags: Int): Pair<Int, DirSnapshot> =
+        submit(OpCode.SORT_DIR, 0) { buf ->
             buf.putLong(snapshot.generation); buf.putInt(sortMode); buf.putInt(filterFlags)
-        }
-        if (reply.status != Errors.OK || reply.payload.size < 16) return reply.status to snapshot
-        val rBuf = ByteBuffer.wrap(reply.payload).order(ByteOrder.LITTLE_ENDIAN)
-        val newGen = rBuf.getLong(0)
-        val visCount = rBuf.getInt(8)
-        val permRev = rBuf.getInt(12).toLong() and 0xFFFFFFFFL
-        if (reply.payload.size < 16 + visCount * 4) return Errors.ERR_IO to snapshot
-        val perm = IntArray(visCount) { i -> rBuf.getInt(16 + i * 4) }
-        return Errors.OK to snapshot.withSortedPerm(newGen, visCount, permRev, perm, filterFlags)
-    }
-
-    private fun ByteBuffer.putLenBytes(b: ByteArray) { putInt(b.size); put(b) }
-    private fun ByteBuffer.putPathPair(flags: Int, src: ByteArray, dst: ByteArray) { putInt(flags); putLenBytes(src); putLenBytes(dst) }
-    private fun ByteBuffer.putOptPw(pw: ByteArray?) { if (pw != null && pw.isNotEmpty()) putLenBytes(pw) }
+        }.sorted(snapshot, filterFlags)
 
     override suspend fun mkdir(pathBytes: ByteArray): Pair<Int, Unit> =
         submit(OpCode.MKDIR, 0) { it.put(pathBytes) }.let { it.status to Unit }
@@ -99,8 +89,7 @@ class BridgeClient(
             buf.putInt(flags); buf.putInt(pathBytes.size); buf.put(pathBytes)
             if (trashDirBytes != null) { buf.putInt(trashDirBytes.size); buf.put(trashDirBytes) }
         }
-        val id = if (rep.status == Errors.OK && rep.payload.size >= 8) ByteBuffer.wrap(rep.payload).order(ByteOrder.LITTLE_ENDIAN).getLong(0) else 0L
-        return rep.status to id
+        return rep.status to rep.firstLong()
     }
 
     @Volatile private var activeOpReqId: Long = 0L
@@ -128,6 +117,9 @@ class BridgeClient(
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long) -> Unit)?,
     ): Pair<Int, Long> = submitWithProgress(OpCode.TRANSFER, { it.putPathPair(modeFlags, srcBytes, dstBytes) },
         if (onProgress != null) { c, t, r, e, _ -> onProgress(c, t, r, e) } else null)
+
+    override suspend fun discardPartial(srcBytes: ByteArray, dstBytes: ByteArray): Int =
+        transfer(srcBytes, dstBytes, DISCARD_PARTIAL).first
 
     override suspend fun archiveList(pathBytes: ByteArray): Pair<Int, ByteArray?> = archiveList(pathBytes, null)
     override suspend fun archiveList(pathBytes: ByteArray, passwordBytes: ByteArray?): Pair<Int, ByteArray?> = submit(OpCode.ARCHIVE_LIST, 0) {
@@ -181,8 +173,7 @@ class BridgeClient(
         longOps.begin()
         try {
             val rep = cancels.run { submit(opCode, 0, it, writePayload) }
-            val b = if (rep.status == Errors.OK && rep.payload.size >= 8) ByteBuffer.wrap(rep.payload).order(ByteOrder.LITTLE_ENDIAN).getLong(0) else 0L
-            return rep.status to b
+            return rep.status to rep.firstLong()
         } finally {
             poll?.cancel(false)
             activeOpReqId = 0L
@@ -195,7 +186,7 @@ class BridgeClient(
         val reply = submit(OpCode.SEARCH, 0) { buf ->
             buf.putInt(pathBytes.size); buf.put(pathBytes); buf.put(qBytes)
         }
-        return if (reply.status == Errors.OK && reply.payload.size >= BridgeConstants.SNAPSHOT_HEADER_BYTES) Errors.OK to DirSnapshot(reply.payload) else reply.status to null
+        return reply.snapshot()
     }
 
     override suspend fun stat(pathBytes: ByteArray): Pair<Int, ByteArray?> =
@@ -209,26 +200,28 @@ class BridgeClient(
 
     override suspend fun decryptPdf(srcPathBytes: ByteArray, dstPathBytes: ByteArray, passwordBytes: ByteArray): Pair<Int, Long> =
         submit(OpCode.DECRYPT_PDF, 0) { b ->
-            b.putInt(srcPathBytes.size); b.put(srcPathBytes); b.putInt(dstPathBytes.size); b.put(dstPathBytes); b.putInt(passwordBytes.size); b.put(passwordBytes)
-        }.let { it.status to if (it.status == Errors.OK && it.payload.size >= 8) ByteBuffer.wrap(it.payload).order(ByteOrder.LITTLE_ENDIAN).getLong(0) else 0L }
+            b.putLenBytes(srcPathBytes); b.putLenBytes(dstPathBytes); b.putLenBytes(passwordBytes)
+        }.let { it.status to it.firstLong() }
 
     suspend fun submit(opCode: Int, flags: Int, ticket: NativeCancel.Ticket? = null, writePayload: (ByteBuffer) -> Unit): BridgeReply =
         suspendCoroutine { cont ->
+            val long = opCode in LONG_OPS
+            val arena = if (long) longLane else shortLane
             // A queued UI callback can still submit after close() shut the executor down: answer as cancelled.
-            val accepted = submitExec.tryExecute {
+            val accepted = (if (long) longExec else submitExec).tryExecute {
                 if (closed.get()) {
                     cont.resume(BridgeReply(Errors.ERR_CANCELLED, ByteArray(0), 0L))
                     return@tryExecute
                 }
-                reqArena.clear()
-                reqArena.putInt(0, opCode)
-                reqArena.putInt(4, flags)
-                reqArena.putLong(8, 0L)
-                reqArena.position(16)
-                try { writePayload(reqArena) } catch (e: java.nio.BufferOverflowException) { cont.resume(BridgeReply(Errors.ERR_INVALID_ARG, ByteArray(0), 0L)); return@tryExecute }
-                val totalLen = reqArena.position()
+                arena.clear()
+                arena.putInt(0, opCode)
+                arena.putInt(4, flags)
+                arena.putLong(8, 0L)
+                arena.position(16)
+                try { writePayload(arena) } catch (e: java.nio.BufferOverflowException) { cont.resume(BridgeReply(Errors.ERR_INVALID_ARG, ByteArray(0), 0L)); return@tryExecute }
+                val totalLen = arena.position()
 
-                val reqId = cancels.submit(ticket) { NativeBridge.nativeSubmit(totalLen) }
+                val reqId = cancels.submit(ticket) { NativeBridge.nativeSubmit(if (long) -totalLen else totalLen) }
                 if (reqId <= 0L) { cont.resume(BridgeReply(reqId.toInt(), ByteArray(0), 0L)); return@tryExecute }
                 if (opCode == OpCode.TRANSFER || opCode == OpCode.ARCHIVE_EXTRACT || opCode == OpCode.ARCHIVE_CREATE) activeOpReqId = reqId
                 val early = synchronized(handoffLock) { earlyReplies.remove(reqId) ?: run { pending[reqId] = cont; null } }
@@ -300,6 +293,7 @@ class BridgeClient(
             drainThread.interrupt()
             runCatching { Os.close(pipeReadFd) }
             submitExec.shutdownNow()
+            longExec.shutdownNow()
             hostExec.shutdownNow()
         }
     }

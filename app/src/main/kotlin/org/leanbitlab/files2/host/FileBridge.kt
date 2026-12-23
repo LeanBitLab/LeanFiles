@@ -1,5 +1,7 @@
 package org.leanbitlab.files2.host
 
+import org.leanbitlab.files2.generated.Errors
+
 interface FileBridge : AutoCloseable {
     suspend fun echo(bytes: ByteArray): BridgeReply
     suspend fun listDir(pathBytes: ByteArray, parentId: Long = 0L, sortMode: Int = 0, filterFlags: Int = 0): Pair<Int, DirSnapshot?>
@@ -14,6 +16,9 @@ interface FileBridge : AutoCloseable {
         modeFlags: Int = 0,
         onProgress: ((cur: Long, total: Long, rate: Long, etaSeconds: Long) -> Unit)? = null,
     ): Pair<Int, Long>
+
+    /** Deletes the part file that a stopped transfer of this pair left behind, if there is one. */
+    suspend fun discardPartial(srcBytes: ByteArray, dstBytes: ByteArray): Int = Errors.OK
     suspend fun search(pathBytes: ByteArray, query: String): Pair<Int, DirSnapshot?>
     suspend fun stat(pathBytes: ByteArray): Pair<Int, ByteArray?>
     suspend fun hash(pathBytes: ByteArray): Pair<Int, ByteArray?>

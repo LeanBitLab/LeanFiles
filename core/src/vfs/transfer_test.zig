@@ -117,3 +117,83 @@ test "AC-AFIX-02 extraction never writes through a symlink in the destination" {
     platform.sys.close(try platform.createBeneath(root.len, try pathIn(&p, root, "sub/ok")));
     try tmp.dir.access(io, "dest/sub/ok", .{});
 }
+
+const Pair = struct {
+    tmp: std.testing.TmpDir,
+    src_buf: [std.fs.max_path_bytes]u8 = undefined,
+    dst_buf: [std.fs.max_path_bytes]u8 = undefined,
+    part_buf: [std.fs.max_path_bytes]u8 = undefined,
+    src: []const u8 = "",
+    dst: []const u8 = "",
+    part: []const u8 = "",
+
+    fn init(self: *Pair, data: []const u8) !void {
+        self.* = .{ .tmp = std.testing.tmpDir(.{}) };
+        var base_buf: [std.fs.max_path_bytes]u8 = undefined;
+        const base = base_buf[0..try self.tmp.dir.realPathFile(io, ".", &base_buf)];
+        try self.tmp.dir.writeFile(io, .{ .sub_path = "src", .data = data });
+        self.src = try pathIn(&self.src_buf, base, "src");
+        self.dst = try pathIn(&self.dst_buf, base, "dst");
+        self.part = try partName(&self.part_buf, self.src, self.dst);
+    }
+
+    fn stat(self: *Pair, name: []const u8) !platform.PosixStat {
+        return platform.fstatAtRaw(self.tmp.dir.handle, name, false);
+    }
+
+    fn gone(self: *Pair, name: []const u8) !void {
+        try std.testing.expectError(error.FileNotFound, self.tmp.dir.access(io, name, .{}));
+    }
+};
+
+test "a move on one filesystem renames the file and clears an old part" {
+    var p: Pair = undefined;
+    try p.init("payload");
+    defer p.tmp.cleanup();
+    try p.tmp.dir.writeFile(io, .{ .sub_path = p.part, .data = "pay" });
+    const before = try p.stat("src");
+    var slab: [32]u8 = undefined;
+    try std.testing.expectEqual(@as(u64, 7), try ops.transferFile(ops.TransferFlags.MOVE | ops.TransferFlags.KEEP_PARTIAL, p.src, p.dst, null, &slab));
+    // The same inode proves nothing was copied.
+    try std.testing.expectEqual(before.ino, (try p.stat("dst")).ino);
+    try std.testing.expectEqual(@as(u64, 7), std.mem.readInt(u64, slab[0..8], .little));
+    try p.gone("src");
+    try p.gone(p.part);
+}
+
+test "a move replaces an existing file only without NO_CLOBBER" {
+    var p: Pair = undefined;
+    try p.init("new");
+    defer p.tmp.cleanup();
+    try p.tmp.dir.writeFile(io, .{ .sub_path = "dst", .data = "old" });
+    try std.testing.expectError(error.ERR_EXISTS, ops.transferFile(ops.TransferFlags.MOVE | ops.TransferFlags.NO_CLOBBER, p.src, p.dst, null, null));
+    try expectContent(p.tmp.dir, "dst", "old");
+    try expectContent(p.tmp.dir, "src", "new");
+    _ = try ops.transferFile(ops.TransferFlags.MOVE, p.src, p.dst, null, null);
+    try expectContent(p.tmp.dir, "dst", "new");
+}
+
+test "a copy keeps the modified date of its source" {
+    var p: Pair = undefined;
+    try p.init("payload");
+    defer p.tmp.cleanup();
+    const old = [2]std.os.linux.timespec{ .{ .sec = 1_000_000_000, .nsec = 0 }, .{ .sec = 1_000_000_000, .nsec = 5_000_000 } };
+    try std.testing.expectEqual(@as(usize, 0), std.os.linux.utimensat(p.tmp.dir.handle, "src", &old, 0));
+    _ = try ops.transferFile(0, p.src, p.dst, null, null);
+    try std.testing.expectEqual(@as(i64, 1_000_000_000_005), (try p.stat("dst")).mtime_ms);
+}
+
+test "DISCARD_PARTIAL deletes only the part of this pair" {
+    var p: Pair = undefined;
+    try p.init("payload");
+    defer p.tmp.cleanup();
+    try p.tmp.dir.writeFile(io, .{ .sub_path = p.part, .data = "pay" });
+    try p.tmp.dir.writeFile(io, .{ .sub_path = "dst", .data = "keep" });
+    try p.tmp.dir.writeFile(io, .{ .sub_path = ".lfpart.0.dst", .data = "other" });
+    // The second call finds nothing to delete, which is fine.
+    for (0..2) |_| try std.testing.expectEqual(@as(u64, 0), try ops.transferFile(ops.TransferFlags.DISCARD_PARTIAL, p.src, p.dst, null, null));
+    try p.gone(p.part);
+    try expectContent(p.tmp.dir, "src", "payload");
+    try expectContent(p.tmp.dir, "dst", "keep");
+    try expectContent(p.tmp.dir, ".lfpart.0.dst", "other");
+}

@@ -12,6 +12,8 @@ pub const TransferFlags = struct {
     pub const MOVE: u32 = 1 << 0;
     pub const NO_CLOBBER: u32 = 1 << 1;
     pub const KEEP_PARTIAL: u32 = 1 << 2;
+    /// Only deletes the part file a stopped transfer of this pair left behind.
+    pub const DISCARD_PARTIAL: u32 = 1 << 3;
 };
 pub const DeleteFlags = struct {
     pub const RECURSIVE: u32 = 1 << 0;
