@@ -88,6 +88,7 @@ zig build -Doptimize=ReleaseFast   # native core, three ABIs (run before the rel
 
 | App | What it is |
 | :--- | :--- |
+| [L2TvLauncher](https://github.com/LeanBitLab/L2TvLauncher) | Ultra-lightweight Android TV launcher, fully in Kotlin |
 | [LeanType](https://github.com/LeanBitLab/LeanType) | Private, smart and customizable keyboard with AI, voice and offline options |
 | [LtvLauncher](https://github.com/leanbitlab-org/LtvLauncher) | Fast, private and ad-free launcher for Android TV |
 | [Lwidget](https://github.com/LeanBitLab/Lwidget) | Material You information widget with no internet permission |
