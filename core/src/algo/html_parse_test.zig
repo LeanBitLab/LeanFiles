@@ -181,3 +181,62 @@ test "inv:HTML-001 html_parse matches oracle, preserves structure, spans, and en
     try T.expect((d3.flags & hp.FLAG_TRUNCATED) != 0);
     try T.expectError(error.ERR_NOSPC, hp.parse(alloc, html, tiny[0..16], false));
 }
+
+/// Block texts, one per line. A cut input must set the truncated flag.
+fn expectBlocks(expected: []const u8, html: []const u8, cut: bool) !void {
+    const T = std.testing;
+    var wire: [4096]u8 = undefined;
+    const n = try hp.parse(T.allocator, html, &wire, cut);
+    var doc = try decodeWire(T.allocator, wire[0..n]);
+    defer doc.blocks.deinit();
+    defer doc.spans_mem.deinit();
+    var joined: std.array_list.Managed(u8) = .init(T.allocator);
+    defer joined.deinit();
+    for (doc.blocks.items, 0..) |blk, idx| {
+        if (idx > 0) try joined.append('\n');
+        try joined.appendSlice(blk.text);
+    }
+    try T.expectEqualStrings(expected, joined.items);
+    try T.expectEqual(if (cut) hp.FLAG_TRUNCATED else 0, doc.flags);
+}
+
+test "a < inside a script or in plain text is not read as a tag" {
+    try expectBlocks("one\ntwo", "<p>one</p><script>for(i=0;i<n;i++){s='it'}</script><p>two</p>", false);
+    try expectBlocks("one\ntwo", "<p>one</p><SCRIPT>a='</p>'; b=\"</scripts>\"; c<d</Script ><p>two</p>", false);
+    try expectBlocks("one\ntwo", "<p>one</p><style>a:after{content:'<'}</style><p>two</p>", false);
+    try expectBlocks("if x <5 then stop\na < b and c > d\nend <", "<p>if x <5 then stop</p><p>a < b and c > d</p>end <", false);
+    try expectBlocks("one", "<p>one</p><script>if(i<n){", false);
+    // A quote that is never closed ends with its tag.
+    try expectBlocks("one\ntwo", "<p title=\"x>one</p><p>two</p>", false);
+}
+
+test "a head without its closing tag does not hide the page" {
+    try expectBlocks("one", "<html><head><title>T</title><body><p>one</p></body></html>", false);
+    try expectBlocks("one", "<head><meta charset=utf-8><link rel=x><title>a <b> c</title><p>one", false);
+    try expectBlocks("one two", "<head><title>T</title>\n one two", false);
+    try expectBlocks("one", "<head><script>if(i<n){a('<p>')}</script><style>p{}</style><title>T</title></head><body>one", false);
+    try expectBlocks("one", "<head><noscript><p>no</p></noscript><template><p>no</p></template></head><body>one", false);
+    try expectBlocks("one", "<head><noscript><link></head><body>one", false);
+}
+
+test "a cut input shows what was read, without half a tag, entity or character" {
+    try expectBlocks("one\ntwo", "<p>one</p><p>two", true);
+    try expectBlocks("one\ntwo", "<p>one</p><p>two<a href=\"http://x", true);
+    try expectBlocks("one\ntwo", "<p>one</p><p>two<", true);
+    try expectBlocks("one\ntwo", "<p>one</p><p>two&am", true);
+    try expectBlocks("one\ntwo", "<p>one</p><p>two\xE2\x82", true);
+    try expectBlocks("one\ntwo\xE2\x82\xAC", "<p>one</p><p>two\xE2\x82\xAC", true);
+    try expectBlocks("one & two", "one &amp; two", true);
+    try expectBlocks("", "", true);
+}
+
+test "many tags that never end are read once, not once per tag" {
+    const T = std.testing;
+    const html = try T.allocator.alloc(u8, 2 * 1024 * 1024);
+    defer T.allocator.free(html);
+    for (html, 0..) |*c, i| c.* = "<a "[i % 3];
+    const wire = try T.allocator.alloc(u8, html.len + 65536);
+    defer T.allocator.free(wire);
+    _ = try hp.parse(T.allocator, html, wire, false);
+    try T.expect(std.mem.readInt(u32, wire[4..8], .little) > 0);
+}

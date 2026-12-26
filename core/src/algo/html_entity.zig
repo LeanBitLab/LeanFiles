@@ -97,3 +97,17 @@ pub fn decodeEntity(name: []const u8, out: *[8]u8) ?[]const u8 {
     inline for (entries) |e| if (std.mem.eql(u8, name, e[0])) return e[1];
     return null;
 }
+
+/// Length without a character or entity that was cut in half at the end of the input.
+pub fn wholeLen(s: []const u8) usize {
+    var n = s.len;
+    var lead = n;
+    while (lead > 0 and n - lead < 3 and s[lead - 1] & 0xC0 == 0x80) lead -= 1;
+    if (lead > 0) {
+        const size = std.unicode.utf8ByteSequenceLength(s[lead - 1]) catch 1;
+        if (n - (lead - 1) < size) n = lead - 1;
+    }
+    const from = n -| 13;
+    const amp = std.mem.lastIndexOfScalar(u8, s[from..n], '&') orelse return n;
+    return if (std.mem.indexOfScalar(u8, s[from + amp .. n], ';') == null) from + amp else n;
+}

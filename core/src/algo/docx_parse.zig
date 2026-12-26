@@ -78,7 +78,9 @@ pub fn parseDocxStream(alloc: std.mem.Allocator, src: Source, out: []u8) !usize 
 
     var html: std.ArrayList(u8) = .empty;
     defer html.deinit(alloc);
-    try ooxmlToHtml(alloc, doc_xml.list.items, title, rels, &html);
+    const xml = doc_xml.list.items;
+    const xml_len = if (doc_xml.truncated) hp.wholeLen(xml) else xml.len;
+    try ooxmlToHtml(alloc, xml[0..xml_len], doc_xml.truncated, title, rels, &html);
     return hp.parse(alloc, html.items, out, doc_xml.truncated) catch |e| switch (e) {
         error.ERR_NOSPC => return error.ERR_NOSPC,
         error.OutOfMemory => return error.ERR_NOSPC,
@@ -115,7 +117,7 @@ fn inflateEntry(input: *std.Io.Reader, method: u16, dst: *CappedBuf) platform.Co
     }
 }
 
-fn ooxmlToHtml(alloc: std.mem.Allocator, xml: []const u8, title: []const u8, rels: []const RelEntry, out: *std.ArrayList(u8)) !void {
+fn ooxmlToHtml(alloc: std.mem.Allocator, xml: []const u8, cut: bool, title: []const u8, rels: []const RelEntry, out: *std.ArrayList(u8)) !void {
     if (title.len > 0) {
         try out.appendSlice(alloc, "<head><title>");
         try out.appendSlice(alloc, title);
@@ -124,7 +126,10 @@ fn ooxmlToHtml(alloc: std.mem.Allocator, xml: []const u8, title: []const u8, rel
     try out.appendSlice(alloc, "<body>");
 
     var p_kind: PKind = .p;
-    var p_open = false;
+    var open: ?PKind = null;
+    var fresh = true; // no text of this paragraph was written yet
+    var in_row = false;
+    var cells: u32 = 0; // cells started since the last text of this row
     var bold = false;
     var italic = false;
     var code = false;
@@ -146,10 +151,13 @@ fn ooxmlToHtml(alloc: std.mem.Allocator, xml: []const u8, title: []const u8, rel
         const attrs = body[name_end..];
 
         if (std.mem.eql(u8, tag, "w:p") and !is_close) {
-            p_kind = .p; p_open = false; bold = false; italic = false; code = false; href = "";
+            p_kind = .p; fresh = true; bold = false; italic = false; code = false; href = "";
         } else if (std.mem.eql(u8, tag, "w:p") and is_close) {
-            if (p_open) try out.appendSlice(alloc, closeTagFor(p_kind));
-            p_open = false;
+            // Inside a table row the paragraph stays open, the next cell may join it.
+            if (!in_row) {
+                if (open) |k| try out.appendSlice(alloc, closeTagFor(k));
+                open = null;
+            }
         } else if (std.mem.eql(u8, tag, "w:pStyle") and !is_close) {
             if (attrVal(attrs, "w:val")) |v| p_kind = headingKind(v);
         } else if (std.mem.eql(u8, tag, "w:numPr") and !is_close) {
@@ -167,19 +175,29 @@ fn ooxmlToHtml(alloc: std.mem.Allocator, xml: []const u8, title: []const u8, rel
         } else if (std.mem.eql(u8, tag, "w:hyperlink") and is_close) {
             href = "";
         } else if ((std.mem.eql(u8, tag, "w:br") or std.mem.eql(u8, tag, "w:cr")) and !is_close) {
-            if (p_open) try out.appendSlice(alloc, "<br/>");
+            if (open != null and !fresh) try out.appendSlice(alloc, "<br/>");
         } else if (std.mem.eql(u8, tag, "w:tab") and !is_close) {
-            if (p_open) try out.appendSlice(alloc, " ");
+            if (open != null and !fresh) try out.appendSlice(alloc, " ");
         } else if (std.mem.eql(u8, tag, "w:tc") and !is_close) {
-            if (p_open) try out.appendSlice(alloc, "<td>");
+            if (open != null) cells += 1;
         } else if (std.mem.eql(u8, tag, "w:tr")) {
             try out.appendSlice(alloc, if (is_close) "</div>" else "<div>");
+            in_row = !is_close; open = null; cells = 0;
         } else if (std.mem.eql(u8, tag, "w:t") and !is_close and raw[raw.len - 1] != '/') {
-            const end_t = std.mem.indexOfPos(u8, xml, i, "</w:t>") orelse continue;
+            const end_t = std.mem.indexOfPos(u8, xml, i, "</w:t>") orelse if (cut) std.mem.indexOfScalarPos(u8, xml, i, '<') orelse xml.len else continue;
             const txt = xml[i..end_t];
             i = end_t + 6;
             if (txt.len > 0) {
-                if (!p_open) { try out.appendSlice(alloc, openTagFor(p_kind)); p_open = true; }
+                if (open != null and fresh) {
+                    if (cells > 0 and open == .p and p_kind == .p) {
+                        for (0..cells) |_| try out.appendSlice(alloc, "<td>");
+                    } else {
+                        try out.appendSlice(alloc, closeTagFor(open.?));
+                        open = null;
+                    }
+                }
+                if (open == null) { try out.appendSlice(alloc, openTagFor(p_kind)); open = p_kind; }
+                fresh = false; cells = 0;
                 try emitRun(alloc, out, txt, bold, italic, code, href);
             }
         }
