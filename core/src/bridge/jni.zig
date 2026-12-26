@@ -106,9 +106,9 @@ pub fn invokeHostCall(call_id: i64, kind: i32, offset: i32, len: i32) callconv(.
 
 // inv:BR-001 static primitive-only entry point. Not @CriticalNative: looked up by name, that aborts before Android 12.
 pub export fn Java_org_leanbitlab_files2_generated_NativeBridge_nativeSubmit(_: ?*c.JNIEnv, _: c.jclass, len: c.jint) callconv(.c) c.jlong {
-    if (len < 0) return @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG);
     const bridge = &(g_bridge orelse return @intFromEnum(proto.ErrorCode.ERR_INVALID_ARG));
-    return bridge.submit(@intCast(len));
+    // A negative length names the second arena, for long operations (BridgeClient's second submit thread).
+    return if (len < 0) bridge.submitLong(@abs(len)) else bridge.submit(@intCast(len));
 }
 
 // inv:BR-001 static primitive-only entry point. Not @CriticalNative: looked up by name, that aborts before Android 12.

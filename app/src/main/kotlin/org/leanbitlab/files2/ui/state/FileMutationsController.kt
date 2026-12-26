@@ -93,12 +93,16 @@ class FileMutationsController(
 
     /** The native rename overwrites silently and the listing may hide dotfiles, so ask the disk. */
     private suspend fun clashes(newBytes: ByteArray, oldName: String, newName: String, isSaf: Boolean): Boolean =
-        !isSaf && !newName.equals(oldName, ignoreCase = true) &&
-            withContext(Dispatchers.IO) { File(newBytes.decodeToString()).exists() }
+        !isSaf && newName != oldName && withContext(Dispatchers.IO) {
+            val target = File(newBytes.decodeToString())
+            // "A.txt" also exists as "a.txt" on case-insensitive storage, so only an exact name in the listing counts.
+            if (newName.equals(oldName, ignoreCase = true)) target.parentFile?.list()?.contains(newName) == true
+            else TrashFileOps.present(target)
+        }
 
     /**
      * Applies the OK rows of [plan] one by one.
-     * Local targets are checked first (case-only renames skip the check).
+     * Local targets are checked first.
      */
     fun batchRename(childPathBytes: (ByteArray) -> ByteArray, plan: RenamePlan) {
         if (!plan.canApply) return
@@ -119,15 +123,16 @@ class FileMutationsController(
                 val (st, _) = bridge.rename(oldBytes, newBytes, 0)
                 if (st != Errors.OK) { failed++; lastError = Errors.nameOf(st) }
             }
-            if (failed == 0) onReloadPath()
-            else stateFlow.value = stateFlow.value.copy(errorMessage = "RENAME FAILED · $failed OF ${ops.size} · $lastError")
+            if (failed > 0) onNotice("RENAME FAILED · $failed OF ${ops.size} · $lastError")
+            onReloadPath()
         }
     }
 
     fun resolveCurrentTrashDir(currentPathDisplay: String): File? {
-        if (currentPathDisplay.startsWith("/storage/emulated/0") || currentPathDisplay.startsWith("/sdcard")) {
-            return File("/storage/emulated/0/.leanfiles_trash")
-        }
+        // Each Android user has its own number here, 0 for the first one.
+        val primary = Regex("^/storage/emulated/\\d+(?=/|$)").find(currentPathDisplay)?.value
+        if (primary != null) return File(primary, ".leanfiles_trash")
+        if (currentPathDisplay.startsWith("/sdcard")) return File("/storage/emulated/0/.leanfiles_trash")
         if (currentPathDisplay.startsWith("trash:") && externalRootDir != null && externalRootDir.exists()) {
             return File(externalRootDir, ".leanfiles_trash")
         }
@@ -151,17 +156,21 @@ class FileMutationsController(
             val needsConfirm = ArrayList<Pair<ByteArray, Boolean>>()
             var failed = 0
             var lastError = Errors.OK
-            for ((path, isDir) in toDelete) {
-                if (canTrash) {
+            if (canTrash) {
+                val statuses = trashController.moveAllToTrash(toDelete.map { it.first }) { path ->
                     // Category files come from several volumes, and each volume keeps its own trash.
                     val dir = if (isCategory) resolveCurrentTrashDir(path.decodeToString()) else trashDir
-                    val trashDirBytes = dir?.absolutePath?.encodeToByteArray()
-                    when (val status = trashController.moveToTrash(path, trashDirBytes)) {
+                    dir?.absolutePath?.encodeToByteArray()
+                }
+                statuses.forEachIndexed { i, status ->
+                    when (status) {
                         Errors.OK -> {}
-                        Errors.ERR_XDEV -> needsConfirm += path to isDir
+                        Errors.ERR_XDEV -> needsConfirm += toDelete[i]
                         else -> { failed++; lastError = status }
                     }
-                } else {
+                }
+            } else {
+                for ((path, isDir) in toDelete) {
                     val (status, _) = bridge.deleteEntry(path, if (isDir) 1 else 0)
                     if (status != Errors.OK) { failed++; lastError = status }
                 }

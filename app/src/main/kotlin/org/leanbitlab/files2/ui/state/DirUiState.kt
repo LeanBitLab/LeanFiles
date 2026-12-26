@@ -109,6 +109,8 @@ data class DirUiState(
     val currentPathDisplay: String = "",
     val breadcrumbs: List<PathCrumb> = emptyList(),
     val snapshot: DirSnapshot? = null,
+    /** The rows on screen still belong to the previous folder, so they must not be acted on. */
+    val rowsStale: Boolean = false,
     val storageMode: StorageMode = StorageMode.APP_SCOPED,
     val hasAllFilesAccess: Boolean = false,
     val showHidden: Boolean = false,
@@ -134,6 +136,17 @@ data class DirUiState(
     val isHomeCategory: Boolean get() = currentPathDisplay.startsWith("home:cat/")
     val isVirtual: Boolean get() = isArchive || isTrash || isHome || isHomeCategory
     val canExtractHere: Boolean get() = pendingExtract != null && !isVirtual
+
+    /** Shows a loaded listing. Selected items that are gone leave the selection, and with the last one its open prompt. */
+    fun withListing(snap: DirSnapshot): DirUiState {
+        val selected = if (selectedIds.isEmpty()) selectedIds else selectedIds intersect (0 until snap.count).map { snap.id(it) }.toSet()
+        val promptIsVoid = selectedIds.isNotEmpty() && selected.isEmpty() &&
+            (activeDialog is ActiveDialog.Delete || activeDialog is ActiveDialog.Rename || activeDialog is ActiveDialog.BatchRename)
+        return copy(
+            snapshot = snap, rowsStale = false, selectedIds = selected, activeDialog = if (promptIsVoid) null else activeDialog,
+            isLoading = false, errorCode = null, errorMessage = null,
+        )
+    }
 }
 
 /** The row's real path. A Home category is not a folder, so there the id is looked up. */

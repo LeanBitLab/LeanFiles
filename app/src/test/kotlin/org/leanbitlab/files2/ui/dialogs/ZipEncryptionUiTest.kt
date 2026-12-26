@@ -156,7 +156,8 @@ class ZipEncryptionUiTest {
         assertEquals("LOCK123", capturedCreatePw)
         assertEquals(ArchiveDialogType.NONE, ctrl.uiState.value.dialogType)
 
-        ctrl.openExtract("/storage/locked.zip", "/storage")
+        // A real folder: ERR_ACCES asks for a password only when the destination can be written.
+        ctrl.openExtract("/storage/locked.zip", ctx.cacheDir.absolutePath)
         ctrl.confirmExtract()
         advanceUntilIdle()
         assertTrue(ctrl.uiState.value.needsExtractPassword)

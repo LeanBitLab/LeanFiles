@@ -21,8 +21,10 @@ import org.leanbitlab.files2.data.repo.TextPager
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.nio.charset.CharacterCodingException
 
 /** Paged text/hex viewer and editor. */
 class TextViewerController(
@@ -35,10 +37,12 @@ class TextViewerController(
 
     private val history = ArrayList<Pair<Long, Int>>()
     private var job: Job? = null
+    private var held: (() -> Unit)? = null
 
     /** Opens at a line start (content grep hit); Prev then returns to the file start. */
     fun open(path: String, atOffset: Long = 0L, atLine: Int = 1, displayName: String? = null) {
         job?.cancel()
+        held = null
         history.clear()
         val name = displayName?.ifBlank { null }
             ?: if (path.startsWith("saf:") || path.startsWith("content://")) {
@@ -73,7 +77,8 @@ class TextViewerController(
 
     fun toggleEdit(enabled: Boolean? = null) {
         val s = _state.value
-        if (!s.canEdit) return
+        // Leaving the editor always works, also after a failed save.
+        if (!s.isEditing && !s.canEdit) return
         val target = enabled ?: !s.isEditing
         if (target == s.isEditing) return
         if (target) {
@@ -105,7 +110,7 @@ class TextViewerController(
         val textToSave = s.editorText
         val path = s.path
         scope.launch {
-            _state.update { it.copy(loading = true) }
+            _state.update { it.copy(loading = true, error = null) }
             val result = withContext(ioDispatcher) {
                 runCatching {
                     val bytes = textToSave.toByteArray(Charsets.UTF_8)
@@ -118,7 +123,12 @@ class TextViewerController(
                     } else {
                         val file = File(path)
                         val tmp = File.createTempFile("lfsave", ".tmp", file.parentFile)
-                        tmp.writeBytes(bytes)
+                        try {
+                            tmp.writeBytes(bytes)
+                        } catch (e: IOException) {
+                            tmp.delete()
+                            throw e
+                        }
                         if (!tmp.renameTo(file)) {
                             file.writeBytes(bytes)
                             tmp.delete()
@@ -129,20 +139,37 @@ class TextViewerController(
             }
             result.fold(
                 onSuccess = { newSize ->
-                    _state.update { it.copy(isModified = false, totalBytes = newSize, loading = false) }
+                    // Another file may be open by now, and text typed during the save is still unsaved.
+                    _state.update { if (it.path != path) it else it.copy(isModified = it.isModified && it.editorText != textToSave, totalBytes = newSize, loading = false) }
                     onDone?.invoke(true)
                 },
                 onFailure = { e ->
                     android.util.Log.e("LFText", "save failed $path", e)
-                    _state.update { it.copy(loading = false, error = "Save failed: ${e.message}") }
+                    _state.update { if (it.path != path) it else it.copy(loading = false, error = "Save failed: ${e.message}") }
                     onDone?.invoke(false)
                 }
             )
         }
     }
 
+    /** Keeps [open] until [answerHeld] and returns true, if opening now would lose unsaved text. */
+    fun holdIfUnsaved(open: () -> Unit): Boolean {
+        if (!_state.value.isEditing || !_state.value.isModified) return false
+        held = open
+        _state.update { it.copy(discardAsked = true) }
+        return true
+    }
+
+    fun answerHeld(discard: Boolean) {
+        val open = held
+        held = null
+        _state.update { it.copy(discardAsked = false) }
+        if (discard) open?.invoke()
+    }
+
     fun close() {
         job?.cancel()
+        held = null
         history.clear()
         _state.value = TextViewerState()
     }
@@ -239,6 +266,11 @@ class TextViewerController(
             val n = ch.read(bb)
             if (n <= 0) break
         }
-        String(buf, 0, bb.position(), Charsets.UTF_8)
+        // Strict, unlike String(): replaced characters would be written back over the file on Save.
+        try {
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(buf, 0, bb.position())).toString()
+        } catch (e: CharacterCodingException) {
+            throw IOException("Not UTF-8 text, editing would damage it", e)
+        }
     }
 }

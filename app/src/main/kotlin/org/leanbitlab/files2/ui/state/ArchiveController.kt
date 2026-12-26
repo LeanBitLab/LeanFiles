@@ -78,7 +78,10 @@ class ArchiveController(
 
     fun selectCreateFormat(format: ArchiveFormat) {
         _uiState.update { current ->
-            val baseName = current.createName.substringBeforeLast('.')
+            // Only a known extension is cut, longest first: ".tar.gz" is one, the ".2" of "v1.2" is not.
+            val oldExt = ArchiveFormat.entries.map { it.primaryExtension }.sortedByDescending { it.length }
+                .firstOrNull { current.createName.endsWith(it, ignoreCase = true) }.orEmpty()
+            val baseName = current.createName.dropLast(oldExt.length)
             val newExt = format.primaryExtension
             current.copy(
                 createFormat = format,
@@ -252,7 +255,9 @@ class ArchiveController(
         cancelActiveJob()
         _uiState.value = ArchiveUiState(dialogType = ArchiveDialogType.VIEWER, viewerArchivePath = archivePath, isViewerLoading = true)
         activeJob = scope.launch(ioDispatcher) {
-            repository.listArchive(archivePath).fold(
+            val result = repository.listArchive(archivePath)
+            if (!isActive) return@launch
+            result.fold(
                 onSuccess = { listResult -> _uiState.update { it.copy(isViewerLoading = false, viewerResult = listResult) } },
                 onFailure = { err -> _uiState.update { it.copy(isViewerLoading = false, errorMessage = err.message ?: "Failed to list archive") } },
             )

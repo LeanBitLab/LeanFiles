@@ -156,14 +156,10 @@ fn calcDirInternal(
     dir_count: *u64,
 ) platform.CoreError!void {
     var iter = dir.iterate();
-    var check_counter: usize = 0;
 
     while (iter.next(platform.io) catch return error.ERR_IO) |entry| {
-        check_counter += 1;
-        if ((check_counter & 15) == 0) { // Check every 16 entries
-            if (cancel_flag) |cf| {
-                if (cf.load(.acquire)) return error.ERR_CANCELLED;
-            }
+        if (cancel_flag) |cf| {
+            if (cf.load(.acquire)) return error.ERR_CANCELLED;
         }
 
         var kind = entry.kind;

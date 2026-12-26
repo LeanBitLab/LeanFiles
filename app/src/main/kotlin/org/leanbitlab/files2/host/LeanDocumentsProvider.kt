@@ -57,7 +57,7 @@ class LeanDocumentsProvider : DocumentsProvider() {
         cursor.newRow().apply {
             add(Root.COLUMN_ROOT_ID, ROOT_ID)
             add(Root.COLUMN_DOCUMENT_ID, root.absolutePath)
-            add(Root.COLUMN_TITLE, "LeanFiles2")
+            add(Root.COLUMN_TITLE, "LeanFiles")
             add(Root.COLUMN_SUMMARY, root.absolutePath)
             add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE or Root.FLAG_SUPPORTS_IS_CHILD or Root.FLAG_LOCAL_ONLY)
             add(Root.COLUMN_ICON, appIcon())
@@ -118,7 +118,7 @@ class LeanDocumentsProvider : DocumentsProvider() {
     override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
         val parent = fileFor(parentDocumentId)
         val isDir = mimeType == Document.MIME_TYPE_DIR
-        val target = uniqueTarget(parent, nameWithExtension(sanitizeName(displayName), mimeType, isDir))
+        val target = uniqueTarget(parent, nameWithExtension(sanitizeName(displayName), mimeType, isDir), whole = isDir)
         val created = if (isDir) target.mkdir() else target.createNewFile()
         if (!created) throw IllegalStateException("create failed: ${target.path}")
         notifyChildren(parent)

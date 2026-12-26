@@ -84,8 +84,9 @@ class AudioPlayerController(
             trackCount = playlist.size.coerceAtLeast(1),
             repeatOne = _state.value.repeatOne,
         )
+        val mp = MediaPlayer()
         try {
-            val mp = MediaPlayer().apply {
+            mp.apply {
                 when {
                     path.startsWith("saf:") -> setDataSource(context, SafHost.documentUri(path))
                     path.startsWith("content://") -> setDataSource(context, Uri.parse(path))
@@ -105,12 +106,15 @@ class AudioPlayerController(
                             nextTrack()
                         } else {
                             _state.value = _state.value.copy(isPlaying = false, positionMs = 0L)
+                            audioHelper.abandonAudioFocus()
                             seekTo(0L)
                         }
                     }
                 }
                 setOnErrorListener { _, what, extra ->
+                    audioHelper.abandonAudioFocus()
                     _state.value = _state.value.copy(
+                        isPrepared = false,
                         isPlaying = false,
                         error = "Cannot play audio ($what/$extra)",
                     )
@@ -120,6 +124,7 @@ class AudioPlayerController(
             }
             player = mp
         } catch (t: Throwable) {
+            mp.release()
             _state.value = _state.value.copy(error = t.message ?: "Unable to open audio")
         }
     }
@@ -127,7 +132,7 @@ class AudioPlayerController(
     private fun play() {
         val mp = player ?: return
         if (!_state.value.isPrepared) return
-        audioHelper.requestAudioFocus()
+        if (!audioHelper.requestAudioFocus()) return
         mp.start()
         _state.value = _state.value.copy(isPlaying = true)
         startPolling()

@@ -1,6 +1,7 @@
 package org.leanbitlab.files2.ui.screen
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -8,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.leanbitlab.files2.host.ExternalOpener
 import org.leanbitlab.files2.ui.dialogs.AnalyzerDialog
@@ -52,6 +54,10 @@ fun DirectoryDialogHost(
     val propertiesUiState by (model.propertiesController?.uiState ?: remember { MutableStateFlow(PropertiesUiState()) }).collectAsState()
     val trashItems by model.trashController.trashItems.collectAsState()
     val transferProgress by model.transferProgress.collectAsState()
+
+    // The search field stays behind a viewer and would still take the typing. Runs before a dialog focuses its own field.
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(state.activeDialog != null) { if (state.activeDialog != null) focusManager.clearFocus() }
 
     when (val diag = state.activeDialog) {
         is ActiveDialog.NewFolder -> NewFolderDialog(

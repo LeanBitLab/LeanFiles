@@ -103,6 +103,13 @@ pub fn fsync(fd: fd_t) Error!void {
     }
 }
 
+/// Gives `to` the access and modification times of `from`. futimens is in bionic since API 19.
+pub fn copyTimes(from: fd_t, to: fd_t) Error!void {
+    const st = try fstat(from);
+    const times = [2]ndk.struct_timespec{ st.st_atim, st.st_mtim };
+    try check(ndk.futimens(to, &times));
+}
+
 pub fn fstat(fd: fd_t) Error!Stat {
     var st: Stat = undefined;
     try check(ndk.fstat(fd, &st));

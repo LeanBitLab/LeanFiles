@@ -34,12 +34,11 @@ class ClipboardController(
             } else {
                 currentBytes + byteArrayOf(slash) + nameBytes
             }
-            snap.displayName(row) to fullBytes
+            Triple(snap.displayName(row), fullBytes, snap.size(row))
         }
-        val sizes = rows.map { snap.size(it) }
         stateFlow.value = stateFlow.value.copy(
             selectedIds = emptySet(),
-            clipboard = Clipboard(isCut = isCut, items = items, itemSizes = sizes),
+            clipboard = Clipboard(isCut = isCut, items = items.map { it.first to it.second }, itemSizes = items.map { it.third }),
             pendingExtract = null,
         )
     }
@@ -50,6 +49,7 @@ class ClipboardController(
 
     fun pasteClipboard(currentPathBytes: ByteArray, childPathBytes: (ByteArray) -> ByteArray) {
         val clip = stateFlow.value.clipboard ?: return
+        if (stateFlow.value.isVirtual) return
         stateFlow.value = stateFlow.value.copy(clipboard = null)
         val controller = transferController
         if (controller != null) {

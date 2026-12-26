@@ -20,27 +20,7 @@ import org.leanbitlab.files2.data.repo.TransferStore
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.host.FileBridge
 import org.leanbitlab.files2.host.OperationProgress
-
-data class ActiveTransferProgress(
-    val jobId: Long = 0,
-    val activeItemIndex: Int = 0,
-    val totalItems: Int = 0,
-    val currentFileName: String = "",
-    val transferredBytes: Long = 0,
-    val totalBytes: Long = 0,
-    val speedBytesPerSec: Long = 0,
-    val etaSeconds: Long = -1L,
-    val isRunning: Boolean = false,
-    val isPaused: Boolean = false,
-)
-
-enum class TransferConflictResolution { REPLACE, KEEP_BOTH, SKIP }
-
-data class ConflictPrompt(
-    val item: TransferItem,
-    val allowReplace: Boolean = true,
-    val onResolve: (TransferConflictResolution, Boolean) -> Unit,
-)
+import java.io.File
 
 class TransferController(
     private val bridge: FileBridge,
@@ -61,26 +41,31 @@ class TransferController(
     var onNotice: (String) -> Unit = {}
 
     private val preparer = TransferPreparer(
-        bridge, store, ::resolveFor, { computeUniqueDestination(it) }, { trashExisting(it) },
+        bridge, store, ::resolveFor, { TrashFileOps.freeName(File(it)).path }, { trashExisting(it) },
     )
 
-    private var isQueuePaused = false
+    @Volatile private var isQueuePaused = false
+
+    /** Job, display order and position of the item last shown, so the next position is not counted from the start. */
+    private var shown = Triple(0L, -1, 0)
     private val applyToAllByJob = HashMap<Long, TransferConflictResolution>()
     private val triggerChannel = Channel<Unit>(Channel.CONFLATED)
     private var dispatcherJob: Job? = null
+    private var callStopped = false
     @Volatile private var activeTransfer: Pair<Long, Job>? = null
 
-    init {
-        startDispatcher()
-    }
+    init { startDispatcher() }
 
     private fun startDispatcher() {
+        val startedAt = System.currentTimeMillis()
         dispatcherJob = scope.launch(dispatcher) {
             delay(500)
-            store.recoverInterruptedJobs()
+            store.recoverInterruptedJobs(startedAt)
             store.pausedProgress()?.let { _progress.value = it }
+            preparer.discardCancelledJobs()
             for (trigger in triggerChannel) {
                 runQueueLoop()
+                preparer.discardCancelledJobs()
                 if (!isQueuePaused) store.pausedProgress()?.let { _progress.value = it }
             }
         }
@@ -89,7 +74,6 @@ class TransferController(
     private suspend fun runQueueLoop() {
         while (!isQueuePaused) {
             val item = store.getNextPendingItem() ?: break
-            val jobItems = store.getJobItems(item.jobId)
             val currentJob = store.getActiveJobs().firstOrNull { it.id == item.jobId } ?: break
             if (currentJob.status == JobStatus.PAUSED) break
 
@@ -102,14 +86,12 @@ class TransferController(
                 finishIfDone(item.jobId)
                 continue
             }
-            val counted = jobItems.filterNot { TreeRows.isCleanup(it.srcPath) }
-
-            val fileName = item.srcPath.substringAfterLast('/')
+            val totalItems = currentJob.totalItems
             _progress.value = _progress.value.copy(
                 jobId = item.jobId,
-                activeItemIndex = counted.indexOfFirst { it.id == item.id } + 1,
-                totalItems = counted.size,
-                currentFileName = fileName,
+                activeItemIndex = positionOf(item),
+                totalItems = totalItems,
+                currentFileName = item.srcPath.substringAfterLast('/'),
                 totalBytes = currentJob.totalBytes,
                 // Within one job the shown bytes carry over; a new job starts from its own count.
                 transferredBytes = if (_progress.value.jobId == item.jobId) {
@@ -144,7 +126,7 @@ class TransferController(
                     modeFlags = modeFlags,
                     onProgress = { cur, total, rate, eta ->
                         val job = OperationProgress.job(
-                            currentJob.transferredBytes, currentJob.totalBytes, counted.size,
+                            currentJob.transferredBytes, currentJob.totalBytes, totalItems,
                             cur, total, rate, _progress.value.transferredBytes,
                         )
                         // A one file job keeps the native estimate; it is already the job estimate.
@@ -152,15 +134,21 @@ class TransferController(
                             transferredBytes = job.bytes,
                             totalBytes = job.total,
                             speedBytesPerSec = rate,
-                            etaSeconds = if (counted.size == 1) OperationProgress.eta(eta) else job.eta,
+                            etaSeconds = if (totalItems == 1) OperationProgress.eta(eta) else job.eta,
                         )
                     },
                 )
             }
             if (jobCancelled(item.jobId)) {
-                // A call that finished first keeps its result; the job itself stays cancelled.
-                val itemStatus = if (status == Errors.OK) ItemStatus.COMPLETED else ItemStatus.FAILED
-                store.updateItemStatus(item.id, itemStatus, if (status == Errors.OK) 0 else status)
+                // A call that finished first keeps its file; the job itself stays cancelled.
+                preparer.discardCancelledJobs()
+                continue
+            }
+
+            // Paused: the item runs again on resume, from its part file.
+            if (status == Errors.ERR_CANCELLED && callStopped) {
+                store.updateItemStatus(item.id, ItemStatus.QUEUED)
+                _progress.value = _progress.value.copy(speedBytesPerSec = 0L, etaSeconds = -1L)
                 continue
             }
 
@@ -169,14 +157,16 @@ class TransferController(
                 val newJobTransferred = currentJob.transferredBytes + transferred
                 store.updateJobProgress(item.jobId, newJobTransferred, currentJob.completedItems + 1, if (isQueuePaused) JobStatus.PAUSED else JobStatus.RUNNING)
                 finishIfDone(item.jobId)
+            } else if (status == Errors.ERR_NOSPC) {
+                // Still queued, so Resume tries this file again once there is room.
+                store.updateItemStatus(item.id, ItemStatus.QUEUED)
+                isQueuePaused = true
+                store.setJobStatus(item.jobId, JobStatus.PAUSED)
+                _progress.value = _progress.value.copy(isPaused = true)
+                onNotice("TRANSFER PAUSED · ${Errors.nameOf(status)}")
+                break
             } else {
                 store.updateItemStatus(item.id, ItemStatus.FAILED, status)
-                if (status == Errors.ERR_NOSPC) {
-                    isQueuePaused = true
-                    store.setJobStatus(item.jobId, JobStatus.PAUSED)
-                    _progress.value = _progress.value.copy(isPaused = true)
-                    break
-                }
                 finishIfDone(item.jobId)
             }
         }
@@ -197,15 +187,25 @@ class TransferController(
         }
     }
 
-    /** Runs [call] as a child job so cancelJob can stop it without stopping the queue. */
+    private fun positionOf(item: TransferItem): Int {
+        val (job, order, position) = shown
+        val follows = job == item.jobId && order < item.displayOrder
+        val now = if (follows) position + store.countItems(item.jobId, order, item.displayOrder)
+        else store.countItems(item.jobId, -1, item.displayOrder)
+        shown = Triple(item.jobId, item.displayOrder, now)
+        return now
+    }
+
+    /** Runs [call] as a child job so cancelJob and pauseQueue can stop it without stopping the queue. */
     private suspend fun cancellableTransfer(jobId: Long, call: suspend () -> Pair<Int, Long>): Pair<Int, Long> =
         coroutineScope {
             var result = Errors.ERR_CANCELLED to 0L
             val job = launch(start = CoroutineStart.LAZY) { result = call() }
             activeTransfer = jobId to job
-            if (jobCancelled(jobId)) job.cancel()
+            if (isQueuePaused || jobCancelled(jobId)) job.cancel()
             job.join()
             activeTransfer = null
+            callStopped = job.isCancelled
             result
         }
 
@@ -214,15 +214,13 @@ class TransferController(
 
     /** A job with a failed item is never recorded as completed; it stays so the item can be retried. */
     private fun finishIfDone(jobId: Long) {
-        val items = store.getJobItems(jobId)
-        if (items.any { it.status == ItemStatus.QUEUED || it.status == ItemStatus.RUNNING }) return
-        if (jobCancelled(jobId)) return
-        val counted = items.filterNot { TreeRows.isCleanup(it.srcPath) }
-        val failed = counted.filter { it.status == ItemStatus.FAILED }
-        if (failed.isEmpty()) {
+        if (store.hasUnfinished(jobId)) return
+        val job = store.getActiveJobs().firstOrNull { it.id == jobId } ?: return
+        val failed = store.countFailed(jobId)
+        if (failed == 0) {
             store.setJobStatus(jobId, JobStatus.COMPLETED)
         } else {
-            onNotice("TRANSFER FAILED · ${failed.size} OF ${counted.size} · ${Errors.nameOf(failed.last().errorCode)}")
+            onNotice("TRANSFER FAILED · $failed OF ${job.totalItems} · ${Errors.nameOf(store.lastError(jobId))}")
         }
     }
 
@@ -252,6 +250,7 @@ class TransferController(
         isQueuePaused = true
         val cur = _progress.value
         if (cur.jobId > 0) store.setJobStatus(cur.jobId, JobStatus.PAUSED)
+        activeTransfer?.second?.cancel()
         _progress.value = cur.copy(isPaused = true, isRunning = false)
     }
 
@@ -266,6 +265,8 @@ class TransferController(
         store.setJobStatus(jobId, JobStatus.CANCELLED)
         activeTransfer?.takeIf { it.first == jobId }?.second?.cancel()
         if (_progress.value.jobId == jobId) {
+            // The pause ends with the shown job. The others wait as paused, so Resume is offered for them.
+            if (isQueuePaused) { store.pauseUnfinished(); isQueuePaused = false }
             _progress.value = ActiveTransferProgress()
         }
         triggerChannel.trySend(Unit)
@@ -296,5 +297,4 @@ class TransferController(
         triggerChannel.close()
         dispatcherJob?.cancel()
     }
-
 }

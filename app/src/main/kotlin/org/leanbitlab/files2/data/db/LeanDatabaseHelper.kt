@@ -11,7 +11,7 @@ class LeanDatabaseHelper @JvmOverloads constructor(
 
     companion object {
         const val DATABASE_NAME = "leanfiles2_meta.db"
-        const val DATABASE_VERSION = 4
+        const val DATABASE_VERSION = 5
 
         const val TABLE_BOOKMARKS = "bookmarks"
         const val TABLE_TABS = "tabs"
@@ -63,6 +63,12 @@ class LeanDatabaseHelper @JvmOverloads constructor(
         private const val SQL_INDEX_JOB_ITEMS_JOB_ID = """
             CREATE INDEX IF NOT EXISTS idx_job_items_job_id
             ON job_items(job_id, display_order ASC)
+        """
+
+        /** Finds the next pending item of a job without reading the finished ones. */
+        private const val SQL_INDEX_JOB_ITEMS_STATUS = """
+            CREATE INDEX IF NOT EXISTS idx_job_items_status
+            ON job_items(job_id, status, display_order ASC)
         """
 
         private const val SQL_CREATE_SAF_ROOTS = """
@@ -138,6 +144,7 @@ class LeanDatabaseHelper @JvmOverloads constructor(
         db.execSQL(SQL_CREATE_JOBS)
         db.execSQL(SQL_CREATE_JOB_ITEMS)
         db.execSQL(SQL_INDEX_JOB_ITEMS_JOB_ID)
+        db.execSQL(SQL_INDEX_JOB_ITEMS_STATUS)
         db.execSQL(SQL_CREATE_FILE_HASHES)
     }
 
@@ -152,6 +159,9 @@ class LeanDatabaseHelper @JvmOverloads constructor(
         }
         if (oldVersion < 4) {
             db.execSQL(SQL_CREATE_FILE_HASHES)
+        }
+        if (oldVersion < 5) {
+            db.execSQL(SQL_INDEX_JOB_ITEMS_STATUS)
         }
     }
 }

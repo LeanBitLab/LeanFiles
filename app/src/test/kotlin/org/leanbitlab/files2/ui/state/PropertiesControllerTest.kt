@@ -1,11 +1,14 @@
 package org.leanbitlab.files2.ui.state
 
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -159,5 +162,29 @@ class PropertiesControllerTest {
         assertNull(state.properties)
         assertNull(state.hash)
         assertNull(state.dirStats)
+    }
+
+    @Test
+    fun lateHashOfThePreviousFileIsDropped() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val gate = CompletableDeferred<Unit>()
+        val bridge = object : FakeBridgeClient() {
+            override suspend fun stat(pathBytes: ByteArray): Pair<Int, ByteArray?> = Errors.OK to createStatPayload(isDir = false)
+            override suspend fun hash(pathBytes: ByteArray): Pair<Int, ByteArray?> {
+                if (!pathBytes.decodeToString().endsWith("first.txt")) return Errors.OK to ByteArray(32) { 0xBB.toByte() }
+                // The native call does not stop at once on cancel, so it returns late.
+                withContext(NonCancellable) { gate.await() }
+                return Errors.OK to ByteArray(32) { 0xAA.toByte() }
+            }
+        }
+        val controller = PropertiesController(PropertiesRepository(bridge, hashStore), TestScope(testDispatcher), testDispatcher)
+        controller.load("/storage/first.txt")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(controller.uiState.value.isHashLoading)
+        controller.load("/storage/second.txt")
+        testDispatcher.scheduler.advanceUntilIdle()
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(controller.uiState.value.hash.orEmpty().startsWith("bbbb"))
     }
 }

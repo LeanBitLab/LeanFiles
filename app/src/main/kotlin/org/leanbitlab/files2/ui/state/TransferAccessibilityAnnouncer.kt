@@ -12,7 +12,8 @@ class TransferAccessibilityAnnouncer {
                 currentJobId = 0L
                 lastAnnouncedQuartile = 0
                 lastWasPaused = false
-                return "Transfer complete"
+                // Cancelling resets the progress to no job; a finished job keeps its id.
+                return if (progress.jobId == 0L) null else "Transfer complete"
             }
             return null
         }
@@ -22,6 +23,7 @@ class TransferAccessibilityAnnouncer {
             currentJobId = progress.jobId
             lastAnnouncedQuartile = 0
             lastWasPaused = progress.isPaused
+            if (progress.isPaused) return "Transfer paused"
             val name = progress.currentFileName.ifEmpty { "file" }
             return "Transfer started: $name"
         }

@@ -108,6 +108,22 @@ internal class TransferPreparer(
         return TransferStep.Expanded
     }
 
+    /** Deletes the part files cancelled jobs left behind, then the jobs. Also covers a cancel before a restart. */
+    suspend fun discardCancelledJobs() {
+        for (id in store.cancelledJobIds()) {
+            for (item in store.itemsWithPart(id)) {
+                val src = TreeRows.path(item.srcPath).encodeToByteArray()
+                bridge.discardPartial(src, item.dstPath.encodeToByteArray())
+                // Keep both wrote to the first free name, which the item does not record.
+                if (!TreeRows.isFile(item.srcPath)) {
+                    val free = uniqueName(item.dstPath)
+                    if (free != item.dstPath) bridge.discardPartial(src, free.encodeToByteArray())
+                }
+            }
+            store.deleteJob(id)
+        }
+    }
+
     /** Non-recursive: anything left in the folder, including files added during the move, keeps it. */
     suspend fun removeIfEmpty(path: String) {
         val folder = File(path)
@@ -131,32 +147,6 @@ fun TransferController.connect(
     onNotice = { text -> scope.launch { notice(text) } }
 }
 
-fun TransferController.computeUniqueDestination(dstPath: String): String {
-    var file = File(dstPath)
-    if (!TrashFileOps.present(file)) return dstPath
-    val parent = file.parent ?: ""
-    val whole = file.isDirectory
-    val name = if (whole) file.name else file.nameWithoutExtension
-    val ext = if (whole || file.extension.isEmpty()) "" else ".${file.extension}"
-    var count = 1
-    while (TrashFileOps.present(file)) {
-        file = File(parent, "$name ($count)$ext")
-        count++
-    }
-    return file.absolutePath
-}
-
-fun TransferController.mapErrorCodeToMessage(code: Int): String = when (code) {
-    Errors.ERR_NOSPC -> "Insufficient storage space at destination"
-    Errors.ERR_ACCES -> "Permission denied"
-    Errors.ERR_ROFS -> "Destination storage is read-only"
-    Errors.ERR_NOENT -> "Source file not found"
-    Errors.ERR_EXISTS -> "Destination file already exists"
-    Errors.ERR_IO -> "I/O error during transfer"
-    Errors.ERR_CANCELLED -> "Transfer cancelled by user"
-    else -> "Transfer failed (code $code)"
-}
-
 /** A job left paused (by a restart) as progress, so the strip and queue offer to resume it. */
 internal fun TransferStore.pausedProgress(): ActiveTransferProgress? =
     getActiveJobs().firstOrNull { it.status == JobStatus.PAUSED }?.let {
@@ -168,3 +158,6 @@ internal fun TransferStore.pausedProgress(): ActiveTransferProgress? =
 
 internal fun TransferStore.requeuePaused() =
     getActiveJobs().filter { it.status == JobStatus.PAUSED }.forEach { setJobStatus(it.id, JobStatus.QUEUED) }
+
+internal fun TransferStore.pauseUnfinished() =
+    getActiveJobs().filter { it.status != JobStatus.PAUSED && hasUnfinished(it.id) }.forEach { setJobStatus(it.id, JobStatus.PAUSED) }

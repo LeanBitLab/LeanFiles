@@ -1,6 +1,7 @@
 package org.leanbitlab.files2.data.repo
 
 import android.content.ContentValues
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import org.leanbitlab.files2.data.db.LeanDatabaseHelper
 import org.leanbitlab.files2.data.model.ItemStatus
@@ -68,29 +69,14 @@ class TransferStore(
 
     fun getNextPendingItem(): TransferItem? {
         val sql = """
-            SELECT i.id, i.job_id, i.src_path, i.dst_path, i.size, i.status, i.error_code, i.display_order
-            FROM ${LeanDatabaseHelper.TABLE_JOB_ITEMS} i
+            SELECT i.* FROM ${LeanDatabaseHelper.TABLE_JOB_ITEMS} i
             JOIN ${LeanDatabaseHelper.TABLE_JOBS} j ON i.job_id = j.id
             WHERE j.status IN (${JobStatus.QUEUED.code}, ${JobStatus.RUNNING.code})
               AND i.status = ${ItemStatus.QUEUED.code}
             ORDER BY j.id ASC, i.display_order ASC
             LIMIT 1
         """
-        readableDb.rawQuery(sql, null).use { cursor ->
-            if (cursor.moveToFirst()) {
-                return TransferItem(
-                    id = cursor.getLong(0),
-                    jobId = cursor.getLong(1),
-                    srcPath = cursor.getString(2),
-                    dstPath = cursor.getString(3),
-                    size = cursor.getLong(4),
-                    status = ItemStatus.fromCode(cursor.getInt(5)),
-                    errorCode = cursor.getInt(6),
-                    displayOrder = cursor.getInt(7),
-                )
-            }
-        }
-        return null
+        return readableDb.rawQuery(sql, null).use { it.toItems().firstOrNull() }
     }
 
     fun updateItemStatus(itemId: Long, status: ItemStatus, errorCode: Int = 0) {
@@ -98,12 +84,7 @@ class TransferStore(
             put("status", status.code)
             put("error_code", errorCode)
         }
-        writableDb.update(
-            LeanDatabaseHelper.TABLE_JOB_ITEMS,
-            values,
-            "id = ?",
-            arrayOf(itemId.toString()),
-        )
+        writableDb.update(LeanDatabaseHelper.TABLE_JOB_ITEMS, values, "id = ?", arrayOf(itemId.toString()))
     }
 
     fun updateJobProgress(jobId: Long, transferredBytes: Long, completedItems: Int, status: JobStatus? = null) {
@@ -113,60 +94,50 @@ class TransferStore(
             put("updated_at", System.currentTimeMillis())
             if (status != null) put("status", status.code)
         }
-        writableDb.update(
-            LeanDatabaseHelper.TABLE_JOBS,
-            values,
-            "id = ?",
-            arrayOf(jobId.toString()),
-        )
+        writableDb.update(LeanDatabaseHelper.TABLE_JOBS, values, "id = ? AND status != ${JobStatus.CANCELLED.code}", arrayOf(jobId.toString()))
     }
 
+    /** A late write from the running queue does not bring a cancelled job back. */
     fun setJobStatus(jobId: Long, status: JobStatus) {
         val values = ContentValues().apply {
             put("status", status.code)
             put("updated_at", System.currentTimeMillis())
         }
-        writableDb.update(
-            LeanDatabaseHelper.TABLE_JOBS,
-            values,
-            "id = ?",
-            arrayOf(jobId.toString()),
-        )
+        writableDb.update(LeanDatabaseHelper.TABLE_JOBS, values, "id = ? AND status != ${JobStatus.CANCELLED.code}", arrayOf(jobId.toString()))
     }
 
     fun getJobItems(jobId: Long): List<TransferItem> {
-        val list = ArrayList<TransferItem>()
-        val cursor = readableDb.query(
+        return readableDb.query(
             LeanDatabaseHelper.TABLE_JOB_ITEMS,
             null,
             "job_id = ?",
             arrayOf(jobId.toString()),
             null, null,
             "display_order ASC",
-        )
-        cursor.use {
-            val idIdx = it.getColumnIndexOrThrow("id")
-            val jobIdx = it.getColumnIndexOrThrow("job_id")
-            val srcIdx = it.getColumnIndexOrThrow("src_path")
-            val dstIdx = it.getColumnIndexOrThrow("dst_path")
-            val sizeIdx = it.getColumnIndexOrThrow("size")
-            val stIdx = it.getColumnIndexOrThrow("status")
-            val errIdx = it.getColumnIndexOrThrow("error_code")
-            val ordIdx = it.getColumnIndexOrThrow("display_order")
-            while (it.moveToNext()) {
-                list.add(
-                    TransferItem(
-                        id = it.getLong(idIdx),
-                        jobId = it.getLong(jobIdx),
-                        srcPath = it.getString(srcIdx),
-                        dstPath = it.getString(dstIdx),
-                        size = it.getLong(sizeIdx),
-                        status = ItemStatus.fromCode(it.getInt(stIdx)),
-                        errorCode = it.getInt(errIdx),
-                        displayOrder = it.getInt(ordIdx),
-                    )
-                )
-            }
+        ).use { it.toItems() }
+    }
+
+    private fun Cursor.toItems(): List<TransferItem> {
+        val list = ArrayList<TransferItem>()
+        val idIdx = getColumnIndexOrThrow("id")
+        val jobIdx = getColumnIndexOrThrow("job_id")
+        val srcIdx = getColumnIndexOrThrow("src_path")
+        val dstIdx = getColumnIndexOrThrow("dst_path")
+        val sizeIdx = getColumnIndexOrThrow("size")
+        val stIdx = getColumnIndexOrThrow("status")
+        val errIdx = getColumnIndexOrThrow("error_code")
+        val ordIdx = getColumnIndexOrThrow("display_order")
+        while (moveToNext()) {
+            list += TransferItem(
+                id = getLong(idIdx),
+                jobId = getLong(jobIdx),
+                srcPath = getString(srcIdx),
+                dstPath = getString(dstIdx),
+                size = getLong(sizeIdx),
+                status = ItemStatus.fromCode(getInt(stIdx)),
+                errorCode = getInt(errIdx),
+                displayOrder = getInt(ordIdx),
+            )
         }
         return list
     }
@@ -257,20 +228,52 @@ class TransferStore(
         )
     }
 
-    fun reorderItem(itemId: Long, newOrder: Int) {
-        val values = ContentValues().apply {
-            put("display_order", newOrder)
-        }
-        writableDb.update(
-            LeanDatabaseHelper.TABLE_JOB_ITEMS,
-            values,
-            "id = ?",
-            arrayOf(itemId.toString()),
-        )
+    /** Counted items (folder cleanups are not) with a display order above [after], up to [upTo]. */
+    fun countItems(jobId: Long, after: Int, upTo: Int): Int = countOf(
+        "SELECT COUNT(*) FROM ${LeanDatabaseHelper.TABLE_JOB_ITEMS} WHERE job_id = $jobId " +
+            "AND display_order > $after AND display_order <= $upTo AND src_path NOT LIKE 'tree-rmdir:%'",
+    )
+
+    fun hasUnfinished(jobId: Long): Boolean = countOf(
+        "SELECT 1 FROM ${LeanDatabaseHelper.TABLE_JOB_ITEMS} WHERE job_id = $jobId " +
+            "AND status IN (${ItemStatus.QUEUED.code}, ${ItemStatus.RUNNING.code}) LIMIT 1",
+    ) > 0
+
+    fun countFailed(jobId: Long): Int = countOf(
+        "SELECT COUNT(*) FROM ${LeanDatabaseHelper.TABLE_JOB_ITEMS} WHERE job_id = $jobId AND status = ${ItemStatus.FAILED.code} AND src_path NOT LIKE 'tree-rmdir:%'",
+    )
+
+    /** Error code of the last failed item, or 0. */
+    fun lastError(jobId: Long): Int = countOf(
+        "SELECT error_code FROM ${LeanDatabaseHelper.TABLE_JOB_ITEMS} WHERE job_id = $jobId " +
+            "AND status = ${ItemStatus.FAILED.code} ORDER BY display_order DESC LIMIT 1",
+    )
+
+    private fun countOf(sql: String): Int =
+        readableDb.rawQuery(sql, null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
+    fun cancelledJobIds(): List<Long> = readableDb.rawQuery(
+        "SELECT id FROM ${LeanDatabaseHelper.TABLE_JOBS} WHERE status = ${JobStatus.CANCELLED.code}", null,
+    ).use { c -> buildList { while (c.moveToNext()) add(c.getLong(0)) } }
+
+    /** Items of a stopped job that may have left a part file: the failed ones and the one that was next or running. */
+    fun itemsWithPart(jobId: Long): List<TransferItem> {
+        val items = getJobItems(jobId)
+        val next = items.firstOrNull { it.status == ItemStatus.QUEUED || it.status == ItemStatus.RUNNING }
+        return items.filter { it.status == ItemStatus.FAILED } + listOfNotNull(next)
     }
 
-    fun recoverInterruptedJobs() {
-        // Reset any running job to paused so user or scheduler can resume
+    /** Its items go with it (foreign key). */
+    fun deleteJob(jobId: Long) {
+        writableDb.delete(LeanDatabaseHelper.TABLE_JOBS, "id = ?", arrayOf(jobId.toString()))
+    }
+
+    /** A job created from [startedAt] on was added after this start, so it is not an interrupted one. */
+    fun recoverInterruptedJobs(startedAt: Long = Long.MAX_VALUE) {
+        // Nothing shows finished jobs, so they are only kept until the next start.
+        writableDb.delete(LeanDatabaseHelper.TABLE_JOBS, "status = ?", arrayOf(JobStatus.COMPLETED.code.toString()))
+        // Pause interrupted jobs so they can be resumed. A job left with only failed items has nothing to
+        // resume: it stays as it is, for a retry.
         val jobValues = ContentValues().apply {
             put("status", JobStatus.PAUSED.code)
             put("updated_at", System.currentTimeMillis())
@@ -278,8 +281,9 @@ class TransferStore(
         writableDb.update(
             LeanDatabaseHelper.TABLE_JOBS,
             jobValues,
-            "status = ?",
-            arrayOf(JobStatus.RUNNING.code.toString()),
+            "(status = ? OR (status = ${JobStatus.QUEUED.code} AND created_at < ?)) AND id IN (SELECT job_id FROM ${LeanDatabaseHelper.TABLE_JOB_ITEMS} " +
+                "WHERE status IN (${ItemStatus.QUEUED.code}, ${ItemStatus.RUNNING.code}))",
+            arrayOf(JobStatus.RUNNING.code.toString(), startedAt.toString()),
         )
         // Reset any running item to queued
         val itemValues = ContentValues().apply {

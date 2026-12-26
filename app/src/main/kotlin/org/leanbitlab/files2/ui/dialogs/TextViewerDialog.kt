@@ -66,7 +66,12 @@ fun TextViewerDialog(
             onDismiss()
         }
     }
-    BackHandler(onBack = tryDismiss)
+    val keepEditing = {
+        showDiscardDialog = false
+        controller.answerHeld(discard = false)
+    }
+    val asking = showDiscardDialog || state.discardAsked
+    BackHandler(onBack = { if (asking) keepEditing() else tryDismiss() })
     val listState = rememberLazyListState()
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -84,9 +89,14 @@ fun TextViewerDialog(
             ) {
                 val error = state.error
                 when {
-                    error != null -> CenteredNote("Cannot open file: $error")
-                    state.loading && state.lines.isEmpty() && state.hexBytes == null -> CenteredNote("LOADING...")
-                    state.isEditing -> EditorContent(state.editorText, controller::updateEditorText)
+                    error != null && !state.isEditing -> CenteredNote("Cannot open file: $error")
+                    !state.isEditing && state.loading && state.lines.isEmpty() && state.hexBytes == null -> CenteredNote("LOADING...")
+                    state.isEditing -> Column(modifier = Modifier.fillMaxSize()) {
+                        if (error != null) {
+                            BasicText(error, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), PaperInkType.meta.copy(color = colors.ink))
+                        }
+                        EditorContent(state.editorText, controller::updateEditorText)
+                    }
                     state.hexMode -> HexContent(state, listState)
                     else -> TextContent(state, listState)
                 }
@@ -109,11 +119,12 @@ fun TextViewerDialog(
             )
         }
 
-        if (showDiscardDialog) {
+        if (asking) {
             DiscardConfirmOverlay(
-                onKeep = { showDiscardDialog = false },
+                onKeep = keepEditing,
                 onDiscard = {
                     showDiscardDialog = false
+                    if (state.discardAsked) return@DiscardConfirmOverlay controller.answerHeld(discard = true)
                     if (state.isEditing) controller.toggleEdit(false)
                     if (discardCloses) onDismiss()
                 },

@@ -41,7 +41,10 @@ class ShareImporter(private val resolver: ContentResolver, private val ownPackag
 
     /** Writes shared plain text to a new `shared-<timestamp>.txt` in [dir]. */
     suspend fun importText(text: String, dir: File): Boolean = withContext(Dispatchers.IO) {
-        runCatching { createUniqueFile(dir, "shared-${System.currentTimeMillis()}.txt").writeText(text) }
+        runCatching {
+            val target = createUniqueFile(dir, "shared-${System.currentTimeMillis()}.txt")
+            runCatching { target.writeText(text) }.onFailure { target.delete() }.getOrThrow()
+        }
             .onFailure { e -> Log.w(TAG, "share text failed: ${dir.path}", e) }
             .isSuccess
     }
@@ -74,19 +77,20 @@ fun sanitizeName(raw: String): String {
     return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "shared" else cleaned
 }
 
-/** Returns `dir/name`, or `dir/base (n).ext` with the first free n when the name is taken. */
-fun uniqueTarget(dir: File, name: String): File {
+/** True if the name is taken, including by a dangling symlink. */
+fun nameTaken(file: File): Boolean = file.exists() || file.parentFile?.list()?.contains(file.name) == true
+
+/**
+ * Returns `dir/name`, or `dir/base (n).ext` with the first free n when the name is taken.
+ * [whole] is for folders: their names are not split at a dot.
+ */
+fun uniqueTarget(dir: File, name: String, whole: Boolean = false): File {
     val first = File(dir, name)
-    if (!first.exists()) return first
-    val dot = name.lastIndexOf('.')
+    if (!nameTaken(first)) return first
+    val dot = if (whole) -1 else name.lastIndexOf('.')
     val base = if (dot > 0) name.substring(0, dot) else name
     val ext = if (dot > 0) name.substring(dot) else ""
-    var n = 1
-    while (true) {
-        val candidate = File(dir, "$base ($n)$ext")
-        if (!candidate.exists()) return candidate
-        n++
-    }
+    return generateSequence(1) { it + 1 }.map { File(dir, "$base ($it)$ext") }.first { !nameTaken(it) }
 }
 
 /** Like [uniqueTarget] but claims the name atomically, so two writers never share one file. */

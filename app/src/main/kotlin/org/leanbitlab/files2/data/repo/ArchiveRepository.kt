@@ -45,6 +45,11 @@ class ArchiveRepository(
                 } else {
                     Result.success(ArchiveWireParser.parseListResult(payload, payload.size))
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("LF_ARCHIVE", "saf list failed", e)
+                Result.failure(archiveError(Errors.ERR_IO, "Archive listing failed"))
             } finally {
                 stagingDir.deleteRecursively()
             }
@@ -69,7 +74,7 @@ class ArchiveRepository(
                 val (status, bytes) = fileBridge.archiveExtract(archivePath.encodeToByteArray(), destDirPath.encodeToByteArray(), onProgress, pwBytes)
                 // Only a folder made for this run is removed, and only once native has stopped.
                 if (status == Errors.ERR_CANCELLED && created) TrashFileOps.deleteTree(destDir)
-                return if (status == Errors.OK) Result.success(bytes) else Result.failure(archiveError(status, "Extraction failed"))
+                return if (status == Errors.OK) Result.success(bytes) else Result.failure(extractError(status, destDir))
             }
             val stagingDir = createStagingDir()
             return try {
@@ -80,7 +85,7 @@ class ArchiveRepository(
                 } else archivePath
                 val effectiveDestPath = if (destIsSaf) File(stagingDir, "out").apply { mkdirs() }.absolutePath else destDirPath
                 val (status, bytes) = fileBridge.archiveExtract(effectiveArchivePath.encodeToByteArray(), effectiveDestPath.encodeToByteArray(), onProgress, pwBytes)
-                if (status != Errors.OK) return Result.failure(archiveError(status, "Extraction failed"))
+                if (status != Errors.OK) return Result.failure(extractError(status, File(effectiveDestPath)))
                 if (destIsSaf) copyStagedOutToSaf(File(effectiveDestPath), destDirPath)
                 Result.success(bytes)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -173,6 +178,12 @@ class ArchiveRepository(
                     previewDir.deleteRecursively()
                     Result.failure(archiveError(status, "Entry preview failed"))
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("LF_ARCHIVE", "saf entry preview failed", e)
+                previewDir.deleteRecursively()
+                Result.failure(archiveError(Errors.ERR_IO, "Entry preview failed"))
             } finally {
                 stagingDir.deleteRecursively()
             }
@@ -187,6 +198,12 @@ class ArchiveRepository(
 
     private fun isSafPath(path: String): Boolean =
         path.startsWith("saf:") || path.startsWith("content://")
+
+    /** A folder that cannot be written also gives ERR_ACCES, which the dialogs read as "password needed". */
+    private fun extractError(status: Int, dest: File): Throwable {
+        val writable = generateSequence(dest) { it.parentFile }.firstOrNull { it.exists() }?.canWrite() == true
+        return archiveError(if (status == Errors.ERR_ACCES && !writable) Errors.ERR_IO else status, "Extraction failed")
+    }
 
     private fun createStagingDir(): File {
         val root = File(context.cacheDir, "archives")
@@ -216,7 +233,9 @@ class ArchiveRepository(
 
         if (size > 0 && available < 2 * size) return null
 
-        val destFile = File(stagingDir, "input_" + System.currentTimeMillis() + "_" + name.takeLast(120))
+        // A folder per file keeps the real name, which is what a new archive stores. 255 bytes is the longest file name.
+        val safeName = if (name.toByteArray().size > 255) name.takeLast(60) else name
+        val destFile = File(File(stagingDir, UUID.randomUUID().toString()).apply { mkdirs() }, safeName)
         val input = resolver.openInputStream(uri) ?: return null
         input.use { inStream ->
             FileOutputStream(destFile).use { outStream ->
