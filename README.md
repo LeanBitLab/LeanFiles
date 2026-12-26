@@ -44,7 +44,7 @@
 <table border="0">
   <tr>
     <td align="center"><a href="https://github.com/LeanBitLab/LeanFiles/releases/latest"><img alt="Get it on GitHub" src="docs2/images/get-it-on-github.png" height="70"></a></td>
-    <td align="center"><a href="https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/LeanBitLab/LeanFiles"><img alt="Get it on Obtainium" src="docs2/images/get-it-on-obtainium.png" height="48"></a></td>
+    <td align="center"><a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/LeanBitLab/LeanFiles"><img alt="Get it on Obtainium" src="docs2/images/get-it-on-obtainium.png" height="48"></a></td>
   </tr>
 </table>
 
