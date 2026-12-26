@@ -90,6 +90,20 @@ class TabsController(
 
     fun popHistory(tabIndex: Int): String? = tabHistory[tabIndex]?.removeLastOrNull()
 
+    fun pushPaneHistory(previousPath: String) = pushHistory(PANE_HISTORY, previousPath)
+
+    /** Focus moved to the other pane: its history becomes the active tab's, and the other way round. */
+    fun swapPaneHistory() {
+        val active = _activeTabIndex.value
+        val pane = tabHistory.remove(PANE_HISTORY)
+        setHistory(PANE_HISTORY, tabHistory[active])
+        setHistory(active, pane)
+    }
+
+    private fun setHistory(key: Int, stack: ArrayDeque<String>?) {
+        if (stack == null) tabHistory.remove(key) else tabHistory[key] = stack
+    }
+
     fun hasHistory(tabIndex: Int): Boolean = tabHistory[tabIndex]?.isNotEmpty() == true
 
     fun isChildTab(tabIndex: Int): Boolean {
@@ -177,6 +191,8 @@ class TabsController(
         return null
     }
 
+    fun activePath(): String = _tabs.value[_activeTabIndex.value].path
+
     fun updateCurrentTabPath(path: String) = updateTabPath(_activeTabIndex.value, path)
 
     private fun updateTabPath(index: Int, path: String) {
@@ -204,6 +220,7 @@ class TabsController(
         val idx = _tabs.value.indices.lastOrNull { it != _activeTabIndex.value && _tabs.value[it].path != activePath }
             ?: createNewTab(if (activePath == "home:") storageRoot else "home:", activate = false).tabIndex
         secondPaneTab = idx
+        setHistory(PANE_HISTORY, tabHistory[idx]?.let { ArrayDeque(it) })
         return _tabs.value[idx].path
     }
 
@@ -211,8 +228,14 @@ class TabsController(
     fun releaseSecondPane(path: String) {
         val idx = secondPaneTab
         secondPaneTab = -1
-        if (idx in _tabs.value.indices && idx != _activeTabIndex.value) updateTabPath(idx, path)
-        else openTab(path, activate = false)
+        val history = tabHistory.remove(PANE_HISTORY)
+        val count = _tabs.value.size
+        if (idx in _tabs.value.indices && idx != _activeTabIndex.value) {
+            updateTabPath(idx, path)
+            setHistory(idx, history)
+        } else if (openTab(path, activate = false).tabIndex == count) {
+            setHistory(count, history)
+        }
     }
 
     private fun computeDisplayName(path: String): String {
@@ -238,6 +261,9 @@ class TabsController(
 
     companion object {
         private const val MAX_TAB_LABEL_CHARS = 12
+
+        /** Key of the second pane's history in [tabHistory]; below every tab index, so closing tabs leaves it alone. */
+        private const val PANE_HISTORY = -1
 
         /** Truncates long archive/file tab labels while preserving extension (e.g. abcd...zip). */
         fun formatTabDisplayName(name: String, maxChars: Int = MAX_TAB_LABEL_CHARS): String {
