@@ -2,6 +2,7 @@ package org.leanbitlab.files2.ui
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -10,16 +11,18 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.leanbitlab.files2.data.db.LeanDatabaseHelper
+import org.leanbitlab.files2.data.model.TabItem
 import org.leanbitlab.files2.data.repo.HomeCategory
 import org.leanbitlab.files2.data.repo.HomeCategorySummary
 import org.leanbitlab.files2.data.repo.HomeOverview
 import org.leanbitlab.files2.data.repo.HomeRepository
+import org.leanbitlab.files2.data.repo.MetadataRepository
 import org.leanbitlab.files2.test.FakeBridgeClient
 import org.leanbitlab.files2.ui.state.DirScreenModel
 import org.leanbitlab.files2.ui.state.SortSpec
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -77,5 +80,54 @@ class DirScreenStartupTest {
         assertEquals(small.absolutePath, model.homeRepository.resolvePath(snap.id(1)))
         model.close()
         tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun savedTabKeepsItsFolderWhenThereIsNoHomeTab() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val root = java.nio.file.Files.createTempDirectory("restored_tab").toFile()
+        val saved = File(root, "saved").apply { mkdirs() }.absolutePath
+        LeanDatabaseHelper(ctx, "restored_tab.db").use { db ->
+            val repo = MetadataRepository(db)
+            repo.saveTab(TabItem(tabIndex = 0, path = saved, displayName = "saved"))
+            // The app folder differs from the storage root, as on a phone.
+            val model = DirScreenModel(FakeBridgeClient(), File(root, "app").apply { mkdirs() }, root, repo)
+            model.refreshAccessAndLoad(hasAllFiles = true)
+            assertEquals(saved, model.state.value.currentPathDisplay)
+            assertEquals(saved, repo.getTabs().single().path)
+            // A folder that really failed to load still falls back to the root.
+            model.setTestState(model.state.value.copy(snapshot = null, isLoading = false))
+            model.refreshAccessAndLoad(hasAllFiles = true)
+            assertEquals(root.absolutePath, model.state.value.currentPathDisplay)
+            model.close()
+        }
+        root.deleteRecursively()
+    }
+
+    @Test
+    fun recentDateOrderDoesNotCarryIntoOtherFolders() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        ctx.getSharedPreferences("lf_ui", Context.MODE_PRIVATE).edit().clear().commit()
+        val root = java.nio.file.Files.createTempDirectory("sort_default").toFile()
+        val (a, b, c) = listOf("a", "b", "c").map { File(root, it).apply { mkdirs() }.absolutePath }
+        fun DirScreenModel.order() = state.value.sortField to state.value.sortDesc
+        val model = DirScreenModel(FakeBridgeClient(), root, root, context = ctx)
+        model.navigateToPath("home:cat/RECENT")
+        assertEquals(SortSpec.FIELD_MTIME to true, model.order())
+        model.navigateToPath(a)
+        assertEquals(SortSpec.FIELD_NAME to false, model.order())
+        model.setSort(SortSpec.FIELD_SIZE, desc = true)
+        model.navigateToPath("home:cat/RECENT")
+        model.setSort(SortSpec.FIELD_EXT, desc = false)
+        model.navigateToPath(b)
+        assertEquals(SortSpec.FIELD_SIZE to true, model.order())
+        model.close()
+
+        val restarted = DirScreenModel(FakeBridgeClient(), root, root, context = ctx)
+        restarted.navigateToPath(c)
+        assertEquals(SortSpec.FIELD_SIZE to true, restarted.order())
+        restarted.close()
+        ctx.getSharedPreferences("lf_ui", Context.MODE_PRIVATE).edit().clear().commit()
+        root.deleteRecursively()
     }
 }

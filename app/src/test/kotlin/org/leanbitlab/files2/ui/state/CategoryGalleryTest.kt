@@ -3,6 +3,8 @@ package org.leanbitlab.files2.ui.state
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -13,8 +15,6 @@ import org.leanbitlab.files2.test.FakeBridgeClient
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import java.io.File
-import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -79,6 +79,33 @@ class CategoryGalleryTest {
                 model.close()
             }
         } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun imageMissingFromTheCategoryListOpensItselfNotTheFirstImage() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("category_missing").toFile()
+        val model = DirScreenModel(FakeBridgeClient(), root, root, context = ApplicationProvider.getApplicationContext<Context>())
+        try {
+            File(root, "DCIM").apply { mkdirs() }.let { File(it, "alpha.jpg").writeBytes(byteArrayOf(1)) }
+            model.navigateToPath("home:cat/IMAGES")
+            repeat(40) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                if (model.state.value.snapshot == null) delay(25)
+            }
+            assertEquals(1, model.state.value.snapshot?.count)
+            // Both arrive after the list was made; the second has no image extension.
+            val late = File(root, "late").apply { mkdirs() }
+            val newer = File(late, "newer.jpg").apply { writeBytes(byteArrayOf(2)) }
+            val plain = File(late, "plain").apply { writeBytes(byteArrayOf(3)) }
+            val viewer = model.imageViewerController ?: error("viewer missing")
+            for (file in listOf(newer, plain)) {
+                model.dialogCoordinator.showImageViewerDialog(file.absolutePath)
+                assertEquals(file.absolutePath, viewer.state.value.currentItem?.path)
+            }
+        } finally {
+            model.close()
             root.deleteRecursively()
         }
     }

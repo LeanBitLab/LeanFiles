@@ -167,7 +167,7 @@ private fun PassivePane(model: DirScreenModel, pane: PaneState, dragState: DualP
     val rowMode = model.state.collectAsState().value.viewMode.let { if (it == ViewMode.GRID) ViewMode.LIST else it }
 
     // Navigating in the second pane also moves focus to it, so Back, tabs and the toolbar act on what you just opened.
-    fun focusAfter(action: () -> Unit) { action(); model.focusOtherPane() }
+    fun focusAfter(action: () -> Unit) = model.focusOtherPane(action)
 
     Column(Modifier.fillMaxSize().background(colors.bg)) {
         PaneHeader(

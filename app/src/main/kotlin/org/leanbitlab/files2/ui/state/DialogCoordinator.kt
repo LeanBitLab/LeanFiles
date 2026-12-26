@@ -61,10 +61,8 @@ class DialogCoordinator(
     }
 
     fun showVideoViewerDialog(path: String, displayName: String? = null) {
-        val fallbackName = displayName?.ifBlank { null } ?: File(path).name
-        val collected = collectSiblingMedia(path, displayName, VideoFormats::isVideoFilename, filterSnapRows = true)
+        val playlist = collectSiblingMedia(path, displayName?.ifBlank { null }, VideoFormats::isVideoFilename, filterSnapRows = true)
             .map { VideoPlaylistItem(it.path, it.name) }
-        val playlist = if (collected.any { it.path == path }) collected else listOf(VideoPlaylistItem(path, fallbackName))
         videoPlayerController?.open(path, displayName, playlist)
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.VideoViewer(path))
     }
@@ -147,19 +145,19 @@ class DialogCoordinator(
         stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.ImageViewer(path))
     }
 
+    /** The media to page through from [path]. Always holds [path] itself, or the viewer would show another file. */
     private fun collectSiblingMedia(
         path: String,
         displayName: String?,
         acceptName: (String) -> Boolean,
         filterSnapRows: Boolean,
     ): List<ImageFileItem> {
-        val isContent = path.startsWith("content://")
         val state = stateFlow.value
         val cur = state.currentPathDisplay
         val isSaf = cur.startsWith("saf:")
         val snap = state.snapshot
-        val parentDir = if (isContent) null else File(path).parentFile
-        val single = listOf(ImageFileItem(1L, displayName ?: path.substringAfterLast('/'), path, false))
+        val parentDir = if (path.startsWith("content://")) null else File(path).parentFile
+        val single = listOf(ImageFileItem(1L, displayName ?: path.substringAfterLast('/'), path, path.startsWith("saf:")))
         fun mapSnap(resolve: (Long, String) -> Pair<String, Boolean>?): List<ImageFileItem> {
             val s = snap ?: return emptyList()
             return (0 until s.count).mapNotNull { row ->
@@ -169,9 +167,9 @@ class DialogCoordinator(
                 ImageFileItem(s.id(row), name, fullPath, rowSaf)
             }
         }
-        return when {
-            isContent -> single
-            state.isHomeCategory && snap != null -> mapSnap { id, _ -> resolveVirtualPath(id)?.to(false) }.ifEmpty { single }
+        val category = if (state.isHomeCategory) mapSnap { id, _ -> resolveVirtualPath(id)?.to(false) } else emptyList()
+        val siblings = when {
+            category.any { it.path == path } -> category
             snap != null && !isSaf && parentDir != null && parentDir.absolutePath == File(cur).absolutePath ->
                 mapSnap { _, name -> (if (cur == "/") "/$name" else "$cur/$name") to false }
             parentDir != null && parentDir.exists() && parentDir.isDirectory ->
@@ -185,6 +183,7 @@ class DialogCoordinator(
             }
             else -> single
         }
+        return if (siblings.any { it.path == path }) siblings else single
     }
 
     fun showTextViewerDialog(path: String, displayName: String? = null) {
