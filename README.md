@@ -44,7 +44,7 @@
 <table border="0">
   <tr>
     <td align="center"><a href="https://github.com/LeanBitLab/LeanFiles/releases/latest"><img alt="Get it on GitHub" src="docs2/images/get-it-on-github.png" height="70"></a></td>
-    <td align="center"><a href="https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/LeanBitLab/LeanFiles"><img alt="Get it on Obtainium" src="docs2/images/get-it-on-obtainium.png" height="48"></a></td>
+    <td align="center"><a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/LeanBitLab/LeanFiles"><img alt="Get it on Obtainium" src="docs2/images/get-it-on-obtainium.png" height="48"></a></td>
   </tr>
 </table>
 
@@ -88,6 +88,7 @@ zig build -Doptimize=ReleaseFast   # native core, three ABIs (run before the rel
 
 | App | What it is |
 | :--- | :--- |
+| [L2TvLauncher](https://github.com/LeanBitLab/L2TvLauncher) | Ultra-lightweight Android TV launcher, fully in Kotlin |
 | [LeanType](https://github.com/LeanBitLab/LeanType) | Private, smart and customizable keyboard with AI, voice and offline options |
 | [LtvLauncher](https://github.com/leanbitlab-org/LtvLauncher) | Fast, private and ad-free launcher for Android TV |
 | [Lwidget](https://github.com/LeanBitLab/Lwidget) | Material You information widget with no internet permission |
