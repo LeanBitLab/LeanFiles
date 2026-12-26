@@ -64,7 +64,7 @@ fun DirectoryListing(
     val onClick: (Int, DecodedRow) -> Unit = { row, item -> openRow(model, state, context, row, item) }
     val onLongClick: (DecodedRow) -> Unit = { item -> model.toggleSelect(item.id) }
     val dragState = LocalDualPaneDrag.current
-    val activeDragState = if (!state.isVirtual) dragState else null
+    val activeDragState = if (!state.isVirtual && !state.rowsStale) dragState else null
     val curBytes = remember(state.currentPathDisplay) { state.currentPathDisplay.encodeToByteArray() }
 
     val gridMin = if (LocalConfiguration.current.screenWidthDp >= 840) 116.dp else 96.dp
@@ -139,6 +139,7 @@ private fun kindOf(snap: DirSnapshot, row: Int): Int = if ((snap.entryFlags(row)
 
 private fun openRow(model: DirScreenModel, state: DirUiState, context: Context, row: Int, item: DecodedRow) {
     when {
+        state.rowsStale -> Unit
         state.selectedIds.isNotEmpty() -> model.toggleSelect(item.id)
         item.isDir -> model.openDirectory(row)
         state.isArchive -> model.openArchiveEntry(item.name) { tempFile ->

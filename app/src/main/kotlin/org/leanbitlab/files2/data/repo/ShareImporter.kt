@@ -41,7 +41,10 @@ class ShareImporter(private val resolver: ContentResolver, private val ownPackag
 
     /** Writes shared plain text to a new `shared-<timestamp>.txt` in [dir]. */
     suspend fun importText(text: String, dir: File): Boolean = withContext(Dispatchers.IO) {
-        runCatching { createUniqueFile(dir, "shared-${System.currentTimeMillis()}.txt").writeText(text) }
+        runCatching {
+            val target = createUniqueFile(dir, "shared-${System.currentTimeMillis()}.txt")
+            runCatching { target.writeText(text) }.onFailure { target.delete() }.getOrThrow()
+        }
             .onFailure { e -> Log.w(TAG, "share text failed: ${dir.path}", e) }
             .isSuccess
     }

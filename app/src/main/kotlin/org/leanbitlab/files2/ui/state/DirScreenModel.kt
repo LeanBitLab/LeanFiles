@@ -43,7 +43,7 @@ class DirScreenModel(
     val dirPrefsStore get() = sortFilterController.dirPrefsStore
 
     val tabsController = TabsController(metaRepo, "home:")
-    val trashController = TrashController(bridge, metaRepo, scope).also { it.knownTrashDirs = TrashFolders.known(appFilesDir, externalRootDir); it.volumeTrashDirs = lazy { TrashFolders.volumeDirs(context) } }
+    val trashController = TrashController(bridge, metaRepo, scope).also { it.knownTrashDirs = TrashFolders.known(appFilesDir, externalRootDir); it.volumeTrashDirs = { TrashFolders.volumeDirs(context) } }
     val transferController = metaRepo?.let { TransferController(bridge, it.transfers, scope) }
     val transferProgress: StateFlow<ActiveTransferProgress> = transferController?.progress ?: MutableStateFlow(ActiveTransferProgress())
     val transferConflictPrompt: StateFlow<ConflictPrompt?> = transferController?.conflictPrompt ?: MutableStateFlow(null)
@@ -85,7 +85,7 @@ class DirScreenModel(
         val savedDirs = uiPrefs?.getBoolean(KEY_DIRS_FIRST, _state.value.dirsFirst) ?: _state.value.dirsFirst
         val savedSort = uiPrefs?.getInt(KEY_SORT_FIELD, _state.value.sortField) ?: _state.value.sortField
         _state.value = _state.value.copy(viewMode = savedView, showHidden = savedHidden, dirsFirst = savedDirs, sortField = savedSort)
-        transferController?.onQueueCompleted = { scope.launch { reloadAfterMutation() } }
+        transferController?.onQueueCompleted = { scope.launch { reloadAfterMutation(keepSelection = true) } }
     }
 
     fun cycleViewMode() = setViewMode(ViewMode.entries[(_state.value.viewMode.ordinal + 1) % ViewMode.entries.size])
@@ -127,7 +127,7 @@ class DirScreenModel(
     }
 
     fun openDirectory(row: Int) {
-        val snap = _state.value.snapshot ?: return
+        val snap = _state.value.snapshot?.takeIf { !_state.value.rowsStale } ?: return
         if ((snap.entryFlags(row) and EntryFlag.IS_DIR) == 0) return
         loadPath(childPathBytes(snap.rawNameBytes(row)))
     }
@@ -149,11 +149,18 @@ class DirScreenModel(
     }
 
     /** A category lists cached scan results, which a change makes stale. */
-    fun reloadAfterMutation() { if (_state.value.isHomeCategory) homeRepository.invalidateCache(); reload() }
+    fun reloadAfterMutation(keepSelection: Boolean = false) { if (_state.value.isHomeCategory) homeRepository.invalidateCache(); reload(keepSelection) }
 
-    fun reload() {
+    fun reload(keepSelection: Boolean = false) {
         if (!_state.value.isHomeCategory) homeRepository.invalidateCache()
-        loadPath(currentPathBytes)
+        val s = _state.value
+        val load = { loadPath(currentPathBytes, keepSelection = keepSelection) }
+        if (s.isSearchActive && s.searchQuery.isNotBlank()) {
+            if (!keepSelection) clearSelection()
+            searchController.updateSearchQuery(currentPathBytes, s.searchQuery, onFailed = load)
+        } else {
+            load()
+        }
         dualPane.reload()
     }
 
@@ -178,13 +185,14 @@ class DirScreenModel(
     fun setSort(field: Int, desc: Boolean) { sortFilterController.setSort(field, desc); uiPrefs?.edit()?.putInt(KEY_SORT_FIELD, field)?.apply() }
     fun clearThumbnailCache() { org.leanbitlab.files2.data.repo.ThumbnailCache.clear(); showTransientNotice("Thumbnail cache cleared") }
 
-    private fun loadPath(pathBytes: ByteArray, recordHistory: Boolean = true) {
+    private fun loadPath(pathBytes: ByteArray, recordHistory: Boolean = true, keepSelection: Boolean = false) {
         val prevDisplay = _state.value.currentPathDisplay
         val display = pathBytes.decodeToString()
         if (recordHistory && prevDisplay.isNotEmpty() && prevDisplay != display) {
             tabsController.pushHistory(tabsController.activeTabIndex.value, prevDisplay)
         }
         currentPathBytes = pathBytes
+        if (prevDisplay != display) searchController.endSearch()
         val crumbs = PathCrumbBuilder.buildCrumbs(pathBytes, rootPathBytes)
         tabsController.updateCurrentTabPath(display)
 
@@ -210,11 +218,12 @@ class DirScreenModel(
                 val updated = homeRootDirs()
                 if (updated.map { it.absolutePath } != initialRoots.map { it.absolutePath }) homeRepository.refresh(updated, scope, force = true)
             }
-            _state.value = _state.value.copy(currentPathDisplay = display, breadcrumbs = crumbs, selectedIds = emptySet(), snapshot = null, storageMode = mode, isLoading = false, errorCode = null, errorMessage = null)
+            _state.value = _state.value.copy(currentPathDisplay = display, breadcrumbs = crumbs, selectedIds = emptySet(), snapshot = null, rowsStale = false, storageMode = mode, isLoading = false, errorCode = null, errorMessage = null)
             return
         }
         _state.value = _state.value.copy(
-            currentPathDisplay = display, breadcrumbs = crumbs, selectedIds = emptySet(),
+            currentPathDisplay = display, breadcrumbs = crumbs, selectedIds = if (keepSelection) _state.value.selectedIds else emptySet(),
+            rowsStale = _state.value.snapshot != null && (_state.value.rowsStale || prevDisplay != display),
             storageMode = mode, isLoading = true, sortField = sortField, sortDesc = sortDesc,
             showHidden = showHidden, dirsFirst = dirsFirst, errorCode = null, errorMessage = null,
         )
@@ -236,9 +245,9 @@ class DirScreenModel(
             if (gen != loadGen || !currentPathBytes.contentEquals(pathBytes)) return@launch
             if (status == Errors.OK && snap != null) {
                 rowCache.evictAll()
-                _state.value = _state.value.copy(snapshot = snap, isLoading = false, errorCode = null, errorMessage = null)
+                _state.value = _state.value.withListing(snap)
             } else {
-                _state.value = _state.value.copy(snapshot = null, isLoading = false, errorCode = status, errorMessage = errStr)
+                _state.value = _state.value.copy(snapshot = null, rowsStale = false, selectedIds = emptySet(), isLoading = false, errorCode = status, errorMessage = errStr)
             }
         }
     }
@@ -252,13 +261,16 @@ class DirScreenModel(
         scope.launch(Dispatchers.IO) { navigationController.detectVolumes(); homeRepository.refresh(homeRootDirs(), scope, force = force) }
     }
 
-    fun toggleSelect(id: Long) { val cur = _state.value.selectedIds; _state.value = _state.value.copy(selectedIds = if (cur.contains(id)) cur - id else cur + id) }
-    fun selectAll() { val s = _state.value.snapshot ?: return; _state.value = _state.value.copy(selectedIds = (0 until s.count).map { s.id(it) }.toSet()) }
+    fun toggleSelect(id: Long) { if (_state.value.rowsStale) return; val cur = _state.value.selectedIds; _state.value = _state.value.copy(selectedIds = if (cur.contains(id)) cur - id else cur + id) }
+    fun selectAll() { if (_state.value.rowsStale) return; val s = _state.value.snapshot ?: return; _state.value = _state.value.copy(selectedIds = (0 until s.count).map { s.id(it) }.toSet()) }
     fun clearSelection() { _state.value = _state.value.copy(selectedIds = emptySet()) }
     fun copySelected() = clipboardController.copySelected()
     fun cutSelected() = clipboardController.cutSelected()
     fun cancelClipboard() = clipboardController.cancelClipboard()
     fun pasteClipboard() = clipboardController.pasteClipboard(currentPathBytes, ::childPathBytes)
+    /** True when unsaved text is on screen: the viewer asks first and [open] runs only if the text is discarded. */
+    fun holdForUnsavedText(open: () -> Unit): Boolean = _state.value.activeDialog is ActiveDialog.TextViewer &&
+        textViewerController.holdIfUnsaved { dialogCoordinator.dismissDialog(); open() }
     fun openSearch() = searchController.openSearch(); fun closeSearch() = searchController.closeSearch()
     fun updateSearchQuery(q: String) = searchController.updateSearchQuery(currentPathBytes, q)
     fun openDrawer() = navigationController.openDrawer(); fun closeDrawer() = navigationController.closeDrawer()

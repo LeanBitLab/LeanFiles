@@ -21,6 +21,7 @@ import org.leanbitlab.files2.vfs.VirtualEntry
 import org.leanbitlab.files2.vfs.VirtualSnapshotBuilder
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 enum class HomeCategory(val routeKey: String, val label: String) {
     IMAGES("IMAGES", "Images"),
@@ -61,6 +62,9 @@ class HomeRepository(
 
     private val cachedFiles = ConcurrentHashMap<HomeCategory, List<File>>()
     private val idToPath = ConcurrentHashMap<Long, String>()
+    /** One id per path for good: a selection made before a rescan must not point at another file after it. */
+    private val pathToId = ConcurrentHashMap<String, Long>()
+    private val nextId = AtomicLong(900_000_000L)
     @Volatile
     private var lastScanAtMs: Long = 0L
     private var refreshJob: Job? = null
@@ -98,8 +102,8 @@ class HomeRepository(
             _overview.value = result
         }
         val files = cachedFiles[cat].orEmpty()
-        return files.mapIndexed { idx, f ->
-            val id = 900_000_000L + cat.ordinal * 1_000_000L + idx
+        return files.map { f ->
+            val id = pathToId.getOrPut(f.absolutePath) { nextId.getAndIncrement() }
             idToPath[id] = f.absolutePath
             VirtualEntry(
                 id = id,

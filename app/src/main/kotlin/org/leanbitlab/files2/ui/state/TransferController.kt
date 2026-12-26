@@ -54,14 +54,13 @@ class TransferController(
     private var callStopped = false
     @Volatile private var activeTransfer: Pair<Long, Job>? = null
 
-    init {
-        startDispatcher()
-    }
+    init { startDispatcher() }
 
     private fun startDispatcher() {
+        val startedAt = System.currentTimeMillis()
         dispatcherJob = scope.launch(dispatcher) {
             delay(500)
-            store.recoverInterruptedJobs()
+            store.recoverInterruptedJobs(startedAt)
             store.pausedProgress()?.let { _progress.value = it }
             preparer.discardCancelledJobs()
             for (trigger in triggerChannel) {
@@ -266,6 +265,8 @@ class TransferController(
         store.setJobStatus(jobId, JobStatus.CANCELLED)
         activeTransfer?.takeIf { it.first == jobId }?.second?.cancel()
         if (_progress.value.jobId == jobId) {
+            // The pause ends with the shown job. The others wait as paused, so Resume is offered for them.
+            if (isQueuePaused) { store.pauseUnfinished(); isQueuePaused = false }
             _progress.value = ActiveTransferProgress()
         }
         triggerChannel.trySend(Unit)
@@ -296,5 +297,4 @@ class TransferController(
         triggerChannel.close()
         dispatcherJob?.cancel()
     }
-
 }

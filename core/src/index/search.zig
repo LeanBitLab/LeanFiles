@@ -116,7 +116,8 @@ pub fn searchDir(
                         ent.name
                     else
                         std.fmt.allocPrint(self.alloc, "{s}/{s}", .{ prefix, ent.name }) catch return error.ERR_NOSPC;
-                    try self.crawl(sub_dir, next_prefix, depth + 1);
+                    // A subfolder that fails to list is left out; it must not end the whole search.
+                    self.crawl(sub_dir, next_prefix, depth + 1) catch |e| if (e != error.ERR_IO) return e;
                 }
             }
         }

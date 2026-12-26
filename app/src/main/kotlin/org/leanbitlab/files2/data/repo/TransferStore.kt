@@ -94,15 +94,16 @@ class TransferStore(
             put("updated_at", System.currentTimeMillis())
             if (status != null) put("status", status.code)
         }
-        writableDb.update(LeanDatabaseHelper.TABLE_JOBS, values, "id = ?", arrayOf(jobId.toString()))
+        writableDb.update(LeanDatabaseHelper.TABLE_JOBS, values, "id = ? AND status != ${JobStatus.CANCELLED.code}", arrayOf(jobId.toString()))
     }
 
+    /** A late write from the running queue does not bring a cancelled job back. */
     fun setJobStatus(jobId: Long, status: JobStatus) {
         val values = ContentValues().apply {
             put("status", status.code)
             put("updated_at", System.currentTimeMillis())
         }
-        writableDb.update(LeanDatabaseHelper.TABLE_JOBS, values, "id = ?", arrayOf(jobId.toString()))
+        writableDb.update(LeanDatabaseHelper.TABLE_JOBS, values, "id = ? AND status != ${JobStatus.CANCELLED.code}", arrayOf(jobId.toString()))
     }
 
     fun getJobItems(jobId: Long): List<TransferItem> {
@@ -267,7 +268,8 @@ class TransferStore(
         writableDb.delete(LeanDatabaseHelper.TABLE_JOBS, "id = ?", arrayOf(jobId.toString()))
     }
 
-    fun recoverInterruptedJobs() {
+    /** A job created from [startedAt] on was added after this start, so it is not an interrupted one. */
+    fun recoverInterruptedJobs(startedAt: Long = Long.MAX_VALUE) {
         // Nothing shows finished jobs, so they are only kept until the next start.
         writableDb.delete(LeanDatabaseHelper.TABLE_JOBS, "status = ?", arrayOf(JobStatus.COMPLETED.code.toString()))
         // Pause interrupted jobs so they can be resumed. A job left with only failed items has nothing to
@@ -279,9 +281,9 @@ class TransferStore(
         writableDb.update(
             LeanDatabaseHelper.TABLE_JOBS,
             jobValues,
-            "status = ? AND id IN (SELECT job_id FROM ${LeanDatabaseHelper.TABLE_JOB_ITEMS} " +
+            "(status = ? OR (status = ${JobStatus.QUEUED.code} AND created_at < ?)) AND id IN (SELECT job_id FROM ${LeanDatabaseHelper.TABLE_JOB_ITEMS} " +
                 "WHERE status IN (${ItemStatus.QUEUED.code}, ${ItemStatus.RUNNING.code}))",
-            arrayOf(JobStatus.RUNNING.code.toString()),
+            arrayOf(JobStatus.RUNNING.code.toString(), startedAt.toString()),
         )
         // Reset any running item to queued
         val itemValues = ContentValues().apply {

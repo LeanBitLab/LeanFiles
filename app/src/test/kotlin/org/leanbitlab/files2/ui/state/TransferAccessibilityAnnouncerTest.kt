@@ -78,10 +78,17 @@ class TransferAccessibilityAnnouncerTest {
         val running = ActiveTransferProgress(jobId = 1L, isRunning = true, totalBytes = 100L)
         announcer.evaluateAnnouncement(running)
 
-        val completed = ActiveTransferProgress(jobId = 0L, isRunning = false)
+        val completed = running.copy(isRunning = false)
         assertEquals("Transfer complete", announcer.evaluateAnnouncement(completed))
 
         // Subsequent idle reports return null
         assertNull(announcer.evaluateAnnouncement(completed))
+    }
+
+    @Test
+    fun cancel_isSilentAndAPausedJobIsNotSpokenAsStarted() {
+        announcer.evaluateAnnouncement(ActiveTransferProgress(jobId = 1L, isRunning = true, totalBytes = 100L))
+        assertNull(announcer.evaluateAnnouncement(ActiveTransferProgress()))
+        assertEquals("Transfer paused", announcer.evaluateAnnouncement(ActiveTransferProgress(jobId = 2L, isPaused = true)))
     }
 }

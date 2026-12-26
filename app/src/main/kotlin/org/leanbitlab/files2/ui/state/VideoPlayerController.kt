@@ -87,8 +87,9 @@ class VideoPlayerController(
             isMuted = prevState.isMuted,
         )
 
+        val mp = MediaPlayer()
         try {
-            val mp = MediaPlayer().apply {
+            mp.apply {
                 when {
                     path.startsWith("saf:") -> setDataSource(context, SafHost.documentUri(path))
                     path.startsWith("content://") -> setDataSource(context, Uri.parse(path))
@@ -110,10 +111,10 @@ class VideoPlayerController(
                 }
                 setOnCompletionListener {
                     _state.update { it.copy(isPlaying = false, isCompleted = true, showControls = true) }
-                    stopPositionPolling()
-                    brightnessHelper.setWakeLock(false)
+                    stopPlaybackHelpers()
                 }
                 setOnErrorListener { _, what, extra ->
+                    stopPlaybackHelpers()
                     _state.update { it.copy(isBuffering = false, isPlaying = false, errorMessage = "Unable to play video (code: $what, extra: $extra)") }
                     true
                 }
@@ -121,6 +122,7 @@ class VideoPlayerController(
             }
             player = mp
         } catch (e: Exception) {
+            mp.release()
             _state.update { it.copy(isBuffering = false, errorMessage = e.message ?: "Failed to open video") }
         }
     }
@@ -273,6 +275,12 @@ class VideoPlayerController(
                 delay(250L)
             }
         }
+    }
+
+    private fun stopPlaybackHelpers() {
+        stopPositionPolling()
+        brightnessHelper.setWakeLock(false)
+        audioHelper.abandonAudioFocus()
     }
 
     private fun stopPositionPolling() {

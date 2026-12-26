@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.leanbitlab.files2.data.model.DirectoryStats
 import org.leanbitlab.files2.data.model.ExifSummary
@@ -46,8 +47,10 @@ class PropertiesController(
             result.fold(
                 onSuccess = { props ->
                     val exifSummary = if (props.hasExif) repository.getExif(path) else null
+                    // A cancelled load can still return, and the dialog may show another file by then.
+                    if (!isActive) return@launch
                     _uiState.update {
-                        it.copy(
+                        if (!isActive) it else it.copy(
                             isLoading = false,
                             properties = props,
                             exif = exifSummary,
@@ -62,7 +65,7 @@ class PropertiesController(
                 },
                 onFailure = { err ->
                     _uiState.update {
-                        it.copy(
+                        if (!isActive) it else it.copy(
                             isLoading = false,
                             errorMessage = err.message ?: "Failed to read properties",
                         )
@@ -78,7 +81,7 @@ class PropertiesController(
         hashJob = scope.launch(ioDispatcher) {
             val res = repository.getHash(path, mtimeSec, sizeBytes)
             _uiState.update {
-                it.copy(
+                if (!isActive) it else it.copy(
                     isHashLoading = false,
                     hash = res.getOrNull(),
                 )
@@ -92,7 +95,7 @@ class PropertiesController(
         dirStatsJob = scope.launch(ioDispatcher) {
             val res = repository.getDirStats(path)
             _uiState.update {
-                it.copy(
+                if (!isActive) it else it.copy(
                     isDirStatsLoading = false,
                     dirStats = res.getOrNull(),
                 )

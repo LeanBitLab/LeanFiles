@@ -30,6 +30,7 @@ fun PendingActionBars(model: DirScreenModel, state: DirUiState, visible: Boolean
             ClipboardActionBar(
                 itemCount = it.items.size,
                 isCut = it.isCut,
+                canPaste = !state.isVirtual,
                 onPaste = model::pasteClipboard,
                 onCancel = model::cancelClipboard,
             )

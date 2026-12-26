@@ -55,6 +55,8 @@ class PdfViewerController(
             val result = withContext(Dispatchers.IO) {
                 mutex.withLock {
                     closeLocked()
+                    // Unlocked copies stay behind when the app is killed while one is open.
+                    File(context.cacheDir, "pdf_unlock").deleteRecursively()
                     openAndRenderLocked(path, 0, name, password = null)
                 }
             }

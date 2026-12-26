@@ -197,4 +197,18 @@ class ArchiveRepositoryTest {
         assertEquals("/storage/in.7z", fakeBridge.lastExtractArchive)
         assertEquals("/storage/out_7z", fakeBridge.lastExtractDest)
     }
+
+    @Test
+    fun extractArchive_folderThatCannotBeWritten_isNotReportedAsMissingPassword() = runBlocking<Unit> {
+        val dest = File(context.cacheDir, "extract_dest").apply { mkdirs() }
+        fakeBridge.extractStatus = Errors.ERR_ACCES
+        fun code(r: Result<Long>) = (r.exceptionOrNull() as ArchiveOperationException).code
+        assertEquals(Errors.ERR_ACCES, code(repo.extractArchive("/storage/in.zip", "${dest.path}/new")))
+        assertTrue(dest.setWritable(false))
+        try {
+            assertEquals(Errors.ERR_IO, code(repo.extractArchive("/storage/in.zip", "${dest.path}/other")))
+        } finally {
+            dest.setWritable(true)
+        }
+    }
 }

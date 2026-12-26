@@ -159,6 +159,8 @@ class MainActivity : ComponentActivity() {
             importShared(activeIntent)
             return
         }
+        val opens = activeIntent.data != null || listOf("open_image", "open_text", AppShortcuts.EXTRA_PATH).any(activeIntent::hasExtra)
+        if (opens && screenModel.holdForUnsavedText { handleViewerIntent(activeIntent, fresh = true) }) return
         val explicitImage = activeIntent.getStringExtra("open_image")
         if (explicitImage != null) {
             if (org.leanbitlab.files2.host.ExternalOpener.isAllowedPath(this, explicitImage)) {

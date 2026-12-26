@@ -87,10 +87,20 @@ class HtmlViewerController(
 
     private suspend fun loadViaCore(path: String, isDocx: Boolean): Result<org.leanbitlab.files2.data.model.HtmlDocument> = runCatching {
         val isSaf = path.startsWith("saf:") || path.startsWith("content://")
-        val (status, payload) = if (isSaf) {
+        val (status, payload) = if (isSaf && isDocx) {
+            // A DOCX is a ZIP: cut at the size limit below it could not be read, so it goes through a file.
+            val tmp = File.createTempFile("docx", null)
+            try {
+                val stream = resolver?.openInputStream(SafHost.documentUri(path)) ?: error("Unable to open document stream")
+                stream.use { src -> tmp.outputStream().use { src.copyTo(it) } }
+                bridge.parseHtml(tmp.path.encodeToByteArray(), isRawBytes = false, isDocx = true)
+            } finally {
+                tmp.delete()
+            }
+        } else if (isSaf) {
             val uri = SafHost.documentUri(path)
             val raw = readSafBounded(uri) ?: error("Unable to open document stream")
-            bridge.parseHtml(raw, isRawBytes = true, isDocx = isDocx)
+            bridge.parseHtml(raw, isRawBytes = true, isDocx = false)
         } else {
             bridge.parseHtml(path.encodeToByteArray(), isRawBytes = false, isDocx = isDocx)
         }

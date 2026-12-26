@@ -193,15 +193,15 @@ class BridgeClient(
         submit(OpCode.STAT, 0) { it.put(pathBytes) }.let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
 
     override suspend fun hash(pathBytes: ByteArray): Pair<Int, ByteArray?> =
-        submit(OpCode.HASH, 0) { it.put(pathBytes) }.let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
+        cancels.run { t -> submit(OpCode.HASH, 0, t) { it.put(pathBytes) } }.let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
 
     override suspend fun dirSize(pathBytes: ByteArray): Pair<Int, ByteArray?> =
-        submit(OpCode.DIR_SIZE, 0) { it.put(pathBytes) }.let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
+        cancels.run { t -> submit(OpCode.DIR_SIZE, 0, t) { it.put(pathBytes) } }.let { if (it.status == Errors.OK) it.status to it.payload else it.status to null }
 
     override suspend fun decryptPdf(srcPathBytes: ByteArray, dstPathBytes: ByteArray, passwordBytes: ByteArray): Pair<Int, Long> =
-        submit(OpCode.DECRYPT_PDF, 0) { b ->
+        cancels.run { t -> submit(OpCode.DECRYPT_PDF, 0, t) { b ->
             b.putLenBytes(srcPathBytes); b.putLenBytes(dstPathBytes); b.putLenBytes(passwordBytes)
-        }.let { it.status to it.firstLong() }
+        } }.let { it.status to it.firstLong() }
 
     suspend fun submit(opCode: Int, flags: Int, ticket: NativeCancel.Ticket? = null, writePayload: (ByteBuffer) -> Unit): BridgeReply =
         suspendCoroutine { cont ->

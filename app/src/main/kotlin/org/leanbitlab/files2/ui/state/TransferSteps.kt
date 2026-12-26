@@ -158,3 +158,6 @@ internal fun TransferStore.pausedProgress(): ActiveTransferProgress? =
 
 internal fun TransferStore.requeuePaused() =
     getActiveJobs().filter { it.status == JobStatus.PAUSED }.forEach { setJobStatus(it.id, JobStatus.QUEUED) }
+
+internal fun TransferStore.pauseUnfinished() =
+    getActiveJobs().filter { it.status != JobStatus.PAUSED && hasUnfinished(it.id) }.forEach { setJobStatus(it.id, JobStatus.PAUSED) }

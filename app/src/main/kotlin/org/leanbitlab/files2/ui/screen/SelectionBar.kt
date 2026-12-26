@@ -127,6 +127,7 @@ internal val ClipboardStripShape = PaperInkShapes.button
 fun ClipboardActionBar(
     itemCount: Int,
     isCut: Boolean,
+    canPaste: Boolean,
     onPaste: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -152,7 +153,7 @@ fun ClipboardActionBar(
             style = PaperInkType.label.copy(color = colors.ink),
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
-        IconAction(label = "PASTE HERE", filled = true, onClick = onPaste) { DownIcon(tint = it) }
+        if (canPaste) IconAction(label = "PASTE HERE", filled = true, onClick = onPaste) { DownIcon(tint = it) }
     }
 }
 

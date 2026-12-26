@@ -56,7 +56,7 @@ class TrashController(
     fun attachPrefs(p: SharedPreferences) {
         prefs = p
         retention.value = TrashRetention.read(p)
-        scope.launch { delay(PURGE_DELAY_MS); allTrashDirs.forEach { reconcile(it) }; purgeExpired() }
+        scope.launch { delay(PURGE_DELAY_MS); withContext(ioDispatcher) { allTrashDirs }.forEach { reconcile(it) }; purgeExpired() }
     }
 
     fun setRetention(choice: TrashRetention) {
@@ -71,8 +71,9 @@ class TrashController(
         val cutoff = now - retention.value.millis
         withContext(ioDispatcher) {
             // deletedAt 0 means unknown, not "deleted in 1970".
+            val dirs = allTrashDirs
             store.getTrashEntries().filter { it.deletedAt in 1 until cutoff }.forEach {
-                if (TrashFolders.purge(allTrashDirs, it.id)) store.deleteTrashEntry(it.id)
+                if (TrashFolders.purge(dirs, it.id)) store.deleteTrashEntry(it.id)
             }
         }
         loadTrashProjection()
@@ -81,8 +82,9 @@ class TrashController(
     /** Every trash folder the app writes to. Empty means only the folder passed to each call is known. */
     var knownTrashDirs: List<File> = emptyList()
 
-    var volumeTrashDirs: Lazy<List<File>> = lazyOf(emptyList())
-    val allTrashDirs: List<File> get() = (knownTrashDirs + volumeTrashDirs.value).distinct()
+    /** Looked up on each use: an SD card can come and go while the app runs. */
+    var volumeTrashDirs: () -> List<File> = { emptyList() }
+    val allTrashDirs: List<File> get() = (knownTrashDirs + volumeTrashDirs()).distinct()
     private fun foldersFor(trashDir: File): List<File> = (allTrashDirs + trashDir).distinct()
 
     /** A property, not a parameter: the R8 keep rule pins the restoreItem signature. */

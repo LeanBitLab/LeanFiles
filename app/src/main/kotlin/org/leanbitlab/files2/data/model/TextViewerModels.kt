@@ -23,6 +23,8 @@ data class TextViewerState(
     val isEditing: Boolean = false,
     val editorText: String = "",
     val isModified: Boolean = false,
+    /** Another file waits to open: ask about the unsaved text first. */
+    val discardAsked: Boolean = false,
     val lines: List<TextLine> = emptyList(),
     val hexBytes: TextPageBytes? = null,
     val anchorEnd: Boolean = false,
