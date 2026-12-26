@@ -17,7 +17,7 @@ const MAX_BLOCK_SPANS = 256;
 const MAX_HREF_POOL = 4096;
 
 const Span = struct { start: u32, end: u32, style: u8, href_off: u16, href_len: u16 };
-const IgnoreTag = enum { none, head, script, style, noscript, svg, template };
+const IgnoreTag = enum { none, noscript, svg, template };
 
 const Parser = struct {
     out: []u8,
@@ -27,6 +27,9 @@ const Parser = struct {
     kind: BlockKind = .p,
     pre: bool = false,
     ignore: IgnoreTag = .none,
+    in_head: bool = false,
+    cut: bool, // the input stops before the end of the file
+    no_more_gt: bool = false,
     pending_space: bool = false,
     space_style: u8 = 0,
     text: [MAX_BLOCK_TEXT]u8 = undefined,
@@ -45,14 +48,16 @@ const Parser = struct {
 
 pub const ParseError = error{ ERR_NOSPC, OutOfMemory };
 pub const decodeEntity = he.decodeEntity;
+pub const wholeLen = he.wholeLen;
 
 /// Single-pass bounded HTML to styled-block parser.
 /// Invariant inv:HTML-001: bounded output into caller buffer, skips script/style, decodes entities.
-pub fn parse(allocator: std.mem.Allocator, input: []const u8, out: []u8, input_truncated: bool) ParseError!usize {
+pub fn parse(allocator: std.mem.Allocator, full_input: []const u8, out: []u8, input_truncated: bool) ParseError!usize {
     if (out.len < 32) return error.ERR_NOSPC;
+    const input = if (input_truncated) full_input[0..he.wholeLen(full_input)] else full_input;
     const st = try allocator.create(Parser);
     defer allocator.destroy(st);
-    st.* = .{ .out = out, .truncated = input_truncated };
+    st.* = .{ .out = out, .cut = input_truncated };
 
     var title_buf: [256]u8 = undefined;
     const title = he.extractTitle(input[0..@min(input.len, 16384)], &title_buf);
@@ -66,8 +71,10 @@ pub fn parse(allocator: std.mem.Allocator, input: []const u8, out: []u8, input_t
     while (i < input.len and !st.truncated) {
         if (input[i] == '<') {
             i = handleTag(st, input, i);
-        } else if (st.ignore != .none) {
+        } else if (st.ignore != .none or (st.in_head and he.isWs(input[i]))) {
             i += 1;
+        } else if (st.in_head) {
+            st.in_head = false; // text cannot be in the head, so the body has started
         } else if (input[i] == '&') {
             i = handleEntity(st, input, i);
         } else if (!st.pre and he.isWs(input[i])) {
@@ -84,7 +91,7 @@ pub fn parse(allocator: std.mem.Allocator, input: []const u8, out: []u8, input_t
     }
     flushBlock(st, .p);
     std.mem.writeInt(u32, out[4..8], st.blocks, .little);
-    std.mem.writeInt(u32, out[8..12], if (st.truncated) FLAG_TRUNCATED else 0, .little);
+    std.mem.writeInt(u32, out[8..12], if (st.truncated or st.cut) FLAG_TRUNCATED else 0, .little);
     return st.pos;
 }
 
@@ -222,8 +229,13 @@ fn handleTag(st: *Parser, input: []const u8, start: usize) usize {
     if (start + 1 < input.len and (input[start + 1] == '!' or input[start + 1] == '?')) {
         return if (std.mem.indexOfScalarPos(u8, input, start + 2, '>')) |gt| gt + 1 else input.len;
     }
-    const gt = findTagEnd(input, start + 1) orelse {
-        if (st.ignore == .none) emitText(st, "<");
+    const is_tag = start + 1 < input.len and (input[start + 1] == '/' or std.ascii.isAlphabetic(input[start + 1]));
+    const gt = (if (is_tag and !st.no_more_gt) tagEnd(st, input, start + 1) else null) orelse {
+        if (st.cut and (is_tag or start + 1 == input.len)) return input.len; // tag cut in half
+        if (st.ignore == .none) {
+            st.in_head = false;
+            emitText(st, "<");
+        }
         return start + 1;
     };
     const raw = std.mem.trim(u8, input[start + 1 .. gt], " \t\r\n");
@@ -238,9 +250,21 @@ fn handleTag(st: *Parser, input: []const u8, start: usize) usize {
     const tag = std.ascii.lowerString(name_buf[0..nlen], after_slash[0..nlen]);
     const self_closing = raw[raw.len - 1] == '/';
 
+    // Their content is not markup, so a `<` in it must not be read as a tag.
+    if (!is_close and !self_closing and isOneOf(tag, &.{ "script", "style", "title" })) return skipRawText(input, gt + 1, tag);
+    if (std.mem.eql(u8, tag, "head") or std.mem.eql(u8, tag, "body")) {
+        if (st.in_head) st.ignore = .none;
+        st.in_head = !is_close and !self_closing and tag[0] == 'h';
+        return gt + 1;
+    }
     if (st.ignore != .none) {
         if (is_close and ignoreKind(tag) == st.ignore) st.ignore = .none;
         return gt + 1;
+    }
+    // `</head>` is optional: the first element that cannot be in the head ends it.
+    if (st.in_head) {
+        if (is_close or isOneOf(tag, &.{ "html", "meta", "link", "base" })) return gt + 1;
+        if (ignoreKind(tag) == .none) st.in_head = false;
     }
     if (!is_close and !self_closing) {
         const ik = ignoreKind(tag);
@@ -248,6 +272,26 @@ fn handleTag(st: *Parser, input: []const u8, start: usize) usize {
     }
     applyTag(st, tag, is_close, self_closing, after_slash[name_end..]);
     return gt + 1;
+}
+
+/// A quote that is never closed must not hide the end of the tag. Without any `>` left, later tags are not searched again.
+fn tagEnd(st: *Parser, input: []const u8, start: usize) ?usize {
+    if (findTagEnd(input, start)) |gt| return gt;
+    const gt = std.mem.indexOfScalarPos(u8, input, start, '>');
+    st.no_more_gt = gt == null;
+    return gt;
+}
+
+fn skipRawText(input: []const u8, start: usize, tag: []const u8) usize {
+    var i = start;
+    while (std.mem.indexOfPos(u8, input, i, "</")) |lt| {
+        i = lt + 2;
+        const end = i + tag.len;
+        if (end < input.len and std.ascii.eqlIgnoreCase(input[i..end], tag) and !std.ascii.isAlphanumeric(input[end])) {
+            return if (std.mem.indexOfScalarPos(u8, input, end, '>')) |gt| gt + 1 else input.len;
+        }
+    }
+    return input.len;
 }
 
 fn findTagEnd(input: []const u8, start: usize) ?usize {
@@ -261,9 +305,6 @@ fn findTagEnd(input: []const u8, start: usize) ?usize {
 }
 
 fn ignoreKind(tag: []const u8) IgnoreTag {
-    if (std.mem.eql(u8, tag, "head")) return .head;
-    if (std.mem.eql(u8, tag, "script")) return .script;
-    if (std.mem.eql(u8, tag, "style")) return .style;
     if (std.mem.eql(u8, tag, "noscript")) return .noscript;
     if (std.mem.eql(u8, tag, "svg")) return .svg;
     if (std.mem.eql(u8, tag, "template")) return .template;
@@ -299,7 +340,10 @@ fn applyTag(st: *Parser, tag: []const u8, is_close: bool, self_closing: bool, at
 }
 
 fn isBlockBoundary(tag: []const u8) bool {
-    const names = [_][]const u8{ "p", "div", "section", "article", "header", "footer", "main", "aside", "nav", "tr", "table", "ul", "ol", "dl", "dt", "dd", "figure", "figcaption" };
+    return isOneOf(tag, &.{ "p", "div", "section", "article", "header", "footer", "main", "aside", "nav", "tr", "table", "ul", "ol", "dl", "dt", "dd", "figure", "figcaption" });
+}
+
+fn isOneOf(tag: []const u8, names: []const []const u8) bool {
     for (names) |n| if (std.mem.eql(u8, tag, n)) return true;
     return false;
 }

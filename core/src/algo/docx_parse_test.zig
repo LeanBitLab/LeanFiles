@@ -160,3 +160,61 @@ test "inv:DOCX-001 docx_parse extracts title, headings, lists, formatting, links
     const again = try dp.parseDocxStream(alloc, .{ .bytes = zip_bytes }, &wire);
     try T.expectEqualSlices(u8, wire[0..again], wire_file[0..wf_len]);
 }
+
+/// Block texts of a document body, one per line. The caller frees the result.
+fn blockTexts(body: []const u8, flags: *u32) ![]u8 {
+    const alloc = std.testing.allocator;
+    const zip_bytes = try buildStoreZip(alloc, &.{.{ .name = "word/document.xml", .data = body }});
+    defer alloc.free(zip_bytes);
+    const wire = try alloc.alloc(u8, 2 * dp.MAX_XML_BYTES);
+    defer alloc.free(wire);
+    const n = try dp.parseDocxStream(alloc, .{ .bytes = zip_bytes }, wire);
+    flags.* = std.mem.readInt(u32, wire[8..12], .little);
+    var joined: std.array_list.Managed(u8) = .init(alloc);
+    errdefer joined.deinit();
+    var pos: usize = 14 + std.mem.readInt(u16, wire[12..14], .little);
+    while (pos < n) {
+        const spans = std.mem.readInt(u16, wire[pos + 1 ..][0..2], .little);
+        const len = std.mem.readInt(u32, wire[pos + 3 ..][0..4], .little);
+        if (joined.items.len > 0) try joined.append('\n');
+        try joined.appendSlice(wire[pos + 7 ..][0..len]);
+        pos += 7 + len + 9 * @as(usize, spans); // no links in these documents
+    }
+    return joined.toOwnedSlice();
+}
+
+test "a document over the size limit shows the part that was read" {
+    const T = std.testing;
+    const head = "<w:p><w:r><w:t>first</w:t></w:r></w:p><w:p><w:r><w:t>";
+    const euro = "\xE2\x82\xAC";
+    const xml = try T.allocator.alloc(u8, dp.MAX_XML_BYTES + 3000);
+    defer T.allocator.free(xml);
+    @memcpy(xml[0..head.len], head);
+    for (xml[head.len..], 0..) |*c, i| c.* = euro[i % 3];
+    var flags: u32 = 0;
+    const text = try blockTexts(xml, &flags);
+    defer T.allocator.free(text);
+    try T.expectEqual(hp.FLAG_TRUNCATED, flags);
+    try T.expect(std.mem.startsWith(u8, text, "first\n" ++ euro));
+    try T.expect(std.mem.endsWith(u8, text, euro));
+    try T.expect(text.len > dp.MAX_XML_BYTES - 100);
+}
+
+test "cells of a table row share a line, other paragraphs keep their own" {
+    const T = std.testing;
+    const p = "<w:p><w:r><w:t>";
+    const e = "</w:t></w:r></w:p>";
+    const cases = [_][2][]const u8{
+        .{ "A | B\nC | D\nafter", "<w:tr><w:tc>" ++ p ++ "A" ++ e ++ "</w:tc><w:tc>" ++ p ++ "B" ++ e ++ "</w:tc></w:tr><w:tr><w:tc>" ++ p ++ "C" ++ e ++ "</w:tc><w:tc>" ++ p ++ "D" ++ e ++ "</w:tc></w:tr>" ++ p ++ "after" ++ e },
+        .{ "A\nB | C", "<w:tr><w:tc>" ++ p ++ "A" ++ e ++ p ++ "B" ++ e ++ "</w:tc><w:tc>" ++ p ++ "C" ++ e ++ "</w:tc></w:tr>" },
+        .{ "A |  | C", "<w:tr><w:tc>" ++ p ++ "A" ++ e ++ "</w:tc><w:tc><w:p/></w:tc><w:tc>" ++ p ++ "C" ++ e ++ "</w:tc><w:tc><w:p/></w:tc></w:tr>" },
+        .{ "A\nTitle", "<w:tr><w:tc>" ++ p ++ "A" ++ e ++ "</w:tc><w:tc><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Title" ++ e ++ "</w:tc></w:tr>" },
+    };
+    for (cases) |c| {
+        var flags: u32 = 0;
+        const text = try blockTexts(c[1], &flags);
+        defer T.allocator.free(text);
+        try T.expectEqualStrings(c[0], text);
+        try T.expectEqual(@as(u32, 0), flags);
+    }
+}
