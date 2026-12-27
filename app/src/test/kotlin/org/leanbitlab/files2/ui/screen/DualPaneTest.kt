@@ -11,6 +11,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -21,14 +23,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.leanbitlab.files2.generated.Errors
+import org.leanbitlab.files2.host.DirSnapshot
 import org.leanbitlab.files2.test.FakeBridgeClient
 import org.leanbitlab.files2.ui.state.DirScreenModel
+import org.leanbitlab.files2.ui.state.SortSpec
 import org.leanbitlab.files2.ui.theme.PaperInkTheme
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
-import java.io.File
-import java.nio.file.Files
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w840dp-h600dp-xhdpi")
@@ -157,6 +160,65 @@ class DualPaneTest {
                 model.close()
             }
         } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun eachPaneKeepsItsOwnBackHistory() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("dual_pane_back").toFile()
+        val model = DirScreenModel(FakeBridgeClient(), root, root, context = ApplicationProvider.getApplicationContext<Context>())
+        fun shown() = model.state.value.currentPathDisplay
+        try {
+            val (a1, a2, b1, b2, b3) = listOf("a1", "a2", "b1", "b2", "b3").map { File(root, it).apply { mkdirs() }.absolutePath }
+            model.navigateToPath(a1)
+            model.navigateToPath(a2)
+            model.tabsController.openTab(b1, activate = false)
+            model.setDualPane(true)
+
+            model.focusOtherPane()
+            assertEquals(b1, shown())
+            model.navigateToPath(b2)
+            // Opening a folder in the unfocused pane is a step in that pane.
+            model.focusOtherPane()
+            assertEquals(a2, shown())
+            model.focusOtherPane { model.dualPane.load(b3.encodeToByteArray()) }
+            assertEquals(b3, shown())
+            model.navigateUp()
+            assertEquals(b2, shown())
+            model.navigateUp()
+            assertEquals(b1, shown())
+
+            model.focusOtherPane()
+            assertEquals(a2, shown())
+            model.navigateUp()
+            assertEquals(a1, shown())
+        } finally {
+            model.close()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun unfocusedPaneKeepsItsOwnOrderWhileRecentIsActive() = runBlocking<Unit> {
+        val root = Files.createTempDirectory("dual_pane_sort").toFile()
+        val sorts = HashMap<String, Int>()
+        val bridge = object : FakeBridgeClient() {
+            override suspend fun listDir(pathBytes: ByteArray, parentId: Long, sortMode: Int, filterFlags: Int): Pair<Int, DirSnapshot?> {
+                sorts[pathBytes.decodeToString()] = sortMode
+                return Errors.OK to null
+            }
+        }
+        val model = DirScreenModel(bridge, root, root)
+        try {
+            val other = File(root, "other").apply { mkdirs() }.absolutePath
+            model.navigateToPath("home:cat/RECENT")
+            model.tabsController.openTab(other, activate = false)
+            model.setDualPane(true)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(SortSpec.FIELD_NAME or SortSpec.FLAG_DIRS_FIRST, sorts[other])
+        } finally {
+            model.close()
             root.deleteRecursively()
         }
     }

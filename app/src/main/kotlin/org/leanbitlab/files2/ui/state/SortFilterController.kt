@@ -1,5 +1,6 @@
 package org.leanbitlab.files2.ui.state
 
+import android.content.SharedPreferences
 import android.util.LruCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,12 +19,38 @@ class SortFilterController(
     private val reloadPath: () -> Unit,
 ) {
     val dirPrefsStore = DirPrefsStore(metaRepo)
+    private var prefs: SharedPreferences? = null
 
-    fun currentSortMode(): Int {
-        val s = stateFlow.value
-        return s.sortField or
-            (if (s.sortDesc) SortSpec.FLAG_DESC else 0) or
-            (if (s.dirsFirst) SortSpec.FLAG_DIRS_FIRST else 0)
+    /** The order last chosen by the user, for folders without a saved one. */
+    private var defaultField: Int = stateFlow.value.sortField
+    private var defaultDesc: Boolean = stateFlow.value.sortDesc
+
+    fun attachPrefs(p: SharedPreferences) {
+        prefs = p
+        defaultField = p.getInt(KEY_SORT_FIELD, defaultField)
+        defaultDesc = p.getBoolean(KEY_SORT_DESC, defaultDesc)
+        stateFlow.value = stateFlow.value.copy(sortField = defaultField, sortDesc = defaultDesc)
+    }
+
+    fun currentSortMode(): Int = stateFlow.value.let { sortMode(it.sortField, it.sortDesc, it.dirsFirst) }
+
+    private fun sortMode(field: Int, desc: Boolean, dirsFirst: Boolean): Int =
+        field or (if (desc) SortSpec.FLAG_DESC else 0) or (if (dirsFirst) SortSpec.FLAG_DIRS_FIRST else 0)
+
+    /** Field and direction for [path]: its saved order, newest first for Recent, else the default. */
+    fun orderFor(path: String): Pair<Int, Boolean> {
+        val saved = dirPrefsStore.getPrefs(path)
+        return when {
+            saved != null -> saved.sortField to saved.sortDesc
+            path == RECENT -> SortSpec.FIELD_MTIME to true
+            else -> defaultField to defaultDesc
+        }
+    }
+
+    /** Sort mode for a folder that is not the active one. */
+    fun sortModeFor(path: String): Int {
+        val (field, desc) = orderFor(path)
+        return sortMode(field, desc, dirPrefsStore.getPrefs(path)?.dirsFirst ?: stateFlow.value.dirsFirst)
     }
 
     fun currentFilterFlags(): Int = if (stateFlow.value.showHidden) 0 else 1
@@ -60,6 +87,12 @@ class SortFilterController(
 
     fun setSort(field: Int, desc: Boolean) {
         val cur = stateFlow.value
+        // Recent has its own date order, so a choice made there stays there.
+        if (cur.currentPathDisplay != RECENT) {
+            defaultField = field
+            defaultDesc = desc
+            prefs?.edit()?.putInt(KEY_SORT_FIELD, field)?.putBoolean(KEY_SORT_DESC, desc)?.apply()
+        }
         if (cur.sortField == field && cur.sortDesc == desc) return
         stateFlow.value = cur.copy(sortField = field, sortDesc = desc)
         persistCurrentPrefs()
@@ -87,5 +120,11 @@ class SortFilterController(
                 reloadPath()
             }
         }
+    }
+
+    private companion object {
+        const val RECENT = "home:cat/RECENT"
+        const val KEY_SORT_FIELD = "default_sort_field"
+        const val KEY_SORT_DESC = "default_sort_desc"
     }
 }

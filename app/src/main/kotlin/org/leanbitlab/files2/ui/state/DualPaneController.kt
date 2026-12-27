@@ -33,7 +33,7 @@ class DualPaneController(
     private val scope: CoroutineScope,
     private val activeState: MutableStateFlow<DirUiState>,
     private val rootPathBytes: () -> ByteArray,
-    private val sortMode: () -> Int,
+    private val sortMode: (String) -> Int,
     private val filterFlags: () -> Int,
     private val transferController: TransferController? = null,
     private val virtualLoader: (suspend (String, Int, Int) -> Result<DirSnapshot>?)? = null,
@@ -66,7 +66,7 @@ class DualPaneController(
             return
         }
         _pane.value = PaneState(pathBytes, crumbs)
-        val sort = sortMode()
+        val sort = sortMode(display)
         val filter = filterFlags()
         scope.launch {
             val vRes = virtualLoader?.invoke(display, sort, filter)

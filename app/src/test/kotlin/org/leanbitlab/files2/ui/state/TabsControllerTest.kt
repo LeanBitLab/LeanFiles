@@ -149,4 +149,20 @@ class TabsControllerTest {
         tabs.releaseSecondPane("/d")
         assertEquals(listOf("/a", "/d"), tabs.tabs.value.map { it.path })
     }
+
+    @Test
+    fun secondPaneHistoryGoesBackToItsTabAndSurvivesClosingAnother() {
+        val tabs = threeTabs()
+        tabs.switchTab(0)
+        tabs.pushHistory(0, "/a0")
+        tabs.pushHistory(2, "/c0")
+        tabs.bindSecondPane("/root")
+        tabs.closeTab(1)
+        tabs.pushPaneHistory("/c")
+        tabs.releaseSecondPane("/c/sub")
+        assertEquals("/c/sub", tabs.tabs.value[1].path)
+        assertEquals("/c", tabs.popHistory(1))
+        assertEquals("/c0", tabs.popHistory(1))
+        assertEquals("/a0", tabs.popHistory(0))
+    }
 }
