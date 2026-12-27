@@ -70,20 +70,24 @@ jobs:
           body_path: docs2/releasenote/release_notes_${{ github.ref_name }}.md
           files: app/build/outputs/apk/release/*.apk
 
-      - name: Announce on Telegram
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Stable releases only (v* tags without a "-"). Uses the script shared by the LeanBitLab apps, which needs the
+      # secrets TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID. A failure here must not fail the release.
+      - name: Post to Telegram
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+        continue-on-error: true
         env:
-          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
-          TAG: ${{ github.ref_name }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "Telegram secrets not set, skipping"; exit 0; fi
-          URL="https://github.com/${{ github.repository }}/releases/tag/$TAG"
-          TEXT="LeanFiles $TAG is out
+          curl -fsSL https://raw.githubusercontent.com/LeanBitLab/LeanType/main/docs/scripts/telegram_post.py -o "$RUNNER_TEMP/telegram_post.py"
+          python3 "$RUNNER_TEMP/telegram_post.py" --app LeanFiles --repo LeanBitLab/LeanFiles --version "${GITHUB_REF_NAME#v}" --tagline "Lightweight open-source Android file manager" --notes "docs2/releasenote/release_notes_${GITHUB_REF_NAME}.md"
 
-          Download: $URL
-          Support: https://github.com/sponsors/LeanBitLab | https://opencollective.com/leanbitlab-org"
-          curl -sS --fail -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
-            --data-urlencode "chat_id=$TG_CHAT" \
-            --data-urlencode "text=$TEXT" \
-            --data-urlencode "disable_web_page_preview=false" >/dev/null
+      # Same post for Discord. Needs the secret DISCORD_WEBHOOK_URL, does nothing without it.
+      - name: Post to Discord
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/LeanBitLab/LeanType/main/docs/scripts/telegram_post.py -o "$RUNNER_TEMP/telegram_post.py"
+          python3 "$RUNNER_TEMP/telegram_post.py" --discord --app LeanFiles --repo LeanBitLab/LeanFiles --version "${GITHUB_REF_NAME#v}" --tagline "Lightweight open-source Android file manager" --notes "docs2/releasenote/release_notes_${GITHUB_REF_NAME}.md"
