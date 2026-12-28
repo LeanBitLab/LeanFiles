@@ -28,12 +28,13 @@ class TransferService : Service() {
         } catch (e: IllegalStateException) {
             // Android 15+ refuses once the daily background limit is used up; the transfer itself still runs.
             Log.w("LF_TRANSFER", "foreground refused", e)
-            stopSelf()
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         if (intent?.getBooleanExtra(EXTRA_BUSY, true) == false) {
             stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            // With the id, a newer start that still waits keeps the service; without it Android crashes the app.
+            stopSelf(startId)
         }
         return START_NOT_STICKY
     }
@@ -41,7 +42,8 @@ class TransferService : Service() {
     /** Android 15+ allows six hours a day in the background, then the service must stop at once or the app crashes. */
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w("LF_TRANSFER", "foreground time limit reached")
-        stopSelf()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
     }
 
     private fun promote() {
