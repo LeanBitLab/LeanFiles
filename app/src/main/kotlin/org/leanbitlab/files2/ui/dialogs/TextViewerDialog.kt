@@ -258,12 +258,12 @@ private fun TextContent(state: TextViewerState, listState: LazyListState) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 BasicText(
                     text = line.number?.toString()?.padStart(digits) ?: blank,
-                    style = PaperInkType.meta.copy(color = colors.inkFaint),
+                    style = PaperInkType.code.copy(color = colors.inkFaint),
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 BasicText(
                     text = line.text,
-                    style = PaperInkType.meta.copy(color = colors.ink),
+                    style = PaperInkType.code.copy(color = colors.ink),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -278,7 +278,7 @@ private fun HexContent(state: TextViewerState, listState: LazyListState) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val bytesPerRow = if (maxWidth >= 600.dp) 16 else 8
         val rows = TextPager.hexRowCount(page.length, bytesPerRow)
-        val style = PaperInkType.meta.copy(color = colors.ink, fontSize = 12.sp, lineHeight = 17.sp)
+        val style = PaperInkType.code.copy(color = colors.ink, fontSize = 12.sp, lineHeight = 17.sp)
         PageScrollEffect(state, listState, rows)
         LazyColumn(
             state = listState,

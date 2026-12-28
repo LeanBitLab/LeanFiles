@@ -3,6 +3,7 @@ const proto = @import("../generated/proto.zig");
 const platform = @import("../platform/probe.zig");
 const radix = @import("../algo/radix_sort.zig");
 const tracker = @import("tracker.zig");
+const entry_meta = @import("entry_meta.zig");
 
 pub const FilterFlags = struct {
     pub const HIDE_HIDDEN: u32 = 1 << 0;
@@ -24,36 +25,6 @@ fn computeEntryId(parent_id: u64, name: []const u8) u64 {
     hasher.update(name);
     const h = hasher.final();
     return if (h == 0) 1 else h;
-}
-
-fn civilFromDays(z_in: i64) struct { year: i32, month: u8, day: u8 } {
-    const z = z_in + 719468;
-    const era: i64 = @divFloor(if (z >= 0) z else z - 146096, 146097);
-    const doe: u64 = @intCast(z - era * 146097);
-    const yoe: u64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    var y: i64 = @as(i64, @intCast(yoe)) + era * 400;
-    const doy: u64 = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    const mp: u64 = (5 * doy + 2) / 153;
-    const d: u8 = @intCast(doy - (153 * mp + 2) / 5 + 1);
-    const m: u8 = @intCast(if (mp < 10) mp + 3 else mp - 9);
-    if (m <= 2) y += 1;
-    return .{ .year = @intCast(y), .month = m, .day = d };
-}
-
-fn formatMeta(buf: []u8, size: i64, mtime_ms: i64, is_dir: bool, is_symlink: bool) []const u8 {
-    if (is_dir and is_symlink) return std.fmt.bufPrint(buf, "LINK -> DIR", .{}) catch "DIR";
-    if (is_dir) return std.fmt.bufPrint(buf, "DIR", .{}) catch "DIR";
-    const s_u64: u64 = if (size > 0) @intCast(size) else 0;
-    const days = @divFloor(@divFloor(mtime_ms, 1000), 86400);
-    const dt = civilFromDays(days);
-    if (s_u64 < 1024) {
-        return std.fmt.bufPrint(buf, "{d} B · {d:0>4}-{d:0>2}-{d:0>2}", .{ s_u64, dt.year, dt.month, dt.day }) catch "";
-    }
-    const units = [_][]const u8{ "KB", "MB", "GB", "TB" };
-    var val: u64 = @divFloor(s_u64 * 10, 1024);
-    var ui: usize = 0;
-    while (val >= 10240 and ui + 1 < units.len) : (ui += 1) val = @divFloor(val, 1024);
-    return std.fmt.bufPrint(buf, "{d}.{d} {s} · {d:0>4}-{d:0>2}-{d:0>2}", .{ val / 10, val % 10, units[ui], dt.year, dt.month, dt.day }) catch "";
 }
 
 fn computeFlags(name: []const u8, st: platform.PosixStat, follow_dir: bool, kind: std.Io.File.Kind, uid: u32) u32 {
@@ -174,7 +145,7 @@ pub fn listDir(out_buf: []u8, backing_alloc: std.mem.Allocator, parent_id: u64, 
         const name_start: u32 = @intCast(name_blob.items.len);
         name_blob.appendSlice(alloc, entry.name) catch return error.ERR_NOSPC;
         var meta_tmp: [64]u8 = undefined;
-        const meta_str = formatMeta(&meta_tmp, st.size, st.mtime_ms, target_is_dir or entry.kind == .directory, st.is_symlink);
+        const meta_str = entry_meta.format(&meta_tmp, st.size, st.mtime_ms, target_is_dir or entry.kind == .directory, st.is_symlink);
         const meta_start: u32 = @intCast(meta_blob.items.len);
         meta_blob.appendSlice(alloc, meta_str) catch return error.ERR_NOSPC;
 

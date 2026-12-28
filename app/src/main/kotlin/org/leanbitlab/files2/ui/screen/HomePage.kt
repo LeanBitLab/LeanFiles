@@ -87,14 +87,17 @@ fun HomePage(
         ) {
         visibleVolumes.forEach { vol ->
             val cached = (overview.totalBytes to overview.freeBytes).takeIf { vol.path == rootPath && it.first > 0L }
+            // A folder added through the picker has no file path to ask for its size.
+            val isPicked = vol.path.startsWith("saf:")
             val sizes by produceState(cached ?: (0L to 0L), vol.path, cached) {
-                value = cached ?: withContext(Dispatchers.IO) { HomeRepository.readStatFs(File(vol.path)) }
+                if (!isPicked) value = cached ?: withContext(Dispatchers.IO) { HomeRepository.readStatFs(File(vol.path)) }
             }
             val (total, free) = sizes
             StorageSummaryCard(
                 label = vol.name,
                 totalBytes = total,
                 freeBytes = free,
+                showBar = !isPicked,
                 onClick = { onOpenPath(vol.path) },
             )
         }
@@ -174,6 +177,7 @@ private fun StorageSummaryCard(
     label: String,
     totalBytes: Long,
     freeBytes: Long,
+    showBar: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
@@ -209,8 +213,8 @@ private fun StorageSummaryCard(
                 ChevronRightIcon(tint = colors.inkMuted, iconSize = 14.dp)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Box(
+        if (showBar) Spacer(Modifier.height(10.dp))
+        if (showBar) Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)

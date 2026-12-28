@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.TrashProjectionEntry
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
@@ -74,7 +75,7 @@ fun TrashDialog(
                         .padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    BasicText("Trash is empty.", style = PaperInkType.meta.copy(color = colors.inkMuted))
+                    BasicText("Trash is empty.", Modifier.fillMaxWidth(), style = PaperInkType.meta.copy(color = colors.inkMuted, textAlign = TextAlign.Center))
                 }
             } else {
                 LazyColumn(
