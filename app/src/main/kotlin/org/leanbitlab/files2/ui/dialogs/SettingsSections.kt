@@ -182,10 +182,10 @@ internal fun WhatsNewSettingsContent() {
     val colors = LocalPaperInkColors.current
     val dotColor = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.IMAGES, colors.isDark), colors.isDark)
     val highlights = listOf(
-        "Home Startup & Bottom Breadcrumbs: Instant categorized Home view and one-handed bottom bar.",
-        "Pastel Category Accents: Soft pastel icons, tabs, selections, and storage breakdown.",
-        "Virtual Archive & Trash Tabs: Browse archives and restore deleted entries directly.",
-        "Built-in Viewers & Tools: Image, video, audio, PDF, text/hex editor, analyzer, and finder.",
+        "Added folders: Create, rename and delete inside folders you add.",
+        "Browse during transfers: Open folders while files copy or extract.",
+        "Safer moves: Moving a large folder no longer closes the app.",
+        "Documents: HTML and Word files that opened blank now show their text.",
     )
     Column(
         modifier = Modifier.fillMaxWidth().clip(SettingsCardShape).background(colors.surface).padding(14.dp),
