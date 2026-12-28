@@ -81,7 +81,7 @@ fun TransferStrip(
                     .fillMaxHeight()
                     .fillMaxWidth(fill)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(colors.ink),
+                    .background(FileCategoryColors.iconStroke(FileCategoryColors.uiAccentPalette(colors.isDark), colors.isDark)),
             )
         }
 

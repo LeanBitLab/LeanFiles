@@ -41,6 +41,7 @@ import androidx.compose.ui.window.PopupProperties
 import org.leanbitlab.files2.ui.icons.SortIcon
 import org.leanbitlab.files2.ui.icons.ViewModeIcon
 import org.leanbitlab.files2.ui.state.ViewMode
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.barDp
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkDisabledAlpha
@@ -61,15 +62,16 @@ fun IconAction(
     icon: @Composable (Color) -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
+    val accent = FileCategoryColors.uiAccentPalette(colors.isDark)
     val shape = RoundedCornerShape(12.dp)
     val containerMod = when {
-        filled -> Modifier.background(colors.inverseBg, shape)
+        filled -> Modifier.background(accent.bg, shape)
         containerColor != null -> Modifier.background(containerColor, shape)
         bordered -> Modifier.background(colors.surfaceRaised, shape)
         else -> Modifier
     }
     val iconTint = when {
-        filled -> colors.inverseInk
+        filled -> accent.text
         contentColor != null -> contentColor
         else -> colors.ink
     }
