@@ -1,6 +1,8 @@
 package org.leanbitlab.files2.ui.state
 
+import android.content.ContentResolver
 import org.leanbitlab.files2.host.DirSnapshot
+import org.leanbitlab.files2.host.SafMutations
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,7 @@ class FileMutationsController(
     private val onReloadPath: () -> Unit,
     private val externalRootDir: File? = null,
     private val onNotice: (String) -> Unit = {},
+    private val contentResolver: ContentResolver? = null,
     private val resolveVirtualPath: (Long) -> String? = { null },
 ) {
     fun showNewFolderDialog() { stateFlow.value = stateFlow.value.copy(activeDialog = ActiveDialog.NewFolder) }
@@ -56,8 +59,9 @@ class FileMutationsController(
     fun createDirectory(childPathBytes: (ByteArray) -> ByteArray, name: String) {
         dismissDialog()
         val path = childPathBytes(name.encodeToByteArray())
+        val folder = stateFlow.value.currentPathDisplay
         scope.launch {
-            val (st, _) = bridge.mkdir(path)
+            val st = inPicked(folder) { listOf(SafMutations.createFolder(it, folder, name)) }?.single() ?: bridge.mkdir(path).first
             if (st == Errors.OK) onReloadPath() else stateFlow.value = stateFlow.value.copy(errorMessage = "MKDIR FAILED · ${Errors.nameOf(st)}")
         }
     }
@@ -70,17 +74,22 @@ class FileMutationsController(
         val oldBytes = rowBytes(snap, row, childPathBytes) ?: return
         val newBytes = renamedBytes(oldBytes, newName, childPathBytes)
         val oldName = snap.rawNameBytes(row).decodeToString()
-        val isSaf = stateFlow.value.currentPathDisplay.startsWith("saf:")
+        val folder = stateFlow.value.currentPathDisplay
         scope.launch {
-            if (clashes(newBytes, oldName, newName, isSaf)) {
+            if (clashes(newBytes, oldName, newName, folder.startsWith("saf:"))) {
                 stateFlow.value = stateFlow.value.copy(errorMessage = "RENAME FAILED · EXISTS")
                 return@launch
             }
-            val (st, _) = bridge.rename(oldBytes, newBytes, 0)
+            val st = inPicked(folder) { SafMutations.rename(it, folder, listOf(oldName to newName)) }?.single()
+                ?: bridge.rename(oldBytes, newBytes, 0).first
             stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
             if (st == Errors.OK) onReloadPath() else stateFlow.value = stateFlow.value.copy(errorMessage = "RENAME FAILED · ${Errors.nameOf(st)}")
         }
     }
+
+    /** Folders added through the picker have no file path, so Android's documents API does the work. Null anywhere else. */
+    private suspend fun inPicked(folder: String, act: (ContentResolver) -> List<Int>): List<Int>? =
+        contentResolver?.takeIf { folder.startsWith("saf:") }?.let { withContext(Dispatchers.IO) { act(it) } }
 
     /** In a Home category the row's name alone is not a path, so it is looked up. */
     private fun rowBytes(snap: DirSnapshot, row: Int, childPathBytes: (ByteArray) -> ByteArray): ByteArray? =
@@ -109,7 +118,7 @@ class FileMutationsController(
         dismissDialog()
         val snap = stateFlow.value.snapshot ?: return
         val rowById = (0 until snap.count).associateBy { snap.id(it) }
-        val isSaf = stateFlow.value.currentPathDisplay.startsWith("saf:")
+        val folder = stateFlow.value.currentPathDisplay
         val ops = plan.items.filter { it.status == RenameStatus.OK }.mapNotNull { p ->
             val old = rowById[p.id]?.let { rowBytes(snap, it, childPathBytes) }
             old?.let { Triple(it, renamedBytes(it, p.newName, childPathBytes), p) }
@@ -118,9 +127,11 @@ class FileMutationsController(
         scope.launch {
             var failed = 0
             var lastError = "EXISTS"
-            for ((oldBytes, newBytes, p) in ops) {
-                if (clashes(newBytes, p.oldName, p.newName, isSaf)) { failed++; lastError = "EXISTS"; continue }
-                val (st, _) = bridge.rename(oldBytes, newBytes, 0)
+            val picked = inPicked(folder) { r -> SafMutations.rename(r, folder, ops.map { it.third.oldName to it.third.newName }) }
+            for ((i, op) in ops.withIndex()) {
+                val (oldBytes, newBytes, p) = op
+                if (clashes(newBytes, p.oldName, p.newName, folder.startsWith("saf:"))) { failed++; lastError = "EXISTS"; continue }
+                val st = picked?.get(i) ?: bridge.rename(oldBytes, newBytes, 0).first
                 if (st != Errors.OK) { failed++; lastError = Errors.nameOf(st) }
             }
             if (failed > 0) onNotice("RENAME FAILED · $failed OF ${ops.size} · $lastError")
@@ -145,7 +156,10 @@ class FileMutationsController(
         dismissDialog()
         val snap = stateFlow.value.snapshot ?: return
         val sel = stateFlow.value.selectedIds
-        val toDelete = (0 until snap.count).filter { sel.contains(snap.id(it)) }.mapNotNull {
+        val rows = (0 until snap.count).filter { sel.contains(snap.id(it)) }
+        val names = rows.map { snap.rawNameBytes(it).decodeToString() }
+        val folder = stateFlow.value.currentPathDisplay
+        val toDelete = rows.mapNotNull {
             rowBytes(snap, it, childPathBytes)?.to((snap.entryFlags(it) and EntryFlag.IS_DIR) != 0)
         }
         stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
@@ -170,8 +184,9 @@ class FileMutationsController(
                     }
                 }
             } else {
-                for ((path, isDir) in toDelete) {
-                    val (status, _) = bridge.deleteEntry(path, if (isDir) 1 else 0)
+                val picked = inPicked(folder) { SafMutations.delete(it, folder, names) }
+                for ((i, entry) in toDelete.withIndex()) {
+                    val status = picked?.get(i) ?: bridge.deleteEntry(entry.first, if (entry.second) 1 else 0).first
                     if (status != Errors.OK) { failed++; lastError = status }
                 }
             }

@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.ui.screen.TransferFormatters
 import org.leanbitlab.files2.ui.state.ArchiveUiState
+import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
@@ -69,7 +70,7 @@ fun ArchiveExtractDialog(
                         modifier = Modifier
                             .fillMaxWidth(fraction)
                             .height(2.dp)
-                            .background(colors.ink),
+                            .background(FileCategoryColors.iconStroke(FileCategoryColors.uiAccentPalette(colors.isDark), colors.isDark)),
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))

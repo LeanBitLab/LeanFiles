@@ -242,6 +242,9 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit, o
             }
         }
 
+        // A page covers the folder but leaves gaps, such as beside a bar's buttons; taps there must not reach it.
+        if (state.activeDialog != null) Box(Modifier.fillMaxSize().pointerInput(Unit) {})
+
         DirectoryDialogHost(
             model = model,
             state = state,

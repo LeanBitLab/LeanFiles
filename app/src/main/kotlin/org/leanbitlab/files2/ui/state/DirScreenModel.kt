@@ -49,7 +49,7 @@ class DirScreenModel(
     val transferConflictPrompt: StateFlow<ConflictPrompt?> = transferController?.conflictPrompt ?: MutableStateFlow(null)
     val clipboardController = ClipboardController(bridge, scope, _state, ::loadPath, transferController) { homeRepository.resolvePath(it) }
     val searchController = SearchController(bridge, scope, _state, ::reload, { rowCache.evictAll() })
-    val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reloadAfterMutation, externalRootDir, ::showTransientNotice) { homeRepository.resolvePath(it) }
+    val fileMutationsController = FileMutationsController(bridge, scope, _state, appFilesDir, trashController, ::reloadAfterMutation, externalRootDir, ::showTransientNotice, context?.contentResolver) { homeRepository.resolvePath(it) }
         .also { transferController?.connect(trashController, it, scope, ::showTransientNotice) }
     val navigationController = NavigationController(metaRepo, appFilesDir, externalRootDir, volumeProvider)
     val propertiesController = metaRepo?.let { PropertiesController(PropertiesRepository(bridge, it.fileHashes, context?.contentResolver), scope) }

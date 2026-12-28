@@ -215,12 +215,13 @@ private fun TransferQueueItemRow(
                 }
             }
             ItemStatus.RUNNING -> {
+                val accent = FileCategoryColors.uiAccentPalette(colors.isDark)
                 Box(
                     modifier = Modifier
-                        .background(colors.inverseBg, PaperInkShapes.chip)
+                        .background(accent.bg, PaperInkShapes.chip)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
-                    BasicText("RUNNING", style = PaperInkType.label.copy(color = colors.inverseInk))
+                    BasicText("RUNNING", style = PaperInkType.label.copy(color = accent.text))
                 }
             }
             ItemStatus.PAUSED -> {
