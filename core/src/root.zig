@@ -39,6 +39,7 @@ test {
     _ = algo; _ = platform; _ = vfs; _ = posix_test; _ = vfs_ops; _ = progress; _ = cancel_test; _ = progress_test; _ = transfer_test; _ = lanes_test; _ = pdf_parser_test; _ = sources_test;
     _ = trigram; _ = search; _ = trash; _ = trash_test; _ = tracker; _ = stat_mod; _ = archive_sec; _ = archive_engine;
     _ = saf; _ = saf_test; _ = host;
+    _ = @import("vfs/entry_meta.zig");
     _ = @import("algo/civil.zig"); _ = @import("algo/myers.zig");
     _ = @import("algo/fenwick.zig"); _ = @import("algo/ewma.zig");
     _ = @import("algo/holt.zig"); _ = @import("algo/spring.zig");
