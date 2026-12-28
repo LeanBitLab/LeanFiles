@@ -62,7 +62,7 @@ class FileMutationsController(
         val folder = stateFlow.value.currentPathDisplay
         scope.launch {
             val st = inPicked(folder) { listOf(SafMutations.createFolder(it, folder, name)) }?.single() ?: bridge.mkdir(path).first
-            if (st == Errors.OK) onReloadPath() else stateFlow.value = stateFlow.value.copy(errorMessage = "MKDIR FAILED · ${Errors.nameOf(st)}")
+            if (st == Errors.OK) onReloadPath() else onNotice("MKDIR FAILED · ${Errors.nameOf(st)}")
         }
     }
 
@@ -77,13 +77,13 @@ class FileMutationsController(
         val folder = stateFlow.value.currentPathDisplay
         scope.launch {
             if (clashes(newBytes, oldName, newName, folder.startsWith("saf:"))) {
-                stateFlow.value = stateFlow.value.copy(errorMessage = "RENAME FAILED · EXISTS")
+                onNotice("RENAME FAILED · EXISTS")
                 return@launch
             }
             val st = inPicked(folder) { SafMutations.rename(it, folder, listOf(oldName to newName)) }?.single()
                 ?: bridge.rename(oldBytes, newBytes, 0).first
             stateFlow.value = stateFlow.value.copy(selectedIds = emptySet())
-            if (st == Errors.OK) onReloadPath() else stateFlow.value = stateFlow.value.copy(errorMessage = "RENAME FAILED · ${Errors.nameOf(st)}")
+            if (st == Errors.OK) onReloadPath() else onNotice("RENAME FAILED · ${Errors.nameOf(st)}")
         }
     }
 
