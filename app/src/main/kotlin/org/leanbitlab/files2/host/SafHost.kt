@@ -52,19 +52,25 @@ object SafHost {
             ?: Uri.parse(path.removePrefix("saf:"))
     }
 
+    fun forgetIds() = docIds.clear()
+
     private fun childId(contentResolver: ContentResolver, tree: Uri, parentId: String, name: String): String? = runCatching {
+        childNames(contentResolver, tree, parentId)?.firstOrNull { it.second == name }?.first
+    }.getOrNull()
+
+    /** Id and name of everything in a folder, or null when the provider does not answer. */
+    fun childNames(contentResolver: ContentResolver, tree: Uri, parentId: String): List<Pair<String, String>>? {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
-        contentResolver.query(children, PROJECTION, null, null, null)?.use { c ->
+        return contentResolver.query(children, PROJECTION, null, null, null)?.use { c ->
             val id = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
             val display = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            generateSequence { if (c.moveToNext()) c.getString(display) to c.getString(id) else null }
-                .firstOrNull { it.first == name }?.second
+            generateSequence { if (c.moveToNext()) c.getString(id).orEmpty() to c.getString(display).orEmpty() else null }.toList()
         }
-    }.getOrNull()
+    }
 
     fun createErrorBuffer(): ByteArray {
         // A cached id may point at a folder that was replaced: look the names up again on the next try.
-        docIds.clear()
+        forgetIds()
         val buf = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
         buf.putInt(MAGIC)
         buf.putInt(0) // entry_count = 0
