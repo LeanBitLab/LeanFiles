@@ -64,7 +64,7 @@ internal fun HtmlBlockItem(
         ) {
             BasicText(
                 text = block.text,
-                style = PaperInkType.meta.copy(color = colors.ink, fontSize = (13f * state.textScale).sp, lineHeight = (19f * state.textScale).sp),
+                style = PaperInkType.code.copy(color = colors.ink, fontSize = (13f * state.textScale).sp, lineHeight = (19f * state.textScale).sp),
             )
         }
         return
