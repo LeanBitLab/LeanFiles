@@ -182,10 +182,10 @@ internal fun WhatsNewSettingsContent() {
     val colors = LocalPaperInkColors.current
     val dotColor = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.IMAGES, colors.isDark), colors.isDark)
     val highlights = listOf(
-        "Added folders: Create, rename and delete inside folders you add.",
-        "Browse during transfers: Open folders while files copy or extract.",
-        "Safer moves: Moving a large folder no longer closes the app.",
-        "Documents: HTML and Word files that opened blank now show their text.",
+        "Bookmarks: Long-press a folder to add it, and remove it from the menu.",
+        "Added folders: Remove them from the menu. Your files stay.",
+        "Copy and move: Pasting into folders you add now works.",
+        "Bottom bar: The path, menus and progress now open from one bar.",
     )
     Column(
         modifier = Modifier.fillMaxWidth().clip(SettingsCardShape).background(colors.surface).padding(14.dp),
