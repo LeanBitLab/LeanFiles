@@ -15,18 +15,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.data.model.TabItem
+import org.leanbitlab.files2.ui.icons.CheckIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
@@ -101,6 +106,7 @@ internal fun DrawerItemRow(
     enabled: Boolean = true,
     badgeColor: Color? = null,
     leading: @Composable () -> Unit,
+    trailing: @Composable () -> Unit = {},
     onClick: () -> Unit,
 ) {
     val colors = LocalPaperInkColors.current
@@ -142,8 +148,32 @@ internal fun DrawerItemRow(
                 BasicText(subtext, style = PaperInkType.meta.copy(color = colors.inkMuted), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        trailing()
     }
 }
+
+/** Cross that turns into a tick on the first tap; the tick removes. It turns back by itself. */
+@Composable
+internal fun RemoveBookmarkButton(name: String, asking: Boolean, onAsk: (Boolean) -> Unit, onRemove: () -> Unit) {
+    val colors = LocalPaperInkColors.current
+    val red = FileCategoryColors.paletteFor(FileCategory.VIDEO, colors.isDark)
+    val a11y = LocalAccessibilityManager.current
+    if (asking) {
+        LaunchedEffect(Unit) {
+            delay(a11y?.calculateRecommendedTimeoutMillis(CONFIRM_MS, containsIcons = true, containsControls = true) ?: CONFIRM_MS)
+            onAsk(false)
+        }
+    }
+    IconAction(
+        label = if (asking) "Confirm: remove bookmark $name" else "Remove bookmark $name",
+        buttonSize = 32.dp,
+        containerColor = if (asking) red.bg else null,
+        contentColor = if (asking) red.text else colors.inkMuted,
+        onClick = { if (asking) onRemove() else onAsk(true) },
+    ) { if (asking) CheckIcon(tint = it, size = 18.dp) else CloseIcon(tint = it, size = 14.dp) }
+}
+
+private const val CONFIRM_MS = 3_000L
 
 @Composable
 internal fun DrawerTabRow(

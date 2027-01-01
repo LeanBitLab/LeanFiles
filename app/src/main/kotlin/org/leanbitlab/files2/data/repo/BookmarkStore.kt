@@ -17,7 +17,7 @@ class BookmarkStore(
         val cursor = readableDb.query(
             LeanDatabaseHelper.TABLE_BOOKMARKS,
             null,
-            "path NOT LIKE '/dev/null%'",
+            "path NOT LIKE '/dev/null%' AND display_order >= 0",
             null,
             null,
             null,
@@ -59,7 +59,23 @@ class BookmarkStore(
         )
     }
 
+    /** Adds [path] at the end of the list. A removed default place comes back under its own name. */
+    fun bookmarkFolder(path: String) {
+        val next = readableDb.rawQuery("SELECT COALESCE(MAX(display_order), -1) + 1 FROM bookmarks", null)
+            .use { if (it.moveToFirst()) it.getInt(0) else 0 }
+        if (setOrder(path, next, "path = ?") == 0) addBookmark(File(path).name, path, order = next)
+    }
+
+    private fun setOrder(path: String, order: Int, where: String): Int = writableDb.update(
+        LeanDatabaseHelper.TABLE_BOOKMARKS,
+        ContentValues().apply { put("display_order", order) },
+        where,
+        arrayOf(path),
+    )
+
+    /** A default place is only hidden (order -1): with its row gone, the next start would add the defaults again. */
     fun removeBookmark(path: String): Boolean {
+        if (setOrder(path, -1, "path = ? AND is_preseeded = 1") > 0) return true
         val rows = writableDb.delete(
             LeanDatabaseHelper.TABLE_BOOKMARKS,
             "path = ?",

@@ -234,7 +234,7 @@ fun StorageIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
 }
 
 @Composable
-fun BookmarkIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+fun BookmarkIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp, filled: Boolean = false) {
     Canvas(modifier = modifier.size(size)) {
         val sw = strokeWidthPx()
         val ribbon = Path().apply {
@@ -245,6 +245,7 @@ fun BookmarkIcon(tint: Color, modifier: Modifier = Modifier, size: Dp = 20.dp) {
             lineTo(sx(6f), sy(20f))
             close()
         }
+        if (filled) drawPath(ribbon, color = tint)
         drawPath(ribbon, color = tint, style = Stroke(width = sw, cap = StrokeCap.Square, join = StrokeJoin.Miter))
     }
 }

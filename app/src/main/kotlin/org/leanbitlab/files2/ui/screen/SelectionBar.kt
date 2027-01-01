@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.ui.icons.ArchiveIcon
+import org.leanbitlab.files2.ui.icons.BookmarkIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.CopyIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
@@ -47,6 +48,8 @@ fun SelectionActionBar(
     onInfo: () -> Unit = {},
     onShare: () -> Unit = {},
     canShare: Boolean = false,
+    bookmarked: Boolean? = null,
+    onToggleBookmark: () -> Unit = {},
     onArchive: () -> Unit = {},
     toOtherPane: Boolean = false,
     isTrash: Boolean = false,
@@ -57,7 +60,7 @@ fun SelectionActionBar(
     path: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalPaperInkColors.current
-    val extraIcons = (if (selectedCount == 1) 1 else 0) + (if (canShare) 1 else 0)
+    val extraIcons = (if (selectedCount == 1) 1 else 0) + (if (canShare) 1 else 0) + (if (bookmarked != null) 1 else 0)
     val actionCount = 6 + extraIcons
     val btnSize = if (!isTrash && !isArchive && actionCount >= 7) 36.dp else barDp(40.dp, 36.dp)
     val minWidth = if (isTrash || isArchive) 260.dp else 320.dp
@@ -99,6 +102,15 @@ fun SelectionActionBar(
                 }
                 if (canShare) {
                     IconAction(label = "Share", buttonSize = btnSize, contentColor = shareTint, onClick = onShare) { ShareIcon(tint = it) }
+                }
+                if (bookmarked != null) {
+                    IconAction(
+                        label = if (bookmarked) "Remove bookmark" else "Add bookmark",
+                        buttonSize = btnSize,
+                        active = bookmarked,
+                        contentColor = FileCategoryColors.iconStroke(FileCategoryColors.folderPalette(colors.isDark), colors.isDark),
+                        onClick = onToggleBookmark,
+                    ) { BookmarkIcon(tint = it, filled = bookmarked) }
                 }
                 IconAction(label = "Rename", buttonSize = btnSize, contentColor = renameTint, onClick = onRename) { RenameIcon(tint = it) }
                 IconAction(

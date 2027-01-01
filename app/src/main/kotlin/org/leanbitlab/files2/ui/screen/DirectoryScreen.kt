@@ -178,6 +178,9 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit, o
                         val sharePaths = remember(state.selectedIds, state.snapshot, state.currentPathDisplay) {
                             ExternalOpener.resolveSelectedFilePaths(state, model.homeRepository)
                         }
+                        val folder = remember(state.selectedIds, state.snapshot, state.currentPathDisplay, state.isSearchActive) {
+                            ExternalOpener.resolveSelectedFolder(state, model.homeRepository)
+                        }
                         SelectionActionBar(
                             path = path,
                             selectedCount = state.selectedIds.size,
@@ -190,6 +193,8 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit, o
                             onDelete = model.dialogCoordinator::showDeleteDialog,
                             onInfo = model.dialogCoordinator::showPropertiesDialog,
                             canShare = sharePaths.isNotEmpty(),
+                            bookmarked = folder?.let { path -> bookmarks.any { it.path == path } },
+                            onToggleBookmark = { folder?.let(model.navigationController::toggleBookmark) },
                             onShare = {
                                 if (!ExternalOpener.share(context, sharePaths)) {
                                     model.showTransientNotice("No app can share this file")
@@ -258,6 +263,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit, o
                 onFindInFiles = { model.dialogCoordinator.showGrep(state.currentPathDisplay) },
                 onOpenSettings = model.dialogCoordinator::showSettingsDialog,
                 onAddFolder = onAddFolder,
+                onRemoveBookmark = model.navigationController::toggleBookmark,
                 onClose = model::closeDrawer,
                 visibilityScope = this,
             )
