@@ -4,6 +4,7 @@ import java.util.concurrent.ConcurrentHashMap
 import android.content.ContentResolver
 import android.database.Cursor
 import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -25,6 +26,7 @@ object SafHost {
     )
 
     // Paths read "saf:<treeUri>/name/name"; providers address folders by document id, not by name.
+    private val VOLUME_ID = Regex("[0-9A-Fa-f-]+")
     private val docIds = ConcurrentHashMap<String, String>()
     @Volatile private var resolver: ContentResolver? = null
 
@@ -50,6 +52,28 @@ object SafHost {
         val found = if (path.startsWith("saf:")) resolver?.let { resolve(it, path) } else null
         return found?.let { DocumentsContract.buildDocumentUriUsingTree(it.first, it.second) }
             ?: Uri.parse(path.removePrefix("saf:"))
+    }
+
+    /**
+     * The plain path of a "saf:" path in a folder picked on internal storage or an SD card.
+     * Other paths come back as they are; null when the folder belongs to another provider.
+     */
+    fun plainPath(path: String): String? {
+        if (!path.startsWith("saf:") && !path.startsWith("content://")) return path
+        val raw = path.removePrefix("saf:")
+        val marker = raw.indexOf("/tree/")
+        if (marker < 0) return null
+        val end = raw.indexOf('/', marker + "/tree/".length).let { if (it < 0) raw.length else it }
+        val tree = Uri.parse(raw.substring(0, end))
+        if (tree.authority != "com.android.externalstorage.documents") return null
+        val (volume, folder) = DocumentsContract.getTreeDocumentId(tree).split(':', limit = 2).takeIf { it.size == 2 } ?: return null
+        val root = when {
+            volume == "primary" -> Environment.getExternalStorageDirectory().path
+            volume == "home" -> Environment.getExternalStorageDirectory().path + "/Documents"
+            VOLUME_ID.matches(volume) -> "/storage/$volume"
+            else -> return null
+        }
+        return root + (if (folder.isEmpty()) "" else "/$folder") + raw.substring(end)
     }
 
     fun forgetIds() = docIds.clear()

@@ -241,9 +241,8 @@ class TransferController(
         }
 
     fun enqueueTransfer(opType: JobOpType, items: List<Pair<String, String>>, itemSizes: List<Long>): Long {
-        val job = store.createJob(opType, items, itemSizes)
-        triggerChannel.trySend(Unit)
-        return job.id
+        val plain = plainPairs(items) ?: return -1L.also { onNotice("TRANSFER FAILED · FOLDER NOT SUPPORTED") }
+        return store.createJob(opType, plain, itemSizes).id.also { triggerChannel.trySend(Unit) }
     }
 
     fun pauseQueue() {

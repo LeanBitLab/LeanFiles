@@ -10,6 +10,7 @@ import org.leanbitlab.files2.data.repo.NewTransferItem
 import org.leanbitlab.files2.data.repo.TransferStore
 import org.leanbitlab.files2.generated.Errors
 import org.leanbitlab.files2.host.FileBridge
+import org.leanbitlab.files2.host.SafHost
 import java.io.File
 
 /**
@@ -131,6 +132,15 @@ internal class TransferPreparer(
             bridge.deleteEntry(path.encodeToByteArray(), 0)
         }
     }
+}
+
+/** Native code copies plain paths only, so items in added folders go by theirs. Null when one has none it can use. */
+internal fun plainPairs(items: List<Pair<String, String>>): List<Pair<String, String>>? = items.map { (src, dst) ->
+    val from = SafHost.plainPath(src) ?: return null
+    val to = SafHost.plainPath(dst) ?: return null
+    if (from != src && File(from).parentFile?.canRead() != true) return null
+    if (to != dst && File(to).parentFile?.canWrite() != true) return null
+    from to to
 }
 
 /** Replace goes through the app trash; notices are posted on the UI [scope]. */
