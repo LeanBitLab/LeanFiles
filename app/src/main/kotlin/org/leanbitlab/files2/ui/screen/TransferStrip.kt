@@ -59,7 +59,6 @@ fun TransferStrip(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.surfaceRaised)
             .clickable(
                 role = Role.Button,
                 onClick = onExpand,
@@ -113,7 +112,7 @@ fun TransferStrip(
                 BasicText(
                     text = telemetry,
                     style = PaperInkType.meta.copy(color = colors.inkMuted),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

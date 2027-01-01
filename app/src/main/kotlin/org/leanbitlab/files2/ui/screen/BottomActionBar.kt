@@ -64,6 +64,7 @@ fun BottomActionBar(
     onEmptyTrash: () -> Unit = {},
     onAnalyzeHome: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    path: (@Composable () -> Unit)? = null,
 ) {
     val isDark = LocalPaperInkColors.current.isDark
     val menuTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.APPS, isDark), isDark)
@@ -76,7 +77,7 @@ fun BottomActionBar(
     val sortTint = FileCategoryColors.iconStroke(FileCategoryColors.paletteFor(FileCategory.DOCUMENTS, isDark), isDark)
     val closeTint = FileCategoryColors.closeStroke(isDark)
 
-    FloatingBar(horizontalArrangement = Arrangement.SpaceBetween) {
+    FloatingBar(horizontalArrangement = Arrangement.SpaceBetween, path = path) {
         IconAction(label = "Menu", contentColor = menuTint, onClick = onOpenDrawer) {
             MenuIcon(tint = it, size = 20.dp)
         }
@@ -165,13 +166,14 @@ fun SearchStrip(
     query: String,
     onQueryChange: (String) -> Unit,
     onClose: () -> Unit,
+    path: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalPaperInkColors.current
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
-    FloatingBar(horizontalArrangement = Arrangement.Start) {
+    FloatingBar(horizontalArrangement = Arrangement.Start, path = path) {
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,

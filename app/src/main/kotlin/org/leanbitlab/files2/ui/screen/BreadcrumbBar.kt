@@ -49,11 +49,8 @@ fun BreadcrumbBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
             .heightIn(min = barDp(40.dp, 32.dp))
-            .clip(PaperInkShapes.button)
-            .background(colors.surface)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 16.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BreadcrumbTrail(

@@ -151,38 +151,23 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit, o
                     .fillMaxWidth()
                     .imePadding(),
             ) {
-                BarSlideVisibility(state.transientNotice != null) {
-                    state.transientNotice?.let { NoticeSnackbar(message = it, onDismiss = model::dismissTransientNotice) }
-                }
-                BarSlideVisibility(undoState != null) {
-                    undoState?.let { UndoSnackbar(undoState = it, onUndo = model.dialogCoordinator::undoLastTrash) }
-                }
-                BarSlideVisibility(transferProgress.isRunning || transferProgress.isPaused) {
-                    TransferStrip(
-                        progress = transferProgress,
-                        onPauseResume = {
-                            if (transferProgress.isPaused) model.transferController?.resumeQueue()
-                            else model.transferController?.pauseQueue()
-                        },
-                        onCancel = { model.transferController?.cancelJob(transferProgress.jobId) },
-                        onExpand = model.dialogCoordinator::openTransferQueue,
-                    )
-                }
-                PendingActionBars(model, state, visible = !isSelecting && !state.isSearchActive)
+                BarPanels(model, state, undoState, transferProgress, pendingVisible = !isSelecting && !state.isSearchActive)
 
-                if (!state.isHome) {
-                    BreadcrumbBar(
-                        state = state,
-                        onNavigatePath = model::navigateToPath,
-                        onNavigateUp = {
-                            state.breadcrumbs.getOrNull(state.breadcrumbs.size - 2)?.let(model::navigateToCrumb)
-                        },
-                    )
+                val path: (@Composable () -> Unit)? = if (state.isHome) null else {
+                    {
+                        BreadcrumbBar(
+                            state = state,
+                            onNavigatePath = model::navigateToPath,
+                            onNavigateUp = {
+                                state.breadcrumbs.getOrNull(state.breadcrumbs.size - 2)?.let(model::navigateToCrumb)
+                            },
+                        )
+                    }
                 }
-
                 when {
                     state.isSearchActive && !isSelecting -> {
                         SearchStrip(
+                            path = path,
                             query = state.searchQuery,
                             onQueryChange = model::updateSearchQuery,
                             onClose = model::closeSearch,
@@ -194,6 +179,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit, o
                             ExternalOpener.resolveSelectedFilePaths(state, model.homeRepository)
                         }
                         SelectionActionBar(
+                            path = path,
                             selectedCount = state.selectedIds.size,
                             onClearSelection = model::clearSelection,
                             onSelectAll = model::selectAll,
@@ -219,6 +205,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit, o
                     }
                     else -> {
                         BottomActionBar(
+                            path = path,
                             state = state,
                             onOpenDrawer = model::openDrawer,
                             canCloseTab = tabs.size > 1,
