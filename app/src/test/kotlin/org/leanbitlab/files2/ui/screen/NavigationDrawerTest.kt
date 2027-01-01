@@ -95,6 +95,36 @@ class NavigationDrawerTest {
     }
 
     @Test
+    fun onlyAddedFoldersCanBeRemovedAndTheyNeedTheTick() {
+        val removed = ArrayList<String>()
+        renderDrawer(volumes = sampleVolumes + StorageVolume("saf_1", "Work", WORK, true), onRemoveFolder = { removed.add(it) })
+        for (v in sampleVolumes) composeTestRule.onNodeWithContentDescription("Remove folder ${v.name}").assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("Remove folder Work").performScrollTo().performClick()
+        assertTrue(removed.isEmpty())
+        composeTestRule.onNodeWithContentDescription("Confirm: remove folder Work").performScrollTo().performClick()
+        assertEquals(listOf(WORK), removed)
+    }
+
+    @Test
+    fun removingTheOpenFolderGoesHomeAndGivesUpItsAccess() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val uris = listOf(WORK, "${WORK}2").map { android.net.Uri.parse(it.removePrefix("saf:")) }
+        uris.forEach { context.contentResolver.takePersistableUriPermission(it, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        repo.saveSafRoot(WORK, "Work")
+        repo.saveSafRoot("${WORK}2", "Work2")
+        org.leanbitlab.files2.ui.state.DirScreenModel(
+            org.leanbitlab.files2.test.FakeBridgeClient(), appFilesDir, externalRootDir, repo, context = context,
+        ).use { model ->
+            model.navigateToPath("$WORK/sub")
+            model.removeAddedFolder(WORK)
+            assertEquals("home:", model.state.value.currentPathDisplay)
+            assertEquals("home:", model.tabsController.activePath())
+            assertEquals(listOf("Work2"), model.navigationController.volumes.value.filter { it.id.startsWith("saf_") }.map { it.name })
+            assertEquals(listOf(uris[1]), context.contentResolver.persistedUriPermissions.map { it.uri })
+        }
+    }
+
+    @Test
     fun bookmarksPreseeding_populatesFiveStandardPlaces() {
         val controller = NavigationController(repo, appFilesDir, externalRootDir)
         val bookmarks = controller.bookmarks.value
@@ -228,6 +258,7 @@ class NavigationDrawerTest {
     }
 
     private fun renderDrawer(
+        volumes: List<StorageVolume> = sampleVolumes,
         onNavigateToPath: (String) -> Unit = {},
         onSelectTab: (Int) -> Unit = {},
         onCloseTab: (Int) -> Unit = {},
@@ -238,11 +269,12 @@ class NavigationDrawerTest {
         onOpenSettings: () -> Unit = {},
         onClose: () -> Unit = {},
         onRemoveBookmark: (String) -> Unit = {},
+        onRemoveFolder: (String) -> Unit = {},
     ) {
         composeTestRule.setContent {
             PaperInkTheme {
                 NavigationDrawer(
-                    volumes = sampleVolumes,
+                    volumes = volumes,
                     bookmarks = sampleBookmarks,
                     tabs = sampleTabs,
                     activeTabIndex = 0,
@@ -257,8 +289,13 @@ class NavigationDrawerTest {
                     onClose = onClose,
                     onOpenSettings = onOpenSettings,
                     onRemoveBookmark = onRemoveBookmark,
+                    onRemoveFolder = onRemoveFolder,
                 )
             }
         }
+    }
+
+    private companion object {
+        const val WORK = "saf:content://com.android.externalstorage.documents/tree/primary%3AWork"
     }
 }

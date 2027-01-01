@@ -144,6 +144,12 @@ class NavigationController(
         refreshBookmarks()
     }
 
+    /** Forgets a folder added through the system picker; the folder itself stays. */
+    fun removeFolder(path: String) {
+        repo?.removeSafRoot(path)
+        detectVolumes()
+    }
+
     fun refreshBookmarks() {
         val bms = repo?.getBookmarks() ?: emptyList()
         _bookmarks.value = bms
