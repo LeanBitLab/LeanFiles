@@ -13,8 +13,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,8 +55,6 @@ internal fun ViewMode.glyphLines(): Int = when (this) {
     ViewMode.DENSE -> 5
 }
 
-private val MenuShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 0.dp, bottomEnd = 0.dp)
-
 @Composable
 internal fun ViewModeMenu(
     current: ViewMode,
@@ -66,9 +65,9 @@ internal fun ViewModeMenu(
     val colors = LocalPaperInkColors.current
     Column(
         modifier = Modifier
+            .grown()
             .width(192.dp)
-            .clip(MenuShape)
-            .background(colors.surface)
+            .verticalScroll(rememberScrollState())
             .padding(vertical = 4.dp),
     ) {
         BasicText(
@@ -99,9 +98,9 @@ internal fun SortMenu(field: Int, desc: Boolean, onSelect: (Int, Boolean) -> Uni
     val colors = LocalPaperInkColors.current
     Column(
         modifier = Modifier
+            .grown()
             .width(192.dp)
-            .clip(MenuShape)
-            .background(colors.surface)
+            .verticalScroll(rememberScrollState())
             .padding(vertical = 4.dp),
     ) {
         Row(

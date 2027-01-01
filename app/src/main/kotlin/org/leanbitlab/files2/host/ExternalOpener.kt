@@ -54,7 +54,14 @@ object ExternalOpener {
         }
     }
 
-    fun resolveSelectedFilePaths(state: DirUiState, homeRepository: HomeRepository): List<String> {
+    /** The one selected folder, when it has a plain path that can be opened again later. */
+    fun resolveSelectedFolder(state: DirUiState, homeRepository: HomeRepository): String? {
+        val plain = state.currentPathDisplay.startsWith("/") && !state.isSearchActive
+        if (!plain || state.selectedIds.size != 1) return null
+        return resolveSelectedFilePaths(state, homeRepository, dirs = true).singleOrNull()
+    }
+
+    fun resolveSelectedFilePaths(state: DirUiState, homeRepository: HomeRepository, dirs: Boolean = false): List<String> {
         val snap = state.snapshot ?: return emptyList()
         if (state.selectedIds.isEmpty()) return emptyList()
         val cur = state.currentPathDisplay
@@ -63,7 +70,7 @@ object ExternalOpener {
             val id = snap.id(row)
             if (!state.selectedIds.contains(id)) continue
             val item = RowDecoder.decode(row, snap)
-            if (item.isDir) continue
+            if (item.isDir != dirs) continue
             val path = if (state.isHomeCategory) {
                 homeRepository.resolvePath(id)
             } else if (cur == "/") {

@@ -24,6 +24,7 @@ class MetadataRepository(
     fun getBookmarks(): List<Bookmark> = bookmarks.getBookmarks()
     fun addBookmark(name: String, path: String, isPreseeded: Boolean = false, order: Int = 0): Long =
         bookmarks.addBookmark(name, path, isPreseeded, order)
+    fun bookmarkFolder(path: String) = bookmarks.bookmarkFolder(path)
     fun removeBookmark(path: String): Boolean = bookmarks.removeBookmark(path)
     fun preseedStandardBookmarks(rootDir: File) = bookmarks.preseedStandardBookmarks(rootDir)
 

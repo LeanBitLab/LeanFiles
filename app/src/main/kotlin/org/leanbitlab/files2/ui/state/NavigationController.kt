@@ -139,6 +139,11 @@ class NavigationController(
         refreshBookmarks()
     }
 
+    fun toggleBookmark(path: String) {
+        if (_bookmarks.value.any { it.path == path }) repo?.removeBookmark(path) else repo?.bookmarkFolder(path)
+        refreshBookmarks()
+    }
+
     fun refreshBookmarks() {
         val bms = repo?.getBookmarks() ?: emptyList()
         _bookmarks.value = bms

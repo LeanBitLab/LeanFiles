@@ -57,6 +57,22 @@ class MetadataRepositoryTest {
     }
 
     @Test
+    fun removedDefaultPlacesStayRemovedAndCanBeAddedAgain() {
+        val root = File("/tmp/test_root").apply { mkdirs() }
+        repo.preseedStandardBookmarks(root)
+        repo.getBookmarks().forEach { assertTrue(repo.removeBookmark(it.path)) }
+        repo.preseedStandardBookmarks(root)
+        assertEquals(emptyList<String>(), repo.getBookmarks().map { it.name })
+
+        repo.bookmarkFolder("/tmp/custom")
+        repo.bookmarkFolder("/tmp/test_root/Download")
+        assertEquals(listOf("custom", "Downloads"), repo.getBookmarks().map { it.name })
+        repo.getBookmarks().forEach { repo.removeBookmark(it.path) }
+        repo.preseedStandardBookmarks(root)
+        assertTrue(repo.getBookmarks().isEmpty())
+    }
+
+    @Test
     fun staleDevNullBookmarksArePurgedOnPreseed() {
         repo.addBookmark("StaleDocs", "/dev/null/Documents", isPreseeded = true, order = 1)
         repo.addBookmark("StaleMusic", "/dev/null/Music", isPreseeded = true, order = 2)

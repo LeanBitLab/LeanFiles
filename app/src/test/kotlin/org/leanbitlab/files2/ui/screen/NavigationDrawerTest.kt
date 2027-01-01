@@ -79,6 +79,22 @@ class NavigationDrawerTest {
     }
 
     @Test
+    fun removeBookmark_needsTheTickAndTurnsBack() {
+        val removed = ArrayList<String>()
+        renderDrawer(onRemoveBookmark = { removed.add(it) })
+        fun tap(label: String) = composeTestRule.onNodeWithContentDescription(label).performScrollTo().performClick()
+        tap("Remove bookmark Documents")
+        tap("Remove bookmark Downloads")
+        composeTestRule.onNodeWithContentDescription("Remove bookmark Documents").assertExists()
+        composeTestRule.mainClock.advanceTimeBy(4_000)
+        composeTestRule.onNodeWithContentDescription("Remove bookmark Downloads").assertExists()
+        assertTrue(removed.isEmpty())
+        tap("Remove bookmark Downloads")
+        tap("Confirm: remove bookmark Downloads")
+        assertEquals(listOf("/storage/emulated/0/Download"), removed)
+    }
+
+    @Test
     fun bookmarksPreseeding_populatesFiveStandardPlaces() {
         val controller = NavigationController(repo, appFilesDir, externalRootDir)
         val bookmarks = controller.bookmarks.value
@@ -221,6 +237,7 @@ class NavigationDrawerTest {
         onFindInFiles: () -> Unit = {},
         onOpenSettings: () -> Unit = {},
         onClose: () -> Unit = {},
+        onRemoveBookmark: (String) -> Unit = {},
     ) {
         composeTestRule.setContent {
             PaperInkTheme {
@@ -239,6 +256,7 @@ class NavigationDrawerTest {
                     onFindInFiles = onFindInFiles,
                     onClose = onClose,
                     onOpenSettings = onOpenSettings,
+                    onRemoveBookmark = onRemoveBookmark,
                 )
             }
         }

@@ -13,8 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.ui.state.UndoTrashState
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
@@ -28,16 +28,14 @@ fun UndoSnackbar(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPaperInkColors.current
-    val pal = FileCategoryColors.paletteFor(FileCategory.ARCHIVES, colors.isDark)
+    val pal = FileCategoryColors.uiAccentPalette(colors.isDark)
     val trashed = undoState.ids.size.takeIf { it > 1 }?.let { "$it items" }
         ?: undoState.origPath.substringAfterLast('/').ifEmpty { "Item" }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .background(pal.bg, PaperInkShapes.chip)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -46,13 +44,14 @@ fun UndoSnackbar(
         ) {
             BasicText(
                 text = "TRASHED: $trashed",
-                style = PaperInkType.body.copy(color = pal.text),
+                style = PaperInkType.body.copy(color = colors.ink),
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
-                maxLines = 1,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             Box(
                 modifier = Modifier
-                    .background(pal.border.copy(alpha = 0.25f), PaperInkShapes.pill)
+                    .background(pal.bg, PaperInkShapes.pill)
                     .clickable(role = Role.Button, onClick = onUndo)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .heightIn(min = 28.dp),
@@ -78,10 +77,8 @@ fun NoticeSnackbar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .background(colors.surfaceRaised, PaperInkShapes.chip)
             .clickable(role = Role.Button, onClick = onDismiss)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         BasicText(
             text = message,

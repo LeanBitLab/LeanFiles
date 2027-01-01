@@ -28,7 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +76,7 @@ fun NavigationDrawer(
     onClose: () -> Unit,
     onOpenSettings: () -> Unit = {},
     onAddFolder: () -> Unit = {},
+    onRemoveBookmark: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     visibilityScope: AnimatedVisibilityScope? = null,
 ) {
@@ -167,12 +171,21 @@ fun NavigationDrawer(
             DrawerHairlineDivider()
             DrawerSectionHeader("BOOKMARKS")
             val bmPal = FileCategoryColors.folderPalette(colors.isDark)
+            var asking by remember { mutableStateOf<String?>(null) }
             bookmarks.forEach { bm ->
                 DrawerItemRow(
                     label = bm.name,
                     isSelected = currentPath == bm.path,
                     badgeColor = bmPal.bg,
                     leading = { BookmarkIcon(tint = bmPal.text, size = 16.dp) },
+                    trailing = {
+                        RemoveBookmarkButton(
+                            name = bm.name,
+                            asking = asking == bm.path,
+                            onAsk = { ask -> if (ask) asking = bm.path else if (asking == bm.path) asking = null },
+                            onRemove = { asking = null; onRemoveBookmark(bm.path) },
+                        )
+                    },
                     onClick = { onNavigateToPath(bm.path); onClose() },
                 )
             }

@@ -13,13 +13,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.leanbitlab.files2.data.model.FileCategory
 import org.leanbitlab.files2.ui.icons.ArchiveIcon
+import org.leanbitlab.files2.ui.icons.BookmarkIcon
 import org.leanbitlab.files2.ui.icons.CloseIcon
 import org.leanbitlab.files2.ui.icons.CopyIcon
 import org.leanbitlab.files2.ui.icons.DeleteIcon
@@ -33,7 +33,6 @@ import org.leanbitlab.files2.ui.icons.ShareIcon
 import org.leanbitlab.files2.ui.theme.barDp
 import org.leanbitlab.files2.ui.theme.FileCategoryColors
 import org.leanbitlab.files2.ui.theme.LocalPaperInkColors
-import org.leanbitlab.files2.ui.theme.PaperInkElevation
 import org.leanbitlab.files2.ui.theme.PaperInkShapes
 import org.leanbitlab.files2.ui.theme.PaperInkType
 
@@ -49,6 +48,8 @@ fun SelectionActionBar(
     onInfo: () -> Unit = {},
     onShare: () -> Unit = {},
     canShare: Boolean = false,
+    bookmarked: Boolean? = null,
+    onToggleBookmark: () -> Unit = {},
     onArchive: () -> Unit = {},
     toOtherPane: Boolean = false,
     isTrash: Boolean = false,
@@ -56,13 +57,14 @@ fun SelectionActionBar(
     onRestoreSelected: () -> Unit = {},
     onPurgeSelected: () -> Unit = {},
     onExtractSelected: () -> Unit = {},
+    path: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalPaperInkColors.current
-    val extraIcons = (if (selectedCount == 1) 1 else 0) + (if (canShare) 1 else 0)
+    val extraIcons = (if (selectedCount == 1) 1 else 0) + (if (canShare) 1 else 0) + (if (bookmarked != null) 1 else 0)
     val actionCount = 6 + extraIcons
     val btnSize = if (!isTrash && !isArchive && actionCount >= 7) 36.dp else barDp(40.dp, 36.dp)
     val minWidth = if (isTrash || isArchive) 260.dp else 320.dp
-    FloatingBar(horizontalArrangement = Arrangement.SpaceBetween, minFullWidth = minWidth) {
+    FloatingBar(horizontalArrangement = Arrangement.SpaceBetween, minFullWidth = minWidth, path = path) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconAction(
                 label = "Clear selection",
@@ -101,6 +103,15 @@ fun SelectionActionBar(
                 if (canShare) {
                     IconAction(label = "Share", buttonSize = btnSize, contentColor = shareTint, onClick = onShare) { ShareIcon(tint = it) }
                 }
+                if (bookmarked != null) {
+                    IconAction(
+                        label = if (bookmarked) "Remove bookmark" else "Add bookmark",
+                        buttonSize = btnSize,
+                        active = bookmarked,
+                        contentColor = FileCategoryColors.iconStroke(FileCategoryColors.folderPalette(colors.isDark), colors.isDark),
+                        onClick = onToggleBookmark,
+                    ) { BookmarkIcon(tint = it, filled = bookmarked) }
+                }
                 IconAction(label = "Rename", buttonSize = btnSize, contentColor = renameTint, onClick = onRename) { RenameIcon(tint = it) }
                 IconAction(
                     label = if (toOtherPane) "Copy to other pane" else "Copy",
@@ -121,7 +132,6 @@ fun SelectionActionBar(
     }
 }
 
-internal val ClipboardStripShape = PaperInkShapes.button
 
 @Composable
 fun ClipboardActionBar(
@@ -136,10 +146,6 @@ fun ClipboardActionBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .shadow(PaperInkElevation.bar, ClipboardStripShape)
-            .clip(ClipboardStripShape)
-            .background(colors.surfaceRaised)
             .padding(horizontal = 8.dp, vertical = barDp(6.dp, 3.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
