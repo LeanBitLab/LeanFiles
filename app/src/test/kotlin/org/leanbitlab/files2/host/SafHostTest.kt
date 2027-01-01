@@ -142,6 +142,25 @@ class SafHostTest {
     }
 
     @Test
+    fun onlyFoldersOnDeviceStorageHaveAPlainPath() {
+        val root = android.os.Environment.getExternalStorageDirectory().path
+        val tree = "content://com.android.externalstorage.documents/tree"
+        val expected = mapOf(
+            "/storage/emulated/0/a" to "/storage/emulated/0/a",
+            "saf:$tree/primary%3A" to root,
+            "saf:$tree/primary%3A/a.txt" to "$root/a.txt",
+            "$tree/primary%3AMy%20Files%2FWork/100%25 a:b.txt" to "$root/My Files/Work/100%25 a:b.txt",
+            "saf:$tree/home%3ANotes/a" to "$root/Documents/Notes/a",
+            "saf:$tree/1A2B-3C4D%3AMusic/sub/a" to "/storage/1A2B-3C4D/Music/sub/a",
+            "saf:$tree/..%3Aa/b" to null,
+            "saf:$tree/primary/b" to null,
+            "saf:content://com.cloud.documents/tree/primary%3Aa/b" to null,
+            "content://media/external/file/1" to null,
+        )
+        for ((path, plain) in expected) assertEquals(path, plain, SafHost.plainPath(path))
+    }
+
+    @Test
     fun pickedFolderPathsBuildNamedCrumbs() {
         val path = "saf:content://test.docs/tree/primary%3ADocuments/Work/Old".encodeToByteArray()
         val crumbs = PathCrumbBuilder.buildCrumbs(path, "/storage/emulated/0".encodeToByteArray())
