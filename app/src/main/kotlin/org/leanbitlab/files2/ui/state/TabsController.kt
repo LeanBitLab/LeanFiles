@@ -209,6 +209,12 @@ class TabsController(
         }
     }
 
+    /** Tabs in [folder] go Home, and Back no longer leads into it. */
+    fun leaveFolder(folder: String) {
+        _tabs.value.forEachIndexed { i, tab -> if (isInside(tab.path, folder)) updateTabPath(i, "home:") }
+        tabHistory.values.forEach { stack -> stack.removeAll { isInside(it, folder) } }
+    }
+
     private var secondPaneTab = -1
 
     /**
@@ -260,6 +266,10 @@ class TabsController(
     }
 
     companion object {
+        /** Also true for an archive that lies in the folder. */
+        fun isInside(path: String, folder: String): Boolean =
+            path.removePrefix("zip:").let { it == folder || it.startsWith("$folder/") }
+
         private const val MAX_TAB_LABEL_CHARS = 12
 
         /** Key of the second pane's history in [tabHistory]; below every tab index, so closing tabs leaves it alone. */

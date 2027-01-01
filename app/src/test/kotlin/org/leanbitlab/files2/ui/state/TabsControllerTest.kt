@@ -36,6 +36,18 @@ class TabsControllerTest {
     }
 
     @Test
+    fun leavingAFolderSendsItsTabsHomeAndClearsItsHistory() {
+        val tabs = TabsController(null, "saf:t/A")
+        for (p in listOf("saf:t/A/sub", "zip:saf:t/A/x.zip!in", "saf:t/A%2Fsub", "/b")) tabs.openTab(p)
+        tabs.pushHistory(4, "/c")
+        tabs.pushHistory(4, "saf:t/A/sub")
+        tabs.leaveFolder("saf:t/A")
+        assertEquals(listOf("home:", "home:", "home:", "saf:t/A%2Fsub", "/b"), tabs.tabs.value.map { it.path })
+        assertEquals("/c", tabs.popHistory(4))
+        assertNull(tabs.popHistory(4))
+    }
+
+    @Test
     fun lastRemainingTabCannotBeClosed() {
         val tabs = TabsController(null, "/a")
         assertNull(tabs.closeTab(0))

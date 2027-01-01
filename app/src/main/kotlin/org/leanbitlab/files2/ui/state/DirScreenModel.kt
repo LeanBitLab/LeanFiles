@@ -30,7 +30,7 @@ class DirScreenModel(
     metaRepo: MetadataRepository? = null,
     volumeProvider: (() -> List<StorageVolume>)? = null,
     private val archiveRepo: ArchiveRepository? = null,
-    context: android.content.Context? = null,
+    private val context: android.content.Context? = null,
 ) : AutoCloseable {
     /** Only the newest load may publish: a bridge call cannot be cancelled. */
     private var loadGen = 0
@@ -282,6 +282,19 @@ class DirScreenModel(
     fun updateSearchQuery(q: String) = searchController.updateSearchQuery(currentPathBytes, q)
     fun openDrawer() = navigationController.openDrawer(); fun closeDrawer() = navigationController.closeDrawer()
     fun navigateToPath(path: String) = loadPath(path.encodeToByteArray())
+    /** Takes an added folder off the menu, leaves it where it is open, and gives its access back to Android. */
+    fun removeAddedFolder(path: String) {
+        navigationController.removeFolder(path)
+        tabsController.leaveFolder(path)
+        if (TabsController.isInside(currentPathBytes.decodeToString(), path)) loadPath("home:".encodeToByteArray(), recordHistory = false)
+        if (TabsController.isInside(dualPane.pane.value.pathBytes.decodeToString(), path)) dualPane.load("home:".encodeToByteArray())
+        val resolver = context?.contentResolver ?: return
+        resolver.persistedUriPermissions.filter { "saf:${it.uri}" == path }.forEach {
+            val read = if (it.isReadPermission) android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION else 0
+            val write = if (it.isWritePermission) android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0
+            resolver.releasePersistableUriPermission(it.uri, read or write)
+        }
+    }
     fun selectTab(index: Int) { tabsController.switchTab(index)?.let { loadPath(it.path.encodeToByteArray(), recordHistory = false) } }
     fun openNewTab() = loadPath(tabsController.createNewTab("home:").path.encodeToByteArray(), recordHistory = false)
     fun closeTab(index: Int) { tabsController.closeTab(index)?.let { loadPath(it.path.encodeToByteArray(), recordHistory = false) } }

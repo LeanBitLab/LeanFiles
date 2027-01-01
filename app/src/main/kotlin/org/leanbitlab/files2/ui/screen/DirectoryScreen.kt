@@ -264,6 +264,7 @@ fun DirectoryScreen(model: DirScreenModel, onRequestStorageAccess: () -> Unit, o
                 onOpenSettings = model.dialogCoordinator::showSettingsDialog,
                 onAddFolder = onAddFolder,
                 onRemoveBookmark = model.navigationController::toggleBookmark,
+                onRemoveFolder = model::removeAddedFolder,
                 onClose = model::closeDrawer,
                 visibilityScope = this,
             )

@@ -154,7 +154,7 @@ internal fun DrawerItemRow(
 
 /** Cross that turns into a tick on the first tap; the tick removes. It turns back by itself. */
 @Composable
-internal fun RemoveBookmarkButton(name: String, asking: Boolean, onAsk: (Boolean) -> Unit, onRemove: () -> Unit) {
+internal fun DrawerRemoveButton(what: String, asking: Boolean, onAsk: (Boolean) -> Unit, onRemove: () -> Unit) {
     val colors = LocalPaperInkColors.current
     val red = FileCategoryColors.paletteFor(FileCategory.VIDEO, colors.isDark)
     val a11y = LocalAccessibilityManager.current
@@ -165,7 +165,7 @@ internal fun RemoveBookmarkButton(name: String, asking: Boolean, onAsk: (Boolean
         }
     }
     IconAction(
-        label = if (asking) "Confirm: remove bookmark $name" else "Remove bookmark $name",
+        label = if (asking) "Confirm: remove $what" else "Remove $what",
         buttonSize = 32.dp,
         containerColor = if (asking) red.bg else null,
         contentColor = if (asking) red.text else colors.inkMuted,

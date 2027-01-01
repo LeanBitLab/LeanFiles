@@ -77,6 +77,7 @@ fun NavigationDrawer(
     onOpenSettings: () -> Unit = {},
     onAddFolder: () -> Unit = {},
     onRemoveBookmark: (String) -> Unit = {},
+    onRemoveFolder: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     visibilityScope: AnimatedVisibilityScope? = null,
 ) {
@@ -135,6 +136,15 @@ fun NavigationDrawer(
                     BasicText("by LeanBitLab", style = PaperInkType.meta.copy(color = colors.inkMuted))
                 }
             }
+            var asking by remember { mutableStateOf<String?>(null) }
+            val removeButton: @Composable (String, String, (String) -> Unit) -> Unit = { what, path, onRemove ->
+                DrawerRemoveButton(
+                    what = what,
+                    asking = asking == path,
+                    onAsk = { ask -> if (ask) asking = path else if (asking == path) asking = null },
+                    onRemove = { asking = null; onRemove(path) },
+                )
+            }
             DrawerHairlineDivider()
             DrawerSectionHeader("STORAGE VOLUMES")
             DrawerItemRow(
@@ -158,6 +168,7 @@ fun NavigationDrawer(
                             size = 16.dp,
                         )
                     },
+                    trailing = { if (vol.id.startsWith("saf_")) removeButton("folder ${vol.name}", vol.path, onRemoveFolder) },
                     onClick = { if (vol.isAvailable) { onNavigateToPath(vol.path); onClose() } },
                 )
             }
@@ -171,21 +182,13 @@ fun NavigationDrawer(
             DrawerHairlineDivider()
             DrawerSectionHeader("BOOKMARKS")
             val bmPal = FileCategoryColors.folderPalette(colors.isDark)
-            var asking by remember { mutableStateOf<String?>(null) }
             bookmarks.forEach { bm ->
                 DrawerItemRow(
                     label = bm.name,
                     isSelected = currentPath == bm.path,
                     badgeColor = bmPal.bg,
                     leading = { BookmarkIcon(tint = bmPal.text, size = 16.dp) },
-                    trailing = {
-                        RemoveBookmarkButton(
-                            name = bm.name,
-                            asking = asking == bm.path,
-                            onAsk = { ask -> if (ask) asking = bm.path else if (asking == bm.path) asking = null },
-                            onRemove = { asking = null; onRemoveBookmark(bm.path) },
-                        )
-                    },
+                    trailing = { removeButton("bookmark ${bm.name}", bm.path, onRemoveBookmark) },
                     onClick = { onNavigateToPath(bm.path); onClose() },
                 )
             }
